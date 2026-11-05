@@ -18,11 +18,34 @@ function drawTracks(renderer, engine) {
 
     ctx.save();
 
-    // Solid tournament arena chassis with dynamic leadership shading
+    const visualTopY = 210;
+    const visualBottomY = 1840;
+    const visualTrackH = visualBottomY - visualTopY;
+
+    // Solid tournament arena chassis spanning from intake hopper to reservoir base
     ctx.beginPath();
-    ctx.roundRect(lane.minX, topY, lane.width, trackH, 20);
+    ctx.roundRect(lane.minX, visualTopY, lane.width, visualTrackH, 20);
     ctx.fillStyle = isLeader ? laneTok.trackBgLeader : laneTok.trackBg;
     ctx.fill();
+
+    // Top intake hopper guide (from visualTopY down to ball spawn chamber)
+    ctx.save();
+    const hopperGrad = ctx.createLinearGradient(lane.minX, visualTopY, lane.minX, topY);
+    hopperGrad.addColorStop(0, renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.03)');
+    hopperGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = hopperGrad;
+    ctx.fillRect(lane.minX + 4, visualTopY, lane.width - 8, topY - visualTopY);
+
+    // Subtle intake funnel angle guides
+    ctx.strokeStyle = renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.09)' : 'rgba(0, 0, 0, 0.06)';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.moveTo(lane.minX + 18, visualTopY + 10);
+    ctx.lineTo(lane.minX + 44, topY - 10);
+    ctx.moveTo(lane.maxX - 18, visualTopY + 10);
+    ctx.lineTo(lane.maxX - 44, topY - 10);
+    ctx.stroke();
+    ctx.restore();
 
     // Active Chamber Spotlight: guide visual attention directly to current breakthrough zone
     const numStages = lane.tiles.length;
@@ -59,7 +82,7 @@ function drawTracks(renderer, engine) {
 
     // Top accent line in team color
     ctx.beginPath();
-    ctx.roundRect(lane.minX + 2, topY + 2, lane.width - 4, 5, 2.5);
+    ctx.roundRect(lane.minX + 2, visualTopY + 2, lane.width - 4, 5, 2.5);
     ctx.fillStyle = isWinner ? tok.celebration.gold : laneTok.color;
     ctx.fill();
 

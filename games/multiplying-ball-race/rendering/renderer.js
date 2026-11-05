@@ -138,7 +138,7 @@ class CanvasRenderer {
     // 2. Camera-Transform World Rendering (Clipped to arena viewport below broadcast header)
     ctx.save();
     ctx.beginPath();
-    ctx.rect(0, 250, w, h - 250);
+    ctx.rect(0, 180, w, h - 180);
     ctx.clip();
 
     this.director.applyCamera(ctx, w, h);
@@ -176,6 +176,17 @@ class CanvasRenderer {
 
     // 5. Brand watermark
     this.drawWatermark();
+
+    // 6. Intentional ending fade-out over the final 0.45s (decisive, clean finish)
+    const totalDuration = engine.durationSeconds || 12.5;
+    const timeRemaining = totalDuration - engine.simTime;
+    if (timeRemaining < 0.45 && timeRemaining >= 0) {
+      const fadeRatio = 1.0 - Math.max(0, timeRemaining / 0.45);
+      ctx.save();
+      ctx.fillStyle = `rgba(5, 8, 16, ${fadeRatio * 0.95})`;
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+    }
   }
 }
 

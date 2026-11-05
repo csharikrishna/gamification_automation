@@ -39,9 +39,9 @@ class VideoDirector {
       const focusY = maxBallY > 0 ? (maxBallY * 0.70 + activeTileY * 0.30) : activeTileY;
       const clampedFocusY = Math.max(engine.topY + 160, Math.min(engine.bottomY - 140, focusY));
 
-      // Active downward pan tracking: smoothly track action down the track (up to 280px)
+      // Subtle downward action tracking: keeps the entire arena stably framed
       const panProgress = Math.max(0, Math.min(1.0, (clampedFocusY - (engine.topY + 160)) / (engine.trackHeight - 320)));
-      this.camera.targetPanY = -panProgress * 280;
+      this.camera.targetPanY = -panProgress * 40;
 
       // Dynamic horizontal emphasis: gently guide attention toward active/leading lane
       const leftLead = engine.lanes.left.currentTier > engine.lanes.right.currentTier || engine.lanes.left.scoreScale > 1.1;
@@ -58,9 +58,9 @@ class VideoDirector {
       const escalationProgress = Math.sin((t / dur) * Math.PI);
       this.camera.targetZoom = 1.03 + escalationProgress * 0.05;
     } else {
-      // Winner Celebration: Frame reservoir and celebration in active viewport
-      this.camera.targetZoom = 1.04;
-      this.camera.targetPanY = -180;
+      // Winner Celebration: Clean, stable framing of reservoir and victory card
+      this.camera.targetZoom = 1.0;
+      this.camera.targetPanY = -15;
       this.camera.targetPanX = 0;
     }
 

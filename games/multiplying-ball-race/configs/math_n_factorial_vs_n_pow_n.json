@@ -3,7 +3,7 @@
   "gameType": "multi_race",
   "title": "PURPLE VS GREEN",
   "subtitle": "",
-  "durationSeconds": 14,
+  "durationSeconds": 12.5,
   "fps": 60,
   "hpTiers": [5, 15, 45, 120, 300, 750],
   "inflectionStep": 2,

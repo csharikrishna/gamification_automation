@@ -7,10 +7,21 @@ function drawFinishLineAndProgress(renderer, engine) {
   const bottomY = engine.bottomY;
   const tok = renderer.getThemeTokens();
 
-  // Collector trays at bottom
+  // Collector trays and tournament pedestal base at bottom (fills vertical composition)
   for (const side of ['left', 'right']) {
     const lane = engine.lanes[side];
     ctx.save();
+
+    // Solid tournament pedestal base below reservoir (Y=1720 to 1836)
+    ctx.beginPath();
+    ctx.roundRect(lane.minX + 12, bottomY, lane.width - 24, 116, 12);
+    ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(8, 12, 22, 0.94)' : 'rgba(235, 240, 246, 0.95)';
+    ctx.fill();
+    ctx.strokeStyle = renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.06)';
+    ctx.lineWidth = 1.0;
+    ctx.stroke();
+
+    // Primary ball catching tray (Y=1665 to 1725)
     ctx.beginPath();
     ctx.roundRect(lane.minX + 8, bottomY - 55, lane.width - 16, 60, 12);
     ctx.fillStyle = tok.reservoir.trayBg;
@@ -137,18 +148,19 @@ function drawCelebration(renderer, engine) {
   const rightBalls = rightLane.balls ? rightLane.balls.length : 0;
   const winnerTeamName = isDraw ? 'DRAW' : (isLeftWin ? 'PURPLE' : 'GREEN');
 
-  // 1. Soft Ambient Backdrop Dimming
-  ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(4, 7, 16, 0.70)' : 'rgba(235, 240, 248, 0.65)';
+  // 1. Soft Backdrop Dimming
+  ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(4, 7, 16, 0.65)' : 'rgba(235, 240, 248, 0.60)';
   ctx.fillRect(0, 0, w, h);
 
-  // 2. Centered Floating Victory Results Rectangle Box (Compact 820x350)
-  const boxW = 820;
-  const boxH = 350;
+  // 2. Simplified Centered Victory Results Panel (760x280)
+  // Single clean surface, restrained borders, zero nested boxes
+  const boxW = 760;
+  const boxH = 280;
   const boxX = (w - boxW) / 2;
-  const boxY = 660;
+  const boxY = 700;
 
   // Smooth pop-in scale
-  const scale = 0.95 + 0.05 * Math.min(1.0, alpha * 1.5);
+  const scale = 0.96 + 0.04 * Math.min(1.0, alpha * 1.5);
   ctx.save();
   ctx.translate(w / 2, boxY + boxH / 2);
   ctx.scale(scale, scale);
@@ -156,56 +168,130 @@ function drawCelebration(renderer, engine) {
 
   // Ambient Drop Shadow
   ctx.save();
-  ctx.shadowColor = renderer.theme === 'dark' ? 'rgba(0, 0, 0, 0.75)' : 'rgba(15, 23, 42, 0.20)';
-  ctx.shadowBlur = 36;
-  ctx.shadowOffsetY = 16;
+  ctx.shadowColor = renderer.theme === 'dark' ? 'rgba(0, 0, 0, 0.60)' : 'rgba(15, 23, 42, 0.15)';
+  ctx.shadowBlur = 24;
+  ctx.shadowOffsetY = 12;
   ctx.beginPath();
-  ctx.roundRect(boxX, boxY, boxW, boxH, 20);
-  ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(11, 16, 28, 0.96)' : 'rgba(255, 255, 255, 0.97)';
+  ctx.roundRect(boxX, boxY, boxW, boxH, 18);
+  ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(11, 16, 28, 0.97)' : 'rgba(255, 255, 255, 0.98)';
   ctx.fill();
   ctx.restore();
 
-  // Glass Container Fill & Border
-  ctx.beginPath();
-  ctx.roundRect(boxX, boxY, boxW, boxH, 20);
-  ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(11, 16, 28, 0.96)' : 'rgba(255, 255, 255, 0.97)';
-  ctx.fill();
-
+  // Single Refined Card Border
   const borderColor = isDraw
     ? tok.scoreboard.statusActive
     : (isLeftWin ? tok.lanes.left.color : tok.celebration.gold);
+  ctx.beginPath();
+  ctx.roundRect(boxX, boxY, boxW, boxH, 18);
+  ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(11, 16, 28, 0.97)' : 'rgba(255, 255, 255, 0.98)';
+  ctx.fill();
   ctx.strokeStyle = borderColor;
-  ctx.lineWidth = 1.8;
-  ctx.shadowColor = borderColor;
-  ctx.shadowBlur = 12;
+  ctx.lineWidth = 1.4;
   ctx.stroke();
-  ctx.shadowBlur = 0;
 
   // -------------------------------------------------------------
-  // Section A: Top Header & Deciding Headline (boxY + 22 to boxY + 76)
+  // HIERARCHY LEVEL 1: WINNER FIRST (boxY + 36)
   // -------------------------------------------------------------
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  let titleBadgeText;
-  let titleBadgeColor;
+  let titleText;
+  let titleColor;
   if (isDraw) {
-    titleBadgeText = 'OFFICIAL DRAW · MATCH TIED';
-    titleBadgeColor = tok.scoreboard.statusActive;
+    titleText = 'MATCH TIED · OFFICIAL DRAW';
+    titleColor = tok.scoreboard.statusActive;
   } else {
-    titleBadgeText = `👑 ${winnerTeamName} TEAM WINS 👑`;
-    titleBadgeColor = tok.celebration.gold;
+    titleText = `${winnerTeamName} TEAM WINS`;
+    titleColor = isLeftWin ? tok.lanes.left.color : tok.celebration.gold;
   }
 
-  ctx.font = '900 30px "Inter", "Segoe UI", sans-serif';
-  ctx.fillStyle = titleBadgeColor;
-  ctx.shadowColor = titleBadgeColor;
-  ctx.shadowBlur = 8;
-  ctx.fillText(titleBadgeText, w / 2, boxY + 40);
-  ctx.shadowBlur = 0;
+  ctx.font = '900 28px "Inter", "Segoe UI", sans-serif';
+  ctx.fillStyle = titleColor;
+  ctx.fillText(titleText, w / 2, boxY + 36);
+  ctx.restore();
 
-  // Deciding Condition Headline
+  // Subtle separator line below winner
+  ctx.beginPath();
+  ctx.moveTo(boxX + 28, boxY + 62);
+  ctx.lineTo(boxX + boxW - 28, boxY + 62);
+  ctx.strokeStyle = tok.celebration.divider;
+  ctx.lineWidth = 1.0;
+  ctx.stroke();
+
+  // -------------------------------------------------------------
+  // HIERARCHY LEVEL 2: FINAL SCORES SECOND (boxY + 70 to boxY + 175)
+  // Clean side-by-side comparison on single panel surface
+  // -------------------------------------------------------------
+  const leftColX = boxX + boxW * 0.28;
+  const rightColX = boxX + boxW * 0.72;
+
+  // Left Column (Purple)
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  // Team header & placement pill
+  ctx.font = '800 13px "Inter", "Segoe UI", sans-serif';
+  ctx.fillStyle = tok.lanes.left.color;
+  ctx.fillText('🟣 PURPLE', leftColX - 35, boxY + 84);
+
+  const leftBadge = isDraw ? 'DRAW' : (isLeftWin ? '🏆 1st' : '2nd');
+  const leftBadgeColor = isLeftWin ? tok.celebration.gold : tok.scoreboard.metaPillText;
+  ctx.font = '800 11px "Inter", "Segoe UI", sans-serif';
+  ctx.fillStyle = leftBadgeColor;
+  ctx.fillText(leftBadge, leftColX + 45, boxY + 84);
+
+  // Big Score Numeral
+  ctx.font = '950 48px "Inter", "Segoe UI", sans-serif';
+  ctx.fillStyle = isLeftWin ? tok.celebration.statNumber : tok.scoreboard.numberColor;
+  ctx.fillText(leftBalls.toLocaleString(), leftColX, boxY + 124);
+
+  // Metric label
+  ctx.font = '800 11px "Inter", "Segoe UI", sans-serif';
+  ctx.fillStyle = tok.scoreboard.labelColor;
+  ctx.fillText('FINAL MARBLES', leftColX, boxY + 156);
+  ctx.restore();
+
+  // Vertical Divider between teams
+  ctx.beginPath();
+  ctx.moveTo(w / 2, boxY + 74);
+  ctx.lineTo(w / 2, boxY + 168);
+  ctx.strokeStyle = tok.celebration.divider;
+  ctx.lineWidth = 1.0;
+  ctx.stroke();
+
+  // Right Column (Green)
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  // Team header & placement pill
+  ctx.font = '800 13px "Inter", "Segoe UI", sans-serif';
+  ctx.fillStyle = tok.lanes.right.color;
+  ctx.fillText('🟢 GREEN', rightColX - 35, boxY + 84);
+
+  const rightBadge = isDraw ? 'DRAW' : (isRightWin ? '🏆 1st' : '2nd');
+  const rightBadgeColor = isRightWin ? tok.celebration.gold : tok.scoreboard.metaPillText;
+  ctx.font = '800 11px "Inter", "Segoe UI", sans-serif';
+  ctx.fillStyle = rightBadgeColor;
+  ctx.fillText(rightBadge, rightColX + 45, boxY + 84);
+
+  // Big Score Numeral
+  ctx.font = '950 48px "Inter", "Segoe UI", sans-serif';
+  ctx.fillStyle = isRightWin ? tok.celebration.statNumber : tok.scoreboard.numberColor;
+  ctx.fillText(rightBalls.toLocaleString(), rightColX, boxY + 124);
+
+  // Metric label
+  ctx.font = '800 11px "Inter", "Segoe UI", sans-serif';
+  ctx.fillStyle = tok.scoreboard.labelColor;
+  ctx.fillText('FINAL MARBLES', rightColX, boxY + 156);
+  ctx.restore();
+
+  // -------------------------------------------------------------
+  // HIERARCHY LEVEL 3: DECIDING ACHIEVEMENT THIRD (boxY + 184 to boxY + 220)
+  // Clean pill clearly explaining the decisive condition
+  // -------------------------------------------------------------
   let decidingReason = '';
   if (isDraw) {
     decidingReason = 'SIMULTANEOUS FINISH IN RESERVOIR';
@@ -215,172 +301,51 @@ function drawCelebration(renderer, engine) {
     decidingReason = 'MOST MARBLES AT FINISH';
   }
 
-  ctx.font = '800 13px "Inter", "Segoe UI", sans-serif';
+  const pillW = 460;
+  const pillH = 30;
+  const pillX = (w - pillW) / 2;
+  const pillY = boxY + 184;
+
+  ctx.beginPath();
+  ctx.roundRect(pillX, pillY, pillW, pillH, 8);
+  ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.04)';
+  ctx.fill();
+  ctx.strokeStyle = tok.scoreboard.cardBorder;
+  ctx.lineWidth = 0.8;
+  ctx.stroke();
+
+  ctx.save();
+  ctx.font = '800 12px "Inter", "Segoe UI", sans-serif';
   ctx.fillStyle = tok.celebration.headline;
-  ctx.fillText(decidingReason, w / 2, boxY + 72);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(decidingReason, w / 2, pillY + pillH / 2);
   ctx.restore();
 
-  // Horizontal Hairline Divider
+  // -------------------------------------------------------------
+  // FOOTER (boxY + 236 to boxY + 270)
+  // -------------------------------------------------------------
+  const footerY = boxY + 236;
   ctx.beginPath();
-  ctx.moveTo(boxX + 24, boxY + 94);
-  ctx.lineTo(boxX + boxW - 24, boxY + 94);
+  ctx.moveTo(boxX + 28, footerY);
+  ctx.lineTo(boxX + boxW - 28, footerY);
   ctx.strokeStyle = tok.celebration.divider;
   ctx.lineWidth = 1.0;
   ctx.stroke();
 
-  // -------------------------------------------------------------
-  // Section B: Side-by-Side Final Comparable Scores (boxY + 110 to boxY + 285)
-  // -------------------------------------------------------------
-  const teamCardW = 365;
-  const teamCardH = 175;
-  const teamCardY = boxY + 110;
-
-  // Left Card (Purple)
-  drawSimpleResultCard(
-    ctx, renderer, leftLane, boxX + 24, teamCardY, teamCardW, teamCardH,
-    'PURPLE', leftBalls, isLeftWin, isDraw, tok
-  );
-
-  // Right Card (Green)
-  drawSimpleResultCard(
-    ctx, renderer, rightLane, boxX + boxW - 24 - teamCardW, teamCardY, teamCardW, teamCardH,
-    'GREEN', rightBalls, isRightWin, isDraw, tok
-  );
-
-  // -------------------------------------------------------------
-  // Section C: Footer Bar (boxY + 300 to boxY + 338)
-  // -------------------------------------------------------------
   ctx.save();
-  const footerY = boxY + boxH - 42;
-
-  // Horizontal hairline
-  ctx.beginPath();
-  ctx.moveTo(boxX + 24, footerY);
-  ctx.lineTo(boxX + boxW - 24, footerY);
-  ctx.strokeStyle = tok.celebration.divider;
-  ctx.lineWidth = 1.0;
-  ctx.stroke();
-
-  // Left: Single Clean Brand Touch
-  ctx.font = '800 12px "Inter", "Segoe UI", sans-serif';
+  ctx.font = '800 11px "Inter", "Segoe UI", sans-serif';
   ctx.fillStyle = tok.celebration.statLabel;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText('BURSTPOINT ARCADE', boxX + 30, footerY + 22);
+  ctx.fillText('BURSTPOINT ARCADE', boxX + 28, footerY + 20);
 
-  // Right: Replay Cue
-  const replayW = 100;
-  const replayH = 24;
-  const replayX = boxX + boxW - 30 - replayW;
-  const replayY = footerY + 10;
-
-  ctx.beginPath();
-  ctx.roundRect(replayX, replayY, replayW, replayH, 6);
-  ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)';
-  ctx.fill();
-  ctx.strokeStyle = tok.celebration.cardBorder;
-  ctx.lineWidth = 1.0;
-  ctx.stroke();
-
-  ctx.font = '800 11px "Inter", "Segoe UI", sans-serif';
-  ctx.fillStyle = tok.celebration.statNumber;
-  ctx.textAlign = 'center';
-  ctx.fillText('REPLAY ↻', replayX + replayW / 2, replayY + replayH / 2);
+  ctx.textAlign = 'right';
+  ctx.fillText('REPLAY ↻', boxX + boxW - 28, footerY + 20);
   ctx.restore();
 
   ctx.restore(); // end scale
   ctx.restore(); // end alpha
-}
-
-// Clean, comparable individual team result card
-function drawSimpleResultCard(ctx, renderer, lane, x, y, w, h, teamName, ballCount, isWinner, isDraw, tok) {
-  ctx.save();
-  const laneTok = tok.lanes[lane.side] || tok.lanes.left;
-
-  // Background
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, 14);
-  ctx.fillStyle = isWinner
-    ? (renderer.theme === 'dark' ? 'rgba(24, 32, 54, 0.95)' : 'rgba(248, 250, 252, 0.98)')
-    : (renderer.theme === 'dark' ? 'rgba(15, 20, 34, 0.88)' : 'rgba(241, 245, 249, 0.92)');
-  ctx.fill();
-
-  const cardBorder = isWinner
-    ? tok.celebration.gold
-    : (isDraw ? tok.scoreboard.statusActive : tok.scoreboard.cardBorder);
-  ctx.strokeStyle = cardBorder;
-  ctx.lineWidth = isWinner ? 2.0 : 1.0;
-  if (isWinner) {
-    ctx.shadowColor = tok.celebration.gold;
-    ctx.shadowBlur = 8;
-  }
-  ctx.stroke();
-  ctx.shadowBlur = 0;
-
-  // 1. Top Row: Team Name & Placement Badge
-  const teamIcon = teamName === 'PURPLE' ? '🟣' : '🟢';
-  ctx.font = '800 13px "Inter", "Segoe UI", sans-serif';
-  ctx.fillStyle = laneTok.color;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(`${teamIcon} ${teamName}`, x + 16, y + 22);
-
-  let badgeText = '';
-  let badgeColor = tok.scoreboard.metaPillText;
-  let badgeBg = renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.05)';
-
-  if (isDraw) {
-    badgeText = 'DRAW';
-    badgeColor = tok.scoreboard.statusActive;
-  } else if (isWinner) {
-    badgeText = '🏆 WINNER';
-    badgeColor = tok.celebration.gold;
-    badgeBg = renderer.theme === 'dark' ? 'rgba(255, 215, 0, 0.15)' : 'rgba(217, 119, 6, 0.12)';
-  } else {
-    badgeText = '2nd PLACE';
-  }
-
-  ctx.font = '800 11px "Inter", "Segoe UI", sans-serif';
-  const badgeW = ctx.measureText(badgeText).width + 16;
-  const badgeX = x + w - 14 - badgeW;
-  ctx.beginPath();
-  ctx.roundRect(badgeX, y + 11, badgeW, 22, 11);
-  ctx.fillStyle = badgeBg;
-  ctx.fill();
-  ctx.strokeStyle = isWinner ? tok.celebration.gold : tok.scoreboard.cardBorder;
-  ctx.lineWidth = 0.8;
-  ctx.stroke();
-
-  ctx.fillStyle = badgeColor;
-  ctx.textAlign = 'center';
-  ctx.fillText(badgeText, badgeX + badgeW / 2, y + 22);
-
-  // 2. Middle Row: Big Final Marbles Numeral (True comparable score!)
-  ctx.font = '950 48px "Inter", "Segoe UI", sans-serif';
-  ctx.fillStyle = isWinner ? tok.celebration.statNumber : tok.scoreboard.numberColor;
-  if (isWinner) {
-    ctx.shadowColor = laneTok.color;
-    ctx.shadowBlur = 8;
-  }
-  ctx.textAlign = 'left';
-  ctx.fillText(ballCount.toLocaleString(), x + 18, y + 80);
-  ctx.shadowBlur = 0;
-
-  ctx.font = '800 11px "Inter", "Segoe UI", sans-serif';
-  ctx.fillStyle = tok.scoreboard.labelColor;
-  ctx.fillText('FINAL MARBLES', x + 20, y + 112);
-
-  // 3. Bottom Row: Gates Cleared
-  const totalTiers = (lane.tiles && lane.tiles.length) || 6;
-  const currentTier = Math.min(totalTiers, (lane.currentTier || 0) + (lane.reachedBottom ? 0 : 1));
-  const isAllCleared = lane.reachedBottom || currentTier >= totalTiers;
-
-  ctx.font = '800 11px "Inter", "Segoe UI", sans-serif';
-  ctx.fillStyle = isWinner ? tok.celebration.gold : tok.scoreboard.metaPillText;
-  const gatesText = isAllCleared ? 'SMASHED ALL 6 GATES' : `BROKE ${currentTier} OF ${totalTiers} GATES`;
-  ctx.fillText(gatesText, x + 20, y + 148);
-
-  ctx.restore();
 }
 
 function drawWinnerBanner(renderer, engine) {

@@ -270,11 +270,16 @@ function drawObstaclesAndTiles(renderer, engine) {
         ctx.stroke();
 
         // C. Central Kinetic Multiplier Capsule (Seamlessly Docked Arcade Core)
+        // Short anticipation: micro-tension vibration and overload rim right before breakthrough
+        const isCritical = isActive && (hpRatio < 0.30 || tile.currentHP <= 3);
+        const tensionJitterX = isCritical ? Math.sin(engine.simTime * 55) * 1.6 : 0;
+        const tensionJitterY = isCritical ? Math.cos(engine.simTime * 55) * 0.8 : 0;
+
         const coreW = 108;
         const coreH = tileH + 8;
-        const coreX = tileX + (tileW - coreW) / 2;
-        const coreY = tile.y - coreH / 2;
-        const pulse = Math.sin(engine.simTime * 6.5) * 0.12 + 0.88;
+        const coreX = tileX + (tileW - coreW) / 2 + tensionJitterX;
+        const coreY = tile.y - coreH / 2 + tensionJitterY;
+        const pulse = isCritical ? (Math.sin(engine.simTime * 14) * 0.25 + 0.85) : (Math.sin(engine.simTime * 6.5) * 0.12 + 0.88);
 
         ctx.beginPath();
         ctx.roundRect(coreX, coreY, coreW, coreH, coreH / 2);
@@ -283,10 +288,10 @@ function drawObstaclesAndTiles(renderer, engine) {
         if (tile.triggerPulse) tile.triggerPulse *= 0.90;
 
         // Always maintain a rich, high-contrast dark crystal body for maximum text legibility
-        if (isTriggerActive || tile.glowIntensity > 0.25) {
-          coreGrad.addColorStop(0, '#1c243a');
-          coreGrad.addColorStop(0.5, '#121828');
-          coreGrad.addColorStop(1, '#090d16');
+        if (isCritical || isTriggerActive || tile.glowIntensity > 0.25) {
+          coreGrad.addColorStop(0, '#222b44');
+          coreGrad.addColorStop(0.5, '#141c2e');
+          coreGrad.addColorStop(1, '#0b0f1a');
         } else if (isActive) {
           coreGrad.addColorStop(0, '#161d30');
           coreGrad.addColorStop(0.5, '#0e1322');
@@ -298,14 +303,14 @@ function drawObstaclesAndTiles(renderer, engine) {
         ctx.fillStyle = coreGrad;
         ctx.fill();
 
-        // High-luminance neon border rim (active only; subtle for inactive)
-        ctx.strokeStyle = (isTriggerActive || tile.glowIntensity > 0.2)
+        // High-luminance neon border rim (active only; hot white/gold anticipation overload)
+        ctx.strokeStyle = (isCritical || isTriggerActive || tile.glowIntensity > 0.2)
           ? '#ffffff'
           : (isActive ? lane.accentColor : 'rgba(255, 255, 255, 0.10)');
-        ctx.lineWidth = isActive ? 2.0 : 1.0;
-        if (isActive && (isActive || isTriggerActive)) {
-          ctx.shadowColor = (isTriggerActive || tile.glowIntensity > 0.2) ? '#ffffff' : lane.color;
-          ctx.shadowBlur = (isTriggerActive ? 18 : 10) * pulse;
+        ctx.lineWidth = (isCritical || isTriggerActive) ? 2.4 : (isActive ? 2.0 : 1.0);
+        if (isActive && (isActive || isTriggerActive || isCritical)) {
+          ctx.shadowColor = (isCritical || isTriggerActive || tile.glowIntensity > 0.2) ? '#ffffff' : lane.color;
+          ctx.shadowBlur = (isCritical ? 16 : (isTriggerActive ? 18 : 10)) * pulse;
         }
         ctx.stroke();
         ctx.shadowBlur = 0;

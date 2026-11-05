@@ -111,20 +111,36 @@ function drawParticlesAndTexts(renderer, engine) {
     ctx.restore();
   }
 
-  // Draw Floating Multiplier Tags (e.g. ×2! or +8!)
+  // Draw Floating Multiplier Tags (e.g. ×2! or +8!) with satisfying shockwave expansion
   for (let i = 0; i < engine.floatingTexts.length; i++) {
     const ft = engine.floatingTexts[i];
     ctx.save();
     const alpha = Math.max(0, ft.life / ft.maxLife);
+    const progress = 1.0 - (ft.life / ft.maxLife);
     ctx.globalAlpha = alpha;
-    ctx.font = '900 36px "Inter", "Segoe UI", sans-serif';
-    ctx.fillStyle = ft.color;
+
+    // Expanding shockwave pulse ring at the multiplier origin
+    if (progress < 0.65) {
+      const ringP = progress / 0.65;
+      ctx.beginPath();
+      ctx.arc(ft.x, ft.y + 20, 16 + ringP * 90, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(1 - ringP) * 0.75})`;
+      ctx.lineWidth = 2.2 * (1 - ringP);
+      ctx.shadowColor = ft.color;
+      ctx.shadowBlur = 8;
+      ctx.stroke();
+    }
+
+    // Elastic pop scale for satisfying multiplier emergence
+    const popScale = ft.scale * (progress < 0.18 ? (0.6 + progress * 2.8) : 1.0);
+    ctx.font = '950 36px "Inter", "Segoe UI", sans-serif';
+    ctx.fillStyle = '#ffffff';
     ctx.shadowColor = ft.color;
     ctx.shadowBlur = 14;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.translate(ft.x, ft.y);
-    ctx.scale(ft.scale, ft.scale);
+    ctx.scale(popScale, popScale);
     ctx.fillText(ft.text, 0, 0);
     ctx.restore();
   }
