@@ -16,7 +16,7 @@ function darkenHex(hex, factor = 0.35) {
 function isDefaultThemeColor(color) {
   if (!color) return true;
   const c = color.toLowerCase();
-  return c === '#cb72ff' || c === '#c084fc' || c === '#79ef43' || c === '#4ade80';
+  return c === '#cb72ff' || c === '#c084fc' || c === '#79ef43' || c === '#4ade80' || c === '#7e22ce' || c === '#15803d' || c === '#7c3aed' || c === '#059669';
 }
 
 function getBallSprite(renderer, side, radius, laneTok, tok) {
@@ -45,15 +45,15 @@ function getBallSprite(renderer, side, radius, laneTok, tok) {
   spriteCanvas.height = size;
   const sCtx = spriteCanvas.getContext('2d');
 
-  // 1. Contact shadow under ball
+  // 1. Crisp grounded contact shadow under ball
   sCtx.beginPath();
-  sCtx.arc(cx + 1.5, cy + 2, radius, 0, Math.PI * 2);
+  sCtx.arc(cx + 1.8, cy + 2.2, radius * 0.96, 0, Math.PI * 2);
   sCtx.fillStyle = tok.balls.shadow;
   sCtx.fill();
 
-  // 2. High-Density Silhouette Contrast Rim
+  // 2. High-Density Silhouette Contrast Rim (Crisp separation in dense clusters)
   sCtx.beginPath();
-  sCtx.arc(cx, cy, radius + 0.9, 0, Math.PI * 2);
+  sCtx.arc(cx, cy, radius + 1.15, 0, Math.PI * 2);
   sCtx.fillStyle = tok.balls.contour;
   sCtx.fill();
 
@@ -69,21 +69,21 @@ function getBallSprite(renderer, side, radius, laneTok, tok) {
     radius * 1.05
   );
   ballGrad.addColorStop(0, '#ffffff');
-  ballGrad.addColorStop(0.24, laneTok.accentColor);
-  ballGrad.addColorStop(0.72, laneTok.color);
+  ballGrad.addColorStop(0.22, laneTok.accentColor);
+  ballGrad.addColorStop(0.68, laneTok.color);
   ballGrad.addColorStop(1, laneTok.darkBase);
   sCtx.fillStyle = ballGrad;
   sCtx.fill();
 
   // 4. Primary razor-sharp specular reflection
   sCtx.beginPath();
-  sCtx.arc(cx - radius * 0.33, cy - radius * 0.33, Math.max(1, radius * 0.24), 0, Math.PI * 2);
+  sCtx.arc(cx - radius * 0.33, cy - radius * 0.33, Math.max(1.2, radius * 0.22), 0, Math.PI * 2);
   sCtx.fillStyle = tok.balls.specular;
   sCtx.fill();
 
   // 5. Secondary soft Fresnel rim reflection
   sCtx.beginPath();
-  sCtx.arc(cx + radius * 0.28, cy + radius * 0.28, Math.max(0.8, radius * 0.18), 0, Math.PI * 2);
+  sCtx.arc(cx + radius * 0.30, cy + radius * 0.30, Math.max(0.8, radius * 0.16), 0, Math.PI * 2);
   sCtx.fillStyle = tok.balls.fresnel;
   sCtx.fill();
 
@@ -138,13 +138,13 @@ function drawBalls(renderer, engine) {
 
       // 1. Contact shadow under each ball
       ctx.beginPath();
-      ctx.arc(b.x + 1.5, b.y + 2, r, 0, Math.PI * 2);
+      ctx.arc(b.x + 1.8, b.y + 2.2, r * 0.96, 0, Math.PI * 2);
       ctx.fillStyle = tok.balls.shadow;
       ctx.fill();
 
       // 2. High-Density Silhouette Contrast Rim
       ctx.beginPath();
-      ctx.arc(b.x, b.y, r + 0.9, 0, Math.PI * 2);
+      ctx.arc(b.x, b.y, r + 1.15, 0, Math.PI * 2);
       ctx.fillStyle = tok.balls.contour;
       ctx.fill();
 
@@ -167,8 +167,8 @@ function drawBalls(renderer, engine) {
         ballGrad.addColorStop(1, laneTok.color);
       } else {
         ballGrad.addColorStop(0, '#ffffff');
-        ballGrad.addColorStop(0.24, laneTok.accentColor);
-        ballGrad.addColorStop(0.72, laneTok.color);
+        ballGrad.addColorStop(0.22, laneTok.accentColor);
+        ballGrad.addColorStop(0.68, laneTok.color);
         ballGrad.addColorStop(1, laneTok.darkBase);
       }
 
@@ -182,13 +182,13 @@ function drawBalls(renderer, engine) {
 
       // 4. Primary razor-sharp specular reflection
       ctx.beginPath();
-      ctx.arc(b.x - r * 0.33, b.y - r * 0.33, Math.max(1, r * 0.24), 0, Math.PI * 2);
+      ctx.arc(b.x - r * 0.33, b.y - r * 0.33, Math.max(1.2, r * 0.22), 0, Math.PI * 2);
       ctx.fillStyle = tok.balls.specular;
       ctx.fill();
 
       // 5. Secondary soft Fresnel rim reflection
       ctx.beginPath();
-      ctx.arc(b.x + r * 0.28, b.y + r * 0.28, Math.max(0.8, r * 0.18), 0, Math.PI * 2);
+      ctx.arc(b.x + r * 0.30, b.y + r * 0.30, Math.max(0.8, r * 0.16), 0, Math.PI * 2);
       ctx.fillStyle = tok.balls.fresnel;
       ctx.fill();
 

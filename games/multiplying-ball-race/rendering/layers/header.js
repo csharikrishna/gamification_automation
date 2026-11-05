@@ -8,15 +8,22 @@ function checkRaceLeader(lane, other) {
   if (lane.currentTier > other.currentTier) return true;
   if (lane.currentTier < other.currentTier) return false;
 
-  const t1 = lane.tiles[lane.currentTier];
-  const t2 = other.tiles[other.currentTier];
-  if (t1 && t2) {
-    const dmg1 = t1.maxHP - t1.currentHP;
-    const dmg2 = t2.maxHP - t2.currentHP;
-    if (Math.abs(dmg1 - dmg2) > 3) return dmg1 > dmg2;
-  }
   const c1 = lane.balls ? lane.balls.length : 0;
   const c2 = other.balls ? other.balls.length : 0;
+  // If one lane has a clear population lead (>10%), they lead the race
+  if (Math.abs(c1 - c2) > Math.max(4, Math.max(c1, c2) * 0.10)) {
+    return c1 > c2;
+  }
+
+  // Otherwise compare relative gate fatigue ratio on the current tier
+  const t1 = lane.tiles[lane.currentTier];
+  const t2 = other.tiles[other.currentTier];
+  if (t1 && t2 && t1.maxHP && t2.maxHP) {
+    const ratio1 = (t1.maxHP - t1.currentHP) / t1.maxHP;
+    const ratio2 = (t2.maxHP - t2.currentHP) / t2.maxHP;
+    if (Math.abs(ratio1 - ratio2) > 0.05) return ratio1 > ratio2;
+  }
+
   if (c1 !== c2) return c1 > c2;
   return false;
 }
@@ -84,6 +91,12 @@ function drawHeader(renderer, engine) {
   drawUnifiedProgress(renderer, engine, w / 2, cardCenterY);
 }
 
+function isDefaultThemeColor(color) {
+  if (!color) return true;
+  const c = color.toLowerCase();
+  return c === '#cb72ff' || c === '#c084fc' || c === '#79ef43' || c === '#4ade80' || c === '#7e22ce' || c === '#15803d' || c === '#7c3aed' || c === '#059669';
+}
+
 // Consolidated 6-Segment Race Progress Bar & Duel Status Tracker
 function drawUnifiedProgress(renderer, engine, centerX, centerY) {
   const ctx = renderer.ctx;
@@ -98,11 +111,23 @@ function drawUnifiedProgress(renderer, engine, centerX, centerY) {
   const panelX = centerX - panelW / 2;
   const panelY = centerY - panelH / 2;
 
-  // Background
-  ctx.beginPath();
-  ctx.roundRect(panelX, panelY, panelW, panelH, 12);
-  ctx.fillStyle = isDark ? 'rgba(9, 14, 24, 0.82)' : 'rgba(241, 245, 249, 0.90)';
-  ctx.fill();
+  // Background with subtle elevation
+  if (!isDark) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(15, 23, 42, 0.05)';
+    ctx.shadowBlur = 8;
+    ctx.shadowOffsetY = 2;
+    ctx.beginPath();
+    ctx.roundRect(panelX, panelY, panelW, panelH, 12);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.restore();
+  } else {
+    ctx.beginPath();
+    ctx.roundRect(panelX, panelY, panelW, panelH, 12);
+    ctx.fillStyle = 'rgba(9, 14, 24, 0.82)';
+    ctx.fill();
+  }
   ctx.strokeStyle = tok.scoreboard.cardBorder;
   ctx.lineWidth = 1.0;
   ctx.stroke();
@@ -144,13 +169,13 @@ function drawUnifiedProgress(renderer, engine, centerX, centerY) {
     } else if (leftCleared) {
       ctx.fillStyle = tok.lanes.left.color;
     } else {
-      ctx.fillStyle = isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(0, 0, 0, 0.10)';
+      ctx.fillStyle = isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(15, 23, 42, 0.08)';
     }
     ctx.fill();
 
     if (isActive) {
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = isDark ? '#ffffff' : '#0f172a';
+      ctx.lineWidth = 1.4;
       ctx.stroke();
     }
   }
@@ -160,8 +185,12 @@ function drawUnifiedProgress(renderer, engine, centerX, centerY) {
   const rightCount = right.balls ? right.balls.length : 0;
   const leftName = left.name || 'PURPLE';
   const rightName = right.name || 'GREEN';
-  const leftColor = left.color || tok.lanes.left.color;
-  const rightColor = right.color || tok.lanes.right.color;
+  const leftTok = tok.lanes.left;
+  const rightTok = tok.lanes.right;
+  const isLeftCustom = !isDefaultThemeColor(left.color);
+  const isRightCustom = !isDefaultThemeColor(right.color);
+  const leftColor = isLeftCustom ? left.color : leftTok.color;
+  const rightColor = isRightCustom ? right.color : rightTok.color;
 
   let duelText = 'TIED';
   let duelColor = tok.scoreboard.statusActive;
@@ -200,7 +229,7 @@ function drawUnifiedProgress(renderer, engine, centerX, centerY) {
 
   ctx.beginPath();
   ctx.roundRect(meterX, meterY, meterW, meterH, 2);
-  ctx.fillStyle = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.08)';
+  ctx.fillStyle = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.08)';
   ctx.fill();
 
   const leftBarW = Math.max(3, Math.min(meterW - 3, meterW * leftRatio));
@@ -220,8 +249,9 @@ function drawUnifiedProgress(renderer, engine, centerX, centerY) {
 function drawScoreCard(renderer, lane, centerX, centerY, isLeader = false, isWinner = false, engine = null) {
   const ctx = renderer.ctx;
   const tok = renderer.getThemeTokens();
-  const laneTok = tok.lanes[lane.side] || tok.lanes.left;
-  const laneColor = lane.color || laneTok.color;
+  const baseTok = tok.lanes[lane.side] || tok.lanes.left;
+  const isCustom = !isDefaultThemeColor(lane.color);
+  const laneColor = isCustom ? lane.color : baseTok.color;
   const isDark = renderer.isDark ?? true;
   ctx.save();
 
@@ -230,11 +260,23 @@ function drawScoreCard(renderer, lane, centerX, centerY, isLeader = false, isWin
   const cardX = centerX - cardW / 2;
   const cardY = centerY - cardH / 2;
 
-  // Background
-  ctx.beginPath();
-  ctx.roundRect(cardX, cardY, cardW, cardH, 14);
-  ctx.fillStyle = isWinner ? tok.scoreboard.cardBgWinner : tok.scoreboard.cardBg;
-  ctx.fill();
+  // Background with subtle elevation in light mode
+  if (!isDark) {
+    ctx.save();
+    ctx.shadowColor = 'rgba(15, 23, 42, 0.06)';
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetY = 3;
+    ctx.beginPath();
+    ctx.roundRect(cardX, cardY, cardW, cardH, 14);
+    ctx.fillStyle = isWinner ? tok.scoreboard.cardBgWinner : tok.scoreboard.cardBg;
+    ctx.fill();
+    ctx.restore();
+  } else {
+    ctx.beginPath();
+    ctx.roundRect(cardX, cardY, cardW, cardH, 14);
+    ctx.fillStyle = isWinner ? tok.scoreboard.cardBgWinner : tok.scoreboard.cardBg;
+    ctx.fill();
+  }
 
   // Top accent bar in team color (establishes identity immediately)
   ctx.beginPath();
@@ -271,7 +313,7 @@ function drawScoreCard(renderer, lane, centerX, centerY, isLeader = false, isWin
   // Status Badge
   let badgeText = '';
   let badgeColor = tok.scoreboard.metaPillText;
-  let badgeBg = isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.05)';
+  let badgeBg = isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(15, 23, 42, 0.05)';
 
   if (engine && engine.winner) {
     if (isWinner) {
@@ -283,8 +325,8 @@ function drawScoreCard(renderer, lane, centerX, centerY, isLeader = false, isWin
     }
   } else if (isLeader) {
     badgeText = 'LEADER';
-    badgeColor = laneTok.color;
-    badgeBg = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)';
+    badgeColor = laneColor;
+    badgeBg = isDark ? 'rgba(255, 255, 255, 0.08)' : `${laneColor}18`;
   }
 
   if (badgeText) {
@@ -295,7 +337,7 @@ function drawScoreCard(renderer, lane, centerX, centerY, isLeader = false, isWin
     ctx.roundRect(bX, cardY + 11, bW, 22, 11);
     ctx.fillStyle = badgeBg;
     ctx.fill();
-    ctx.strokeStyle = isWinner ? tok.celebration.gold : (isLeader ? laneTok.color : tok.scoreboard.cardBorder);
+    ctx.strokeStyle = isWinner ? tok.celebration.gold : (isLeader ? laneColor : tok.scoreboard.cardBorder);
     ctx.lineWidth = 0.8;
     ctx.stroke();
 
@@ -309,7 +351,7 @@ function drawScoreCard(renderer, lane, centerX, centerY, isLeader = false, isWin
   ctx.font = '950 44px "Inter", "Segoe UI", sans-serif';
   ctx.fillStyle = tok.scoreboard.numberColor;
   if (isWinner) {
-    ctx.shadowColor = laneTok.color;
+    ctx.shadowColor = laneColor;
     ctx.shadowBlur = 8;
   }
   ctx.textAlign = 'center';
@@ -319,7 +361,7 @@ function drawScoreCard(renderer, lane, centerX, centerY, isLeader = false, isWin
 
   // Defined metric label (no duplicate gate text!)
   ctx.font = '850 12px "Inter", "Segoe UI", sans-serif';
-  ctx.fillStyle = isDark ? '#cbd5e1' : '#475569';
+  ctx.fillStyle = isDark ? '#cbd5e1' : '#64748b';
   ctx.fillText('MARBLES', centerX, cardY + 93);
 
   ctx.restore();

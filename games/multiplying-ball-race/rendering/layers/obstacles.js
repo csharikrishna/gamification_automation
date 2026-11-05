@@ -31,51 +31,103 @@ function getPegSprite(renderer, state, r, isDark) {
   const isCurrentChamber = (state === 'current');
   const isClearedChamber = (state === 'cleared');
 
-  // Contact shadow
-  pCtx.beginPath();
-  pCtx.arc(cx, cy + 2, r, 0, Math.PI * 2);
-  pCtx.fillStyle = isCurrentChamber ? 'rgba(0, 0, 0, 0.40)' : 'rgba(0, 0, 0, 0.18)';
-  pCtx.fill();
+  if (isDark) {
+    // Contact shadow
+    pCtx.beginPath();
+    pCtx.arc(cx, cy + 2, r, 0, Math.PI * 2);
+    pCtx.fillStyle = isCurrentChamber ? 'rgba(0, 0, 0, 0.40)' : 'rgba(0, 0, 0, 0.18)';
+    pCtx.fill();
 
-  // Peg Shading
-  pCtx.beginPath();
-  pCtx.arc(cx, cy, r, 0, Math.PI * 2);
-  const pegGrad = pCtx.createRadialGradient(cx - r * 0.35, cy - r * 0.35, 1, cx, cy, r);
-  if (isCurrentChamber) {
-    pegGrad.addColorStop(0, '#ffffff');
-    pegGrad.addColorStop(0.28, '#e2e8f0');
-    pegGrad.addColorStop(0.70, '#94a3b8');
-    pegGrad.addColorStop(1, '#475569');
-  } else if (isClearedChamber) {
-    pegGrad.addColorStop(0, '#94a3b8');
-    pegGrad.addColorStop(0.40, '#475569');
-    pegGrad.addColorStop(1, '#1e293b');
+    // Peg Shading
+    pCtx.beginPath();
+    pCtx.arc(cx, cy, r, 0, Math.PI * 2);
+    const pegGrad = pCtx.createRadialGradient(cx - r * 0.35, cy - r * 0.35, 1, cx, cy, r);
+    if (isCurrentChamber) {
+      pegGrad.addColorStop(0, '#ffffff');
+      pegGrad.addColorStop(0.28, '#e2e8f0');
+      pegGrad.addColorStop(0.70, '#94a3b8');
+      pegGrad.addColorStop(1, '#475569');
+    } else if (isClearedChamber) {
+      pegGrad.addColorStop(0, '#94a3b8');
+      pegGrad.addColorStop(0.40, '#475569');
+      pegGrad.addColorStop(1, '#1e293b');
+    } else {
+      pegGrad.addColorStop(0, '#475569');
+      pegGrad.addColorStop(0.50, '#334155');
+      pegGrad.addColorStop(1, '#0f172a');
+    }
+    pCtx.fillStyle = pegGrad;
+    pCtx.fill();
+
+    // Outer rim
+    pCtx.strokeStyle = isCurrentChamber ? 'rgba(255, 255, 255, 0.35)' : 'rgba(255, 255, 255, 0.08)';
+    pCtx.lineWidth = isCurrentChamber ? 1.0 : 0.6;
+    pCtx.stroke();
   } else {
-    pegGrad.addColorStop(0, '#475569');
-    pegGrad.addColorStop(0.50, '#334155');
-    pegGrad.addColorStop(1, '#0f172a');
-  }
-  pCtx.fillStyle = pegGrad;
-  pCtx.fill();
+    // Light theme peg shading:
+    // Active pegs are crisp, tactile 3D metallic chrome steel with specular highlight.
+    // Upcoming pegs are soft, quiet platinum (NOT black dots!).
+    // Cleared pegs are subdued receding slate.
+    const shadowAlpha = isCurrentChamber ? 0.22 : (isClearedChamber ? 0.04 : 0.06);
+    pCtx.beginPath();
+    pCtx.arc(cx, cy + 2, r, 0, Math.PI * 2);
+    pCtx.fillStyle = `rgba(15, 23, 42, ${shadowAlpha})`;
+    pCtx.fill();
 
-  // Outer rim
-  pCtx.strokeStyle = isCurrentChamber
-    ? (isDark ? 'rgba(255, 255, 255, 0.35)' : 'rgba(0, 0, 0, 0.25)')
-    : (isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.08)');
-  pCtx.lineWidth = isCurrentChamber ? 1.0 : 0.6;
-  pCtx.stroke();
+    pCtx.beginPath();
+    pCtx.arc(cx, cy, r, 0, Math.PI * 2);
+    const pegGrad = pCtx.createRadialGradient(cx - r * 0.35, cy - r * 0.35, 1, cx, cy, r);
+    if (isCurrentChamber) {
+      // Crisp 3D chrome pin on light playfield
+      pegGrad.addColorStop(0, '#ffffff');
+      pegGrad.addColorStop(0.25, '#e2e8f0');
+      pegGrad.addColorStop(0.65, '#64748b');
+      pegGrad.addColorStop(1, '#334155');
+    } else if (isClearedChamber) {
+      // Quiet passed chamber
+      pegGrad.addColorStop(0, '#f8fafc');
+      pegGrad.addColorStop(0.50, '#e2e8f0');
+      pegGrad.addColorStop(1, '#cbd5e1');
+    } else {
+      // Quiet upcoming chamber - soft, non-dominating platinum
+      pegGrad.addColorStop(0, '#f1f5f9');
+      pegGrad.addColorStop(0.45, '#e2e8f0');
+      pegGrad.addColorStop(0.85, '#cbd5e1');
+      pegGrad.addColorStop(1, '#94a3b8');
+    }
+    pCtx.fillStyle = pegGrad;
+    pCtx.fill();
+
+    pCtx.strokeStyle = isCurrentChamber
+      ? 'rgba(15, 23, 42, 0.30)'
+      : (isClearedChamber ? 'rgba(203, 213, 225, 0.45)' : 'rgba(148, 163, 184, 0.35)');
+    pCtx.lineWidth = isCurrentChamber ? 1.0 : 0.6;
+    pCtx.stroke();
+  }
 
   cached = { canvas: spriteCanvas, cx, cy };
   renderer._pegSpriteCache.set(key, cached);
   return cached;
 }
 
+function isDefaultThemeColor(color) {
+  if (!color) return true;
+  const c = color.toLowerCase();
+  return c === '#cb72ff' || c === '#c084fc' || c === '#79ef43' || c === '#4ade80' || c === '#7e22ce' || c === '#15803d' || c === '#7c3aed' || c === '#059669';
+}
+
 function drawObstaclesAndTiles(renderer, engine) {
   const ctx = renderer.ctx;
   const isDark = renderer.isDark ?? true;
+  const tok = renderer.getThemeTokens();
+  const tileTok = tok.tiles || {};
 
   for (const side of ['left', 'right']) {
     const lane = engine.lanes[side];
+    const baseTok = tok.lanes[side] || tok.lanes.left;
+    const isCustom = !isDefaultThemeColor(lane.color);
+    const laneColor = isCustom ? lane.color : baseTok.color;
+    const accentColor = isCustom ? (lane.accentColor || lane.color) : baseTok.accentColor;
 
     // 1. Draw Pachinko Pegs (Active vs Completed vs Upcoming Hierarchy)
     for (const peg of lane.pegs) {
@@ -96,9 +148,12 @@ function drawObstaclesAndTiles(renderer, engine) {
       ctx.save();
 
       // Subtle contact shadow
+      const shadowAlpha = isDark
+        ? (isCurrentChamber ? 0.40 : 0.18)
+        : (isCurrentChamber ? 0.22 : (isClearedChamber ? 0.04 : 0.06));
       ctx.beginPath();
       ctx.arc(peg.x, peg.y + 2, r, 0, Math.PI * 2);
-      ctx.fillStyle = isCurrentChamber ? 'rgba(0, 0, 0, 0.40)' : 'rgba(0, 0, 0, 0.18)';
+      ctx.fillStyle = `rgba(${isDark ? '0, 0, 0' : '15, 23, 42'}, ${shadowAlpha})`;
       ctx.fill();
 
       // Peg Shading (Crisp chrome for active chamber, subdued for cleared, quiet dark for upcoming)
@@ -108,20 +163,38 @@ function drawObstaclesAndTiles(renderer, engine) {
       if (peg.glow > 0.05) {
         pegGrad.addColorStop(0, '#ffffff');
         pegGrad.addColorStop(0.4, '#ffffff');
-        pegGrad.addColorStop(1, lane.color);
-      } else if (isCurrentChamber) {
-        pegGrad.addColorStop(0, '#ffffff');
-        pegGrad.addColorStop(0.28, '#e2e8f0');
-        pegGrad.addColorStop(0.70, '#94a3b8');
-        pegGrad.addColorStop(1, '#475569');
-      } else if (isClearedChamber) {
-        pegGrad.addColorStop(0, '#94a3b8');
-        pegGrad.addColorStop(0.40, '#475569');
-        pegGrad.addColorStop(1, '#1e293b');
+        pegGrad.addColorStop(1, laneColor);
+      } else if (isDark) {
+        if (isCurrentChamber) {
+          pegGrad.addColorStop(0, '#ffffff');
+          pegGrad.addColorStop(0.28, '#e2e8f0');
+          pegGrad.addColorStop(0.70, '#94a3b8');
+          pegGrad.addColorStop(1, '#475569');
+        } else if (isClearedChamber) {
+          pegGrad.addColorStop(0, '#94a3b8');
+          pegGrad.addColorStop(0.40, '#475569');
+          pegGrad.addColorStop(1, '#1e293b');
+        } else {
+          pegGrad.addColorStop(0, '#475569');
+          pegGrad.addColorStop(0.50, '#334155');
+          pegGrad.addColorStop(1, '#0f172a');
+        }
       } else {
-        pegGrad.addColorStop(0, '#475569');
-        pegGrad.addColorStop(0.50, '#334155');
-        pegGrad.addColorStop(1, '#0f172a');
+        if (isCurrentChamber) {
+          pegGrad.addColorStop(0, '#ffffff');
+          pegGrad.addColorStop(0.25, '#e2e8f0');
+          pegGrad.addColorStop(0.65, '#64748b');
+          pegGrad.addColorStop(1, '#334155');
+        } else if (isClearedChamber) {
+          pegGrad.addColorStop(0, '#f8fafc');
+          pegGrad.addColorStop(0.50, '#e2e8f0');
+          pegGrad.addColorStop(1, '#cbd5e1');
+        } else {
+          pegGrad.addColorStop(0, '#f1f5f9');
+          pegGrad.addColorStop(0.45, '#e2e8f0');
+          pegGrad.addColorStop(0.85, '#cbd5e1');
+          pegGrad.addColorStop(1, '#94a3b8');
+        }
       }
       ctx.fillStyle = pegGrad;
       ctx.fill();
@@ -129,9 +202,9 @@ function drawObstaclesAndTiles(renderer, engine) {
       // Outer rim
       ctx.strokeStyle = peg.glow > 0.05
         ? '#ffffff'
-        : (isCurrentChamber
-            ? (isDark ? 'rgba(255, 255, 255, 0.35)' : 'rgba(0, 0, 0, 0.25)')
-            : (isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.08)'));
+        : (isDark
+            ? (isCurrentChamber ? 'rgba(255, 255, 255, 0.35)' : 'rgba(255, 255, 255, 0.08)')
+            : (isCurrentChamber ? 'rgba(15, 23, 42, 0.30)' : (isClearedChamber ? 'rgba(203, 213, 225, 0.45)' : 'rgba(148, 163, 184, 0.35)')));
       ctx.lineWidth = isCurrentChamber ? 1.0 : 0.6;
       ctx.stroke();
 
@@ -159,8 +232,13 @@ function drawObstaclesAndTiles(renderer, engine) {
       if (tile.intact) {
         // A. Metallic Anchor Pylons on Lane Walls (Subdued on inactive gates)
         const pylonW = 18;
-        ctx.fillStyle = isActive ? '#181e2e' : '#0c101a';
-        ctx.strokeStyle = isActive ? 'rgba(255, 255, 255, 0.22)' : 'rgba(255, 255, 255, 0.06)';
+        if (isDark) {
+          ctx.fillStyle = isActive ? '#181e2e' : '#0c101a';
+          ctx.strokeStyle = isActive ? 'rgba(255, 255, 255, 0.22)' : 'rgba(255, 255, 255, 0.06)';
+        } else {
+          ctx.fillStyle = isActive ? '#e2e8f0' : (tileTok.pylonBg || '#f1f5f9');
+          ctx.strokeStyle = isActive ? 'rgba(15, 23, 42, 0.20)' : (tileTok.pylonBorder || 'rgba(15, 23, 42, 0.08)');
+        }
         ctx.lineWidth = isActive ? 1.2 : 0.8;
 
         // Left Pylon
@@ -174,7 +252,7 @@ function drawObstaclesAndTiles(renderer, engine) {
           ctx.beginPath();
           ctx.moveTo(tileX + pylonW - 3, tileY + 2);
           ctx.lineTo(tileX + pylonW - 3, tileY + tileH - 2);
-          ctx.strokeStyle = lane.color;
+          ctx.strokeStyle = laneColor;
           ctx.lineWidth = 2.0;
           ctx.stroke();
         }
@@ -182,8 +260,12 @@ function drawObstaclesAndTiles(renderer, engine) {
         // Right Pylon
         ctx.beginPath();
         ctx.roundRect(tileX + tileW - pylonW, tileY - 4, pylonW, tileH + 8, [2, 6, 6, 2]);
-        ctx.fillStyle = isActive ? '#181e2e' : '#0c101a';
-        ctx.strokeStyle = isActive ? 'rgba(255, 255, 255, 0.22)' : 'rgba(255, 255, 255, 0.06)';
+        ctx.fillStyle = isDark
+          ? (isActive ? '#181e2e' : '#0c101a')
+          : (isActive ? '#e2e8f0' : (tileTok.pylonBg || '#f1f5f9'));
+        ctx.strokeStyle = isDark
+          ? (isActive ? 'rgba(255, 255, 255, 0.22)' : 'rgba(255, 255, 255, 0.06)')
+          : (isActive ? 'rgba(15, 23, 42, 0.20)' : (tileTok.pylonBorder || 'rgba(15, 23, 42, 0.08)'));
         ctx.lineWidth = isActive ? 1.2 : 0.8;
         ctx.fill();
         ctx.stroke();
@@ -193,7 +275,7 @@ function drawObstaclesAndTiles(renderer, engine) {
           ctx.beginPath();
           ctx.moveTo(tileX + tileW - pylonW + 3, tileY + 2);
           ctx.lineTo(tileX + tileW - pylonW + 3, tileY + tileH - 2);
-          ctx.strokeStyle = lane.color;
+          ctx.strokeStyle = laneColor;
           ctx.lineWidth = 2.0;
           ctx.stroke();
         }
@@ -210,9 +292,21 @@ function drawObstaclesAndTiles(renderer, engine) {
         ctx.beginPath();
         ctx.roundRect(fieldX, tileY + 2, fieldW, tileH - 4, 8);
         const bodyGrad = ctx.createLinearGradient(fieldX, tileY, fieldX, tileY + tileH);
-        bodyGrad.addColorStop(0, '#0c111e');
-        bodyGrad.addColorStop(0.5, '#131b2e');
-        bodyGrad.addColorStop(1, '#090d18');
+        if (isDark) {
+          bodyGrad.addColorStop(0, '#0c111e');
+          bodyGrad.addColorStop(0.5, '#131b2e');
+          bodyGrad.addColorStop(1, '#090d18');
+        } else {
+          if (isActive) {
+            bodyGrad.addColorStop(0, '#ffffff');
+            bodyGrad.addColorStop(0.5, '#f8fafc');
+            bodyGrad.addColorStop(1, '#f1f5f9');
+          } else {
+            bodyGrad.addColorStop(0, '#f8fafc');
+            bodyGrad.addColorStop(0.5, '#f1f5f9');
+            bodyGrad.addColorStop(1, '#edf2f7');
+          }
+        }
         ctx.fillStyle = bodyGrad;
         ctx.fill();
 
@@ -225,9 +319,9 @@ function drawObstaclesAndTiles(renderer, engine) {
         // Internal Shield Plasma Fill
         const shieldGrad = ctx.createLinearGradient(fieldX, tileY + 4, fieldX + fieldW, tileY + 4);
         if (isHitFlash) {
-          shieldGrad.addColorStop(0, 'rgba(255, 255, 255, 0.35)');
-          shieldGrad.addColorStop(0.5, isWarning ? 'rgba(255, 170, 0, 0.50)' : `rgba(${lane.side === 'left' ? '245,154,255' : '178,255,138'}, 0.50)`);
-          shieldGrad.addColorStop(1, 'rgba(255, 255, 255, 0.35)');
+          shieldGrad.addColorStop(0, isDark ? 'rgba(255, 255, 255, 0.35)' : 'rgba(255, 255, 255, 0.65)');
+          shieldGrad.addColorStop(0.5, isWarning ? 'rgba(255, 170, 0, 0.50)' : `${accentColor}80`);
+          shieldGrad.addColorStop(1, isDark ? 'rgba(255, 255, 255, 0.35)' : 'rgba(255, 255, 255, 0.65)');
         } else if (isWarning) {
           // Vibrant warning state: pulsing amber/neon warning hue
           shieldGrad.addColorStop(0, `rgba(255, 80, 0, ${0.15 * warningPulse})`);
@@ -235,15 +329,28 @@ function drawObstaclesAndTiles(renderer, engine) {
           shieldGrad.addColorStop(1, `rgba(255, 80, 0, ${0.15 * warningPulse})`);
         } else if (isActive) {
           // Stable charged team color energy field
-          const shieldAlpha = 0.20 + hpRatio * 0.22;
-          shieldGrad.addColorStop(0, `rgba(${lane.side === 'left' ? '203,114,255' : '121,239,67'}, ${shieldAlpha * 0.6})`);
-          shieldGrad.addColorStop(0.5, `rgba(${lane.side === 'left' ? '245,154,255' : '178,255,138'}, ${shieldAlpha})`);
-          shieldGrad.addColorStop(1, `rgba(${lane.side === 'left' ? '203,114,255' : '121,239,67'}, ${shieldAlpha * 0.6})`);
+          if (isDark) {
+            const shieldAlpha = 0.20 + hpRatio * 0.22;
+            shieldGrad.addColorStop(0, `rgba(${side === 'left' ? '203,114,255' : '121,239,67'}, ${shieldAlpha * 0.6})`);
+            shieldGrad.addColorStop(0.5, `rgba(${side === 'left' ? '245,154,255' : '178,255,138'}, ${shieldAlpha})`);
+            shieldGrad.addColorStop(1, `rgba(${side === 'left' ? '203,114,255' : '121,239,67'}, ${shieldAlpha * 0.6})`);
+          } else {
+            const shieldAlpha = 0.12 + hpRatio * 0.14;
+            shieldGrad.addColorStop(0, `${laneColor}18`);
+            shieldGrad.addColorStop(0.5, `${accentColor}${Math.round(shieldAlpha * 255).toString(16).padStart(2, '0')}`);
+            shieldGrad.addColorStop(1, `${laneColor}18`);
+          }
         } else {
-          // Inactive gate: very dark, non-intrusive background slot
-          shieldGrad.addColorStop(0, 'rgba(12, 17, 28, 0.35)');
-          shieldGrad.addColorStop(0.5, 'rgba(18, 25, 42, 0.35)');
-          shieldGrad.addColorStop(1, 'rgba(12, 17, 28, 0.35)');
+          // Inactive gate: quiet, non-intrusive background slot
+          if (isDark) {
+            shieldGrad.addColorStop(0, 'rgba(12, 17, 28, 0.35)');
+            shieldGrad.addColorStop(0.5, 'rgba(18, 25, 42, 0.35)');
+            shieldGrad.addColorStop(1, 'rgba(12, 17, 28, 0.35)');
+          } else {
+            shieldGrad.addColorStop(0, 'rgba(241, 245, 249, 0.45)');
+            shieldGrad.addColorStop(0.5, 'rgba(226, 232, 240, 0.45)');
+            shieldGrad.addColorStop(1, 'rgba(241, 245, 249, 0.45)');
+          }
         }
         ctx.fillStyle = shieldGrad;
         ctx.fillRect(fieldX + 2, tileY + 4, fieldW - 4, tileH - 8);
@@ -252,7 +359,7 @@ function drawObstaclesAndTiles(renderer, engine) {
           // Subtle horizontal energy scanlines (active gate only)
           ctx.strokeStyle = isWarning
             ? `rgba(255, 190, 0, ${0.12 * warningPulse})`
-            : `rgba(255, 255, 255, 0.08)`;
+            : (isDark ? 'rgba(255, 255, 255, 0.08)' : `${laneColor}20`);
           ctx.lineWidth = 1.0;
           for (let ly = tileY + 8; ly < tileY + tileH - 8; ly += 5) {
             ctx.beginPath();
@@ -272,10 +379,14 @@ function drawObstaclesAndTiles(renderer, engine) {
               stressGrad.addColorStop(0, `rgba(255, 70, 0, ${stressAlpha * 0.35})`);
               stressGrad.addColorStop(0.5, `rgba(255, 180, 0, ${stressAlpha * 0.65})`);
               stressGrad.addColorStop(1, `rgba(255, 70, 0, ${stressAlpha * 0.35})`);
-            } else {
-              stressGrad.addColorStop(0, `rgba(${lane.side === 'left' ? '203,114,255' : '121,239,67'}, ${stressAlpha * 0.25})`);
+            } else if (isDark) {
+              stressGrad.addColorStop(0, `rgba(${side === 'left' ? '203,114,255' : '121,239,67'}, ${stressAlpha * 0.25})`);
               stressGrad.addColorStop(0.5, `rgba(255, 255, 255, ${stressAlpha * 0.45})`);
-              stressGrad.addColorStop(1, `rgba(${lane.side === 'left' ? '203,114,255' : '121,239,67'}, ${stressAlpha * 0.25})`);
+              stressGrad.addColorStop(1, `rgba(${side === 'left' ? '203,114,255' : '121,239,67'}, ${stressAlpha * 0.25})`);
+            } else {
+              stressGrad.addColorStop(0, `${laneColor}25`);
+              stressGrad.addColorStop(0.5, `${accentColor}${Math.round(stressAlpha * 180).toString(16).padStart(2, '0')}`);
+              stressGrad.addColorStop(1, `${laneColor}25`);
             }
             ctx.fillStyle = stressGrad;
             ctx.fillRect(fieldX + 2, tileY + 4, fieldW - 4, tileH - 8);
@@ -294,11 +405,11 @@ function drawObstaclesAndTiles(renderer, engine) {
           const gaugeY = tileY + tileH - 8;
 
           // Gauge Track Backing
-          ctx.fillStyle = 'rgba(4, 7, 14, 0.85)';
+          ctx.fillStyle = isDark ? 'rgba(4, 7, 14, 0.85)' : 'rgba(15, 23, 42, 0.08)';
           ctx.beginPath();
           ctx.roundRect(gaugeX, gaugeY, gaugeW, gaugeH, 2);
           ctx.fill();
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+          ctx.strokeStyle = isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(15, 23, 42, 0.10)';
           ctx.lineWidth = 0.8;
           ctx.stroke();
 
@@ -311,8 +422,8 @@ function drawObstaclesAndTiles(renderer, engine) {
               fillGrad.addColorStop(0.7, '#ff9100');
               fillGrad.addColorStop(1, '#ffd700');
             } else {
-              fillGrad.addColorStop(0, lane.color);
-              fillGrad.addColorStop(0.6, lane.accentColor);
+              fillGrad.addColorStop(0, laneColor);
+              fillGrad.addColorStop(0.6, accentColor);
               fillGrad.addColorStop(1, '#ffffff');
             }
             ctx.fillStyle = fillGrad;
@@ -326,7 +437,7 @@ function drawObstaclesAndTiles(renderer, engine) {
               ctx.beginPath();
               ctx.arc(gaugeX + fillW, gaugeY + gaugeH / 2, 2.5, 0, Math.PI * 2);
               ctx.fillStyle = '#ffffff';
-              ctx.shadowColor = isWarning ? '#ff9100' : lane.accentColor;
+              ctx.shadowColor = isWarning ? '#ff9100' : accentColor;
               ctx.shadowBlur = 6;
               ctx.fill();
               ctx.restore();
@@ -334,7 +445,7 @@ function drawObstaclesAndTiles(renderer, engine) {
           }
 
           // Gauge Calibrated Tick Marks
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+          ctx.strokeStyle = isDark ? 'rgba(255, 255, 255, 0.22)' : 'rgba(15, 23, 42, 0.14)';
           ctx.lineWidth = 1.0;
           for (let t = 1; t <= 3; t++) {
             const tx = gaugeX + (gaugeW / 4) * t;
@@ -348,14 +459,22 @@ function drawObstaclesAndTiles(renderer, engine) {
         // 5. Crystalline Outer Frame & Top-Edge Specular Highlight
         ctx.beginPath();
         ctx.roundRect(fieldX, tileY + 2, fieldW, tileH - 4, 8);
-        ctx.strokeStyle = isHitFlash
-          ? '#ffffff'
-          : (isWarning
-              ? `rgba(255, 140, 0, ${0.65 * warningPulse + 0.25})`
-              : (isActive ? `rgba(255, 255, 255, 0.45)` : 'rgba(255, 255, 255, 0.08)'));
+        if (isDark) {
+          ctx.strokeStyle = isHitFlash
+            ? '#ffffff'
+            : (isWarning
+                ? `rgba(255, 140, 0, ${0.65 * warningPulse + 0.25})`
+                : (isActive ? `rgba(255, 255, 255, 0.45)` : 'rgba(255, 255, 255, 0.08)'));
+        } else {
+          ctx.strokeStyle = isHitFlash
+            ? '#ffffff'
+            : (isWarning
+                ? `rgba(234, 88, 12, ${0.75 * warningPulse + 0.25})`
+                : (isActive ? `${laneColor}80` : (tileTok.inactiveBorder || 'rgba(15, 23, 42, 0.10)')));
+        }
         ctx.lineWidth = isActive ? 1.5 : 0.8;
         if (isActive && (isActive || isWarning)) {
-          ctx.shadowColor = isWarning ? '#ff5722' : lane.color;
+          ctx.shadowColor = isWarning ? '#ff5722' : laneColor;
           ctx.shadowBlur = (isWarning ? 12 : 8) * warningPulse;
         }
         ctx.stroke();
@@ -365,7 +484,9 @@ function drawObstaclesAndTiles(renderer, engine) {
         ctx.beginPath();
         ctx.moveTo(fieldX + 8, tileY + 3.5);
         ctx.lineTo(fieldX + fieldW - 8, tileY + 3.5);
-        ctx.strokeStyle = isActive ? 'rgba(255, 255, 255, 0.40)' : 'rgba(255, 255, 255, 0.10)';
+        ctx.strokeStyle = isDark
+          ? (isActive ? 'rgba(255, 255, 255, 0.40)' : 'rgba(255, 255, 255, 0.10)')
+          : (isActive ? 'rgba(255, 255, 255, 0.85)' : 'rgba(15, 23, 42, 0.06)');
         ctx.lineWidth = 1.0;
         ctx.stroke();
 
@@ -387,29 +508,53 @@ function drawObstaclesAndTiles(renderer, engine) {
         const isTriggerActive = (tile.triggerPulse && tile.triggerPulse > 0.05);
         if (tile.triggerPulse) tile.triggerPulse *= 0.90;
 
-        // Always maintain a rich, high-contrast dark crystal body for maximum text legibility
-        if (isCritical || isTriggerActive || tile.glowIntensity > 0.25) {
-          coreGrad.addColorStop(0, '#222b44');
-          coreGrad.addColorStop(0.5, '#141c2e');
-          coreGrad.addColorStop(1, '#0b0f1a');
-        } else if (isActive) {
-          coreGrad.addColorStop(0, '#161d30');
-          coreGrad.addColorStop(0.5, '#0e1322');
-          coreGrad.addColorStop(1, '#070a12');
+        if (isDark) {
+          if (isCritical || isTriggerActive || tile.glowIntensity > 0.25) {
+            coreGrad.addColorStop(0, '#222b44');
+            coreGrad.addColorStop(0.5, '#141c2e');
+            coreGrad.addColorStop(1, '#0b0f1a');
+          } else if (isActive) {
+            coreGrad.addColorStop(0, '#161d30');
+            coreGrad.addColorStop(0.5, '#0e1322');
+            coreGrad.addColorStop(1, '#070a12');
+          } else {
+            coreGrad.addColorStop(0, '#0c101a');
+            coreGrad.addColorStop(1, '#05070d');
+          }
         } else {
-          coreGrad.addColorStop(0, '#0c101a');
-          coreGrad.addColorStop(1, '#05070d');
+          // Light theme core capsule:
+          // Active: high-contrast dark crystal core so white HP text is 100% razor-sharp!
+          // Inactive: quiet recessed slate pill
+          if (isCritical || isTriggerActive || tile.glowIntensity > 0.25) {
+            coreGrad.addColorStop(0, '#1e293b');
+            coreGrad.addColorStop(0.5, '#0f172a');
+            coreGrad.addColorStop(1, '#020617');
+          } else if (isActive) {
+            coreGrad.addColorStop(0, '#1e293b');
+            coreGrad.addColorStop(0.5, '#0f172a');
+            coreGrad.addColorStop(1, '#020617');
+          } else {
+            coreGrad.addColorStop(0, '#f1f5f9');
+            coreGrad.addColorStop(0.5, '#e2e8f0');
+            coreGrad.addColorStop(1, '#cbd5e1');
+          }
         }
         ctx.fillStyle = coreGrad;
         ctx.fill();
 
         // High-luminance neon border rim (active only; hot white/gold anticipation overload)
-        ctx.strokeStyle = (isCritical || isTriggerActive || tile.glowIntensity > 0.2)
-          ? '#ffffff'
-          : (isActive ? lane.accentColor : 'rgba(255, 255, 255, 0.10)');
+        if (isDark) {
+          ctx.strokeStyle = (isCritical || isTriggerActive || tile.glowIntensity > 0.2)
+            ? '#ffffff'
+            : (isActive ? accentColor : 'rgba(255, 255, 255, 0.10)');
+        } else {
+          ctx.strokeStyle = (isCritical || isTriggerActive || tile.glowIntensity > 0.2)
+            ? '#ffffff'
+            : (isActive ? accentColor : 'rgba(15, 23, 42, 0.12)');
+        }
         ctx.lineWidth = (isCritical || isTriggerActive) ? 2.4 : (isActive ? 2.0 : 1.0);
         if (isActive && (isActive || isTriggerActive || isCritical)) {
-          ctx.shadowColor = (isCritical || isTriggerActive || tile.glowIntensity > 0.2) ? '#ffffff' : lane.color;
+          ctx.shadowColor = (isCritical || isTriggerActive || tile.glowIntensity > 0.2) ? '#ffffff' : laneColor;
           ctx.shadowBlur = (isCritical ? 16 : (isTriggerActive ? 18 : 10)) * pulse;
         }
         ctx.stroke();
@@ -428,10 +573,21 @@ function drawObstaclesAndTiles(renderer, engine) {
         ctx.textBaseline = 'middle';
 
         ctx.save();
-        ctx.shadowColor = 'rgba(0, 0, 0, 0.95)';
-        ctx.shadowBlur = isActive ? 8 : 4;
-        ctx.shadowOffsetY = 1;
-        ctx.fillStyle = isActive ? '#ffffff' : 'rgba(255, 255, 255, 0.18)';
+        if (isActive) {
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.95)';
+          ctx.shadowBlur = 8;
+          ctx.shadowOffsetY = 1;
+          ctx.fillStyle = '#ffffff';
+        } else {
+          if (isDark) {
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.95)';
+            ctx.shadowBlur = 4;
+            ctx.shadowOffsetY = 1;
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+          } else {
+            ctx.fillStyle = tileTok.inactiveLabel || '#64748b';
+          }
+        }
         ctx.fillText(displayLabel, tileX + tileW / 2, tile.y);
         ctx.restore();
 
@@ -451,7 +607,7 @@ function drawObstaclesAndTiles(renderer, engine) {
               ctx.lineTo(Math.min(fieldX + fieldW - 2, imp.x + ripW), tileY + 2);
               ctx.strokeStyle = `rgba(255, 255, 255, ${alpha * 0.90})`;
               ctx.lineWidth = 1.8 * (1 - p);
-              ctx.shadowColor = lane.accentColor;
+              ctx.shadowColor = accentColor;
               ctx.shadowBlur = 6;
               ctx.stroke();
 
@@ -480,7 +636,7 @@ function drawObstaclesAndTiles(renderer, engine) {
 
       } else {
         // --- HIGH-SPEED LINEAR SEAM DISCHARGE & CLEAN OPEN GATEWAY ---
-        const teamRgb = lane.side === 'left' ? '203, 114, 255' : '121, 239, 67';
+        const teamRgb = side === 'left' ? '124, 58, 237' : '5, 150, 105';
 
         if (tile.shatterTime !== undefined && (engine.simTime - tile.shatterTime < 0.11)) {
           const sAge = engine.simTime - tile.shatterTime;
@@ -496,9 +652,9 @@ function drawObstaclesAndTiles(renderer, engine) {
           const seamX = tileX + 16;
           const seamGrad = ctx.createLinearGradient(seamX, centerY, seamX + seamW, centerY);
           seamGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
-          seamGrad.addColorStop(0.2, `rgba(${teamRgb}, ${alpha * 0.75})`);
+          seamGrad.addColorStop(0.2, isDark ? `rgba(${side === 'left' ? '203,114,255' : '121,239,67'}, ${alpha * 0.75})` : `${accentColor}${Math.round(alpha * 190).toString(16).padStart(2, '0')}`);
           seamGrad.addColorStop(0.5, `rgba(255, 255, 255, ${alpha * 0.95})`);
-          seamGrad.addColorStop(0.8, `rgba(${teamRgb}, ${alpha * 0.75})`);
+          seamGrad.addColorStop(0.8, isDark ? `rgba(${side === 'left' ? '203,114,255' : '121,239,67'}, ${alpha * 0.75})` : `${accentColor}${Math.round(alpha * 190).toString(16).padStart(2, '0')}`);
           seamGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
 
           ctx.beginPath();
@@ -506,7 +662,7 @@ function drawObstaclesAndTiles(renderer, engine) {
           ctx.lineTo(seamX + seamW, centerY);
           ctx.strokeStyle = seamGrad;
           ctx.lineWidth = 3.2 * (1 - p);
-          ctx.shadowColor = lane.accentColor;
+          ctx.shadowColor = accentColor;
           ctx.shadowBlur = 12;
           ctx.stroke();
 
@@ -528,7 +684,7 @@ function drawObstaclesAndTiles(renderer, engine) {
             ctx.beginPath();
             ctx.arc(centerX, centerY, coreR, 0, Math.PI * 2);
             ctx.fillStyle = `rgba(255, 255, 255, ${coreAlpha * 0.9})`;
-            ctx.shadowColor = lane.accentColor;
+            ctx.shadowColor = accentColor;
             ctx.shadowBlur = 10;
             ctx.fill();
 
@@ -547,7 +703,11 @@ function drawObstaclesAndTiles(renderer, engine) {
         }
 
         // Open threshold with clean dotted energy line and cleared portal notches
-        ctx.strokeStyle = `rgba(${teamRgb}, 0.22)`;
+        if (isDark) {
+          ctx.strokeStyle = `rgba(${side === 'left' ? '203, 114, 255' : '121, 239, 67'}, 0.22)`;
+        } else {
+          ctx.strokeStyle = `${laneColor}40`;
+        }
         ctx.lineWidth = 1.4;
         ctx.setLineDash([4, 6]);
         ctx.beginPath();
@@ -557,7 +717,7 @@ function drawObstaclesAndTiles(renderer, engine) {
         ctx.setLineDash([]);
 
         // Cleared gateway mounting pylons with persistent team illumination
-        ctx.strokeStyle = lane.color;
+        ctx.strokeStyle = laneColor;
         ctx.lineWidth = 2.0;
         ctx.beginPath();
         ctx.moveTo(tileX, tileY + 4); ctx.lineTo(tileX + 14, tileY + 4);

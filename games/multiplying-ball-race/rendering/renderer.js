@@ -172,7 +172,11 @@ class CanvasRenderer {
     // Respect explicitly selected theme across all frames; only adopt engine.config.theme if unset
     if (!this.hasExplicitTheme && engine && engine.config && engine.config.theme) {
       const cfgTheme = engine.config.theme;
-      this.theme = (cfgTheme === 'light' || cfgTheme === 'light_clean') ? 'light_clean' : 'dark_arcade';
+      const targetTheme = (cfgTheme === 'light' || cfgTheme === 'light_clean') ? 'light_clean' : 'dark_arcade';
+      if (this.theme !== targetTheme) {
+        this.theme = targetTheme;
+        this.clearCache();
+      }
     }
 
     // Update director logic

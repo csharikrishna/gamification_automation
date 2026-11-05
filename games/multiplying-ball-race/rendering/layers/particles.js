@@ -3,6 +3,7 @@
 
 function drawParticlesAndTexts(renderer, engine) {
   const ctx = renderer.ctx;
+  const isDark = renderer.isDark ?? true;
 
   // Draw Particles (Shards, Sparks, Spawn Bursts)
   for (let i = 0; i < engine.particles.length; i++) {
@@ -36,10 +37,12 @@ function drawParticlesAndTexts(renderer, engine) {
       ctx.fill();
 
       // Glowing specular facet edge
-      ctx.strokeStyle = `rgba(255, 255, 255, ${alpha * 0.95})`;
+      ctx.strokeStyle = isDark
+        ? `rgba(255, 255, 255, ${alpha * 0.95})`
+        : `${p.color}${Math.round(alpha * 220).toString(16).padStart(2, '0')}`;
       ctx.lineWidth = 1.2;
-      ctx.shadowColor = p.color;
-      ctx.shadowBlur = 6;
+      ctx.shadowColor = isDark ? p.color : 'rgba(15, 23, 42, 0.20)';
+      ctx.shadowBlur = isDark ? 6 : 3;
       ctx.stroke();
       ctx.shadowBlur = 0;
 
@@ -55,7 +58,9 @@ function drawParticlesAndTexts(renderer, engine) {
           ctx.moveTo(p.vertices[1][0], p.vertices[1][1]);
           ctx.lineTo(p.vertices[3][0], p.vertices[3][1]);
         }
-        ctx.strokeStyle = `rgba(255, 255, 255, ${alpha * 0.55})`;
+        ctx.strokeStyle = isDark
+          ? `rgba(255, 255, 255, ${alpha * 0.55})`
+          : `rgba(255, 255, 255, ${alpha * 0.85})`;
         ctx.lineWidth = 0.8;
         ctx.stroke();
       }
@@ -80,11 +85,11 @@ function drawParticlesAndTexts(renderer, engine) {
     } else if (p.color === '#00f0ff' || p.color === '#ff007f') {
       // High-contrast arena kinetic spark
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
+      if (isDark) ctx.globalCompositeOperation = 'lighter';
       const pulse = 0.82 + 0.18 * Math.sin((p.maxLife - p.life) * 5.2 + p.x);
       const r = (p.radius || 2.0) * pulse;
 
-      ctx.fillStyle = `rgba(255, 255, 255, ${alpha * 0.95})`;
+      ctx.fillStyle = isDark ? `rgba(255, 255, 255, ${alpha * 0.95})` : p.color;
       ctx.beginPath();
       ctx.arc(p.x, p.y, r * 0.65, 0, Math.PI * 2);
       ctx.fill();
@@ -93,8 +98,8 @@ function drawParticlesAndTexts(renderer, engine) {
     } else {
       // High-luminance spark / crystal ember particle
       ctx.save();
-      ctx.shadowColor = p.color;
-      ctx.shadowBlur = 8;
+      ctx.shadowColor = isDark ? p.color : 'rgba(15, 23, 42, 0.20)';
+      ctx.shadowBlur = isDark ? 8 : 4;
       ctx.fillStyle = p.color;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.radius || 3, 0, Math.PI * 2);
@@ -124,7 +129,9 @@ function drawParticlesAndTexts(renderer, engine) {
       const ringP = progress / 0.65;
       ctx.beginPath();
       ctx.arc(ft.x, ft.y + 20, 16 + ringP * 90, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(255, 255, 255, ${(1 - ringP) * 0.75})`;
+      ctx.strokeStyle = isDark
+        ? `rgba(255, 255, 255, ${(1 - ringP) * 0.75})`
+        : `${ft.color}${Math.round((1 - ringP) * 180).toString(16).padStart(2, '0')}`;
       ctx.lineWidth = 2.2 * (1 - ringP);
       ctx.shadowColor = ft.color;
       ctx.shadowBlur = 8;
@@ -134,14 +141,26 @@ function drawParticlesAndTexts(renderer, engine) {
     // Elastic pop scale for satisfying multiplier emergence
     const popScale = ft.scale * (progress < 0.18 ? (0.6 + progress * 2.8) : 1.0);
     ctx.font = '950 36px "Inter", "Segoe UI", sans-serif';
-    ctx.fillStyle = '#ffffff';
-    ctx.shadowColor = ft.color;
-    ctx.shadowBlur = 14;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.translate(ft.x, ft.y);
     ctx.scale(popScale, popScale);
-    ctx.fillText(ft.text, 0, 0);
+
+    if (!isDark) {
+      // Crisp white halo stroke + rich team color fill for AAA readability on light track
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 4.5;
+      ctx.strokeText(ft.text, 0, 0);
+      ctx.fillStyle = ft.color;
+      ctx.shadowColor = 'rgba(15, 23, 42, 0.18)';
+      ctx.shadowBlur = 4;
+      ctx.fillText(ft.text, 0, 0);
+    } else {
+      ctx.fillStyle = '#ffffff';
+      ctx.shadowColor = ft.color;
+      ctx.shadowBlur = 14;
+      ctx.fillText(ft.text, 0, 0);
+    }
     ctx.restore();
   }
 }

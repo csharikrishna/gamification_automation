@@ -4,7 +4,7 @@
 function isDefaultThemeColor(color) {
   if (!color) return true;
   const c = color.toLowerCase();
-  return c === '#cb72ff' || c === '#c084fc' || c === '#79ef43' || c === '#4ade80';
+  return c === '#cb72ff' || c === '#c084fc' || c === '#79ef43' || c === '#4ade80' || c === '#7e22ce' || c === '#15803d' || c === '#7c3aed' || c === '#059669';
 }
 
 function drawTracks(renderer, engine) {
@@ -13,6 +13,7 @@ function drawTracks(renderer, engine) {
   const bottomY = engine.bottomY;
   const trackH = bottomY - topY;
   const tok = renderer.getThemeTokens();
+  const isDark = renderer.isDark ?? true;
 
   for (const side of ['left', 'right']) {
     const lane = engine.lanes[side];
@@ -25,7 +26,8 @@ function drawTracks(renderer, engine) {
       color: isCustom ? lane.color : baseTok.color,
       accentColor: isCustom ? (lane.accentColor || lane.color) : baseTok.accentColor,
       borderColor: isCustom ? `${lane.color}59` : baseTok.borderColor,
-      glowColor: isCustom ? (lane.glowColor || `${lane.color}40`) : baseTok.glowColor
+      glowColor: isCustom ? (lane.glowColor || `${lane.color}40`) : baseTok.glowColor,
+      subtleBg: baseTok.subtleBg || (isDark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(15, 23, 42, 0.03)')
     };
     const isLeader = renderer.checkRaceLeader(lane, otherLane);
     const isWinner = engine.winner && engine.winner.side === side;
@@ -36,25 +38,35 @@ function drawTracks(renderer, engine) {
     const visualBottomY = 1785;
     const visualTrackH = visualBottomY - visualTopY;
 
-    // Solid tournament arena chassis (balanced vertical framing, grounded reservoir)
-    ctx.beginPath();
-    ctx.roundRect(lane.minX, visualTopY, lane.width, visualTrackH, 18);
-    ctx.fillStyle = isLeader ? laneTok.trackBgLeader : laneTok.trackBg;
-    ctx.fill();
-
-    const isDark = renderer.isDark ?? true;
+    // Solid tournament arena chassis with soft elevation depth in light theme
+    if (!isDark) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(15, 23, 42, 0.07)';
+      ctx.shadowBlur = 14;
+      ctx.shadowOffsetY = 4;
+      ctx.beginPath();
+      ctx.roundRect(lane.minX, visualTopY, lane.width, visualTrackH, 18);
+      ctx.fillStyle = isLeader ? laneTok.trackBgLeader : laneTok.trackBg;
+      ctx.fill();
+      ctx.restore();
+    } else {
+      ctx.beginPath();
+      ctx.roundRect(lane.minX, visualTopY, lane.width, visualTrackH, 18);
+      ctx.fillStyle = isLeader ? laneTok.trackBgLeader : laneTok.trackBg;
+      ctx.fill();
+    }
 
     // Top intake hopper guide (from visualTopY down to ball spawn chamber)
     ctx.save();
     const hopperGrad = ctx.createLinearGradient(lane.minX, visualTopY, lane.minX, topY);
-    hopperGrad.addColorStop(0, isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.03)');
+    hopperGrad.addColorStop(0, isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(15, 23, 42, 0.035)');
     hopperGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = hopperGrad;
     ctx.fillRect(lane.minX + 4, visualTopY, lane.width - 8, topY - visualTopY);
 
     // Intake funnel guides with immediate team identity
     ctx.strokeStyle = laneTok.color;
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.moveTo(lane.minX + 18, visualTopY + 12);
     ctx.lineTo(lane.minX + 44, topY - 8);
@@ -70,9 +82,9 @@ function drawTracks(renderer, engine) {
       const gateY = topY + 12;
 
       // Sliding release gates
-      ctx.fillStyle = isDark ? '#182032' : '#cbd5e1';
+      ctx.fillStyle = isDark ? '#182032' : '#f1f5f9';
       ctx.strokeStyle = laneTok.color;
-      ctx.lineWidth = 1.0;
+      ctx.lineWidth = 1.2;
 
       const leftHalfW = (lane.width / 2 - 12) - gateSlideW;
       if (leftHalfW > 2) {
@@ -89,7 +101,9 @@ function drawTracks(renderer, engine) {
       // Initial release energy flash
       if (simT < 0.20) {
         const flashAlpha = 1.0 - (simT / 0.20);
-        ctx.strokeStyle = `rgba(255, 255, 255, ${flashAlpha * 0.75})`;
+        ctx.strokeStyle = isDark
+          ? `rgba(255, 255, 255, ${flashAlpha * 0.75})`
+          : `rgba(255, 255, 255, ${flashAlpha * 0.90})`;
         ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.moveTo(lane.minX + 24, gateY);
@@ -107,26 +121,32 @@ function drawTracks(renderer, engine) {
       const chamberY = activeTileY - stageHeight;
       const spotlightGrad = ctx.createLinearGradient(lane.minX, chamberY, lane.minX, activeTileY);
       spotlightGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-      spotlightGrad.addColorStop(0.5, isLeader ? (isDark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(0, 0, 0, 0.025)') : (isDark ? 'rgba(255, 255, 255, 0.02)' : 'rgba(0, 0, 0, 0.015)'));
-      spotlightGrad.addColorStop(1, isLeader ? (isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.04)') : (isDark ? 'rgba(255, 255, 255, 0.03)' : 'rgba(0, 0, 0, 0.02)'));
+      spotlightGrad.addColorStop(0.5, isLeader
+        ? (isDark ? 'rgba(255, 255, 255, 0.04)' : laneTok.subtleBg)
+        : (isDark ? 'rgba(255, 255, 255, 0.02)' : 'rgba(15, 23, 42, 0.015)'));
+      spotlightGrad.addColorStop(1, isLeader
+        ? (isDark ? 'rgba(255, 255, 255, 0.06)' : laneTok.glowColor)
+        : (isDark ? 'rgba(255, 255, 255, 0.03)' : 'rgba(15, 23, 42, 0.025)'));
       ctx.fillStyle = spotlightGrad;
       ctx.fillRect(lane.minX + 4, chamberY, lane.width - 8, stageHeight);
     }
 
-    // Restrained lane border emphasis
+    // Refined lane border emphasis: explicitly re-path the chassis perimeter
+    ctx.beginPath();
+    ctx.roundRect(lane.minX, visualTopY, lane.width, visualTrackH, 18);
     if (isWinner) {
       ctx.strokeStyle = tok.celebration.gold;
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 2.0;
       ctx.shadowColor = tok.celebration.gold;
       ctx.shadowBlur = 4;
     } else if (isLeader || lane.scoreScale > 1.08) {
       ctx.strokeStyle = laneTok.color;
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 2.0;
       ctx.shadowColor = laneTok.color;
-      ctx.shadowBlur = 6;
+      ctx.shadowBlur = isDark ? 6 : 4;
     } else {
       ctx.strokeStyle = laneTok.borderColor;
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = 1.4;
       ctx.shadowBlur = 0;
     }
     ctx.stroke();
@@ -139,7 +159,7 @@ function drawTracks(renderer, engine) {
     ctx.fill();
 
     // Subtle horizontal chamber guides
-    ctx.strokeStyle = isDark ? 'rgba(255, 255, 255, 0.035)' : 'rgba(0, 0, 0, 0.04)';
+    ctx.strokeStyle = isDark ? 'rgba(255, 255, 255, 0.035)' : 'rgba(15, 23, 42, 0.05)';
     ctx.lineWidth = 1;
     for (let s = 1; s <= numStages; s++) {
       const lineY = topY + s * stageHeight;
@@ -155,8 +175,9 @@ function drawTracks(renderer, engine) {
 
 if (typeof window !== 'undefined') {
   window.drawTracks = drawTracks;
+  window.isDefaultThemeColor = isDefaultThemeColor;
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { drawTracks };
+  module.exports = { drawTracks, isDefaultThemeColor };
 }

@@ -62,9 +62,9 @@ function drawArenaCelebrationGlow(renderer, engine) {
       const lane = engine.lanes[side];
       if (lane) {
         ctx.strokeStyle = tok.scoreboard.statusActive;
-        ctx.lineWidth = 1.2;
+        ctx.lineWidth = 1.4;
         ctx.beginPath();
-        ctx.roundRect(lane.minX + 8, engine.bottomY - 55, lane.width - 16, 60, 12);
+        ctx.roundRect(lane.minX + 8, engine.bottomY - 55, lane.width - 16, 110, 14);
         ctx.stroke();
       }
     }
@@ -77,11 +77,16 @@ function drawArenaCelebrationGlow(renderer, engine) {
   const loseLane = engine.lanes[otherSide];
   const winTok = tok.lanes[winner.side] || tok.lanes.left;
 
-  // Restrained soft dimming over losing lane
+  // Restrained soft dimming over losing lane with matching rounded chassis
   const isDark = renderer.isDark ?? true;
   if (loseLane) {
-    ctx.fillStyle = isDark ? 'rgba(0, 0, 0, 0.14)' : 'rgba(0, 0, 0, 0.06)';
-    ctx.fillRect(loseLane.minX - 4, engine.topY, loseLane.width + 8, engine.trackHeight + 30);
+    const visualTopY = 196;
+    const visualBottomY = 1785;
+    const visualTrackH = visualBottomY - visualTopY;
+    ctx.beginPath();
+    ctx.roundRect(loseLane.minX, visualTopY, loseLane.width, visualTrackH, 18);
+    ctx.fillStyle = isDark ? 'rgba(0, 0, 0, 0.16)' : 'rgba(15, 23, 42, 0.07)';
+    ctx.fill();
   }
 
   // Soft ambient spotlight over winning reservoir
@@ -103,15 +108,21 @@ function drawArenaCelebrationGlow(renderer, engine) {
     ctx.fillStyle = winAura;
     ctx.fillRect(winLane.minX - 10, engine.bottomY - 90, winLane.width + 20, 130);
 
-    // Subtle reservoir tray emphasis
+    // Subtle reservoir tray emphasis (matches reservoir tray dimensions: height 110, radius 14)
     ctx.strokeStyle = tok.celebration.gold;
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 2.0;
     ctx.beginPath();
-    ctx.roundRect(winLane.minX + 8, engine.bottomY - 55, winLane.width - 16, 70, 12);
+    ctx.roundRect(winLane.minX + 8, engine.bottomY - 55, winLane.width - 16, 110, 14);
     ctx.stroke();
   }
 
   ctx.restore();
+}
+
+function isDefaultThemeColor(color) {
+  if (!color) return true;
+  const c = color.toLowerCase();
+  return c === '#cb72ff' || c === '#c084fc' || c === '#79ef43' || c === '#4ade80' || c === '#7e22ce' || c === '#15803d' || c === '#7c3aed' || c === '#059669';
 }
 
 function drawCelebration(renderer, engine) {
@@ -138,17 +149,18 @@ function drawCelebration(renderer, engine) {
   const rightBalls = rightLane.balls ? rightLane.balls.length : 0;
   const leftName = leftLane.name || 'PURPLE';
   const rightName = rightLane.name || 'GREEN';
-  const leftColor = leftLane.color || tok.lanes.left.color;
-  const rightColor = rightLane.color || tok.lanes.right.color;
+  const isLeftCustom = !isDefaultThemeColor(leftLane.color);
+  const isRightCustom = !isDefaultThemeColor(rightLane.color);
+  const leftColor = isLeftCustom ? leftLane.color : tok.lanes.left.color;
+  const rightColor = isRightCustom ? rightLane.color : tok.lanes.right.color;
   const winnerTeamName = isDraw ? 'DRAW' : (winner.name || (isLeftWin ? leftName : rightName));
 
-  // 1. Restrained Soft Backdrop Dimming (Arena remains clearly visible)
+  // 1. Restrained Soft Backdrop Dimming (Arena remains clearly visible without milky fog)
   const isDark = renderer.isDark ?? true;
-  ctx.fillStyle = isDark ? 'rgba(4, 7, 16, 0.40)' : 'rgba(235, 240, 248, 0.35)';
+  ctx.fillStyle = isDark ? 'rgba(4, 7, 16, 0.40)' : (tok.celebration.scrim || 'rgba(15, 23, 42, 0.25)');
   ctx.fillRect(0, 0, w, h);
 
   // 2. Focused Victory Results Panel (740x216)
-  // Strictly focused: 1. Winner, 2. Final Scores, 3. Deciding Achievement. Zero redundant decoration.
   const boxW = 740;
   const boxH = 216;
   const boxX = (w - boxW) / 2;
@@ -161,27 +173,27 @@ function drawCelebration(renderer, engine) {
   ctx.scale(scale, scale);
   ctx.translate(-w / 2, -(boxY + boxH / 2));
 
-  // Ambient Drop Shadow
+  // Ambient Drop Shadow with rich elevation
   ctx.save();
-  ctx.shadowColor = isDark ? 'rgba(0, 0, 0, 0.50)' : 'rgba(15, 23, 42, 0.12)';
-  ctx.shadowBlur = 20;
-  ctx.shadowOffsetY = 10;
+  ctx.shadowColor = isDark ? 'rgba(0, 0, 0, 0.50)' : 'rgba(15, 23, 42, 0.18)';
+  ctx.shadowBlur = isDark ? 20 : 28;
+  ctx.shadowOffsetY = isDark ? 10 : 12;
   ctx.beginPath();
   ctx.roundRect(boxX, boxY, boxW, boxH, 16);
-  ctx.fillStyle = isDark ? 'rgba(11, 16, 28, 0.97)' : 'rgba(255, 255, 255, 0.98)';
+  ctx.fillStyle = isDark ? 'rgba(11, 16, 28, 0.97)' : '#ffffff';
   ctx.fill();
   ctx.restore();
 
   // Single Refined Card Border
   const borderColor = isDraw
     ? tok.scoreboard.statusActive
-    : (isLeftWin ? leftColor : tok.celebration.gold);
+    : tok.celebration.gold;
   ctx.beginPath();
   ctx.roundRect(boxX, boxY, boxW, boxH, 16);
-  ctx.fillStyle = isDark ? 'rgba(11, 16, 28, 0.97)' : 'rgba(255, 255, 255, 0.98)';
+  ctx.fillStyle = isDark ? 'rgba(11, 16, 28, 0.97)' : '#ffffff';
   ctx.fill();
   ctx.strokeStyle = borderColor;
-  ctx.lineWidth = 1.4;
+  ctx.lineWidth = 1.8;
   ctx.stroke();
 
   // -------------------------------------------------------------
@@ -198,7 +210,7 @@ function drawCelebration(renderer, engine) {
     titleColor = tok.scoreboard.statusActive;
   } else {
     titleText = `${winnerTeamName} TEAM WINS`;
-    titleColor = isLeftWin ? leftColor : tok.celebration.gold;
+    titleColor = isLeftWin ? leftColor : (isDark ? tok.celebration.gold : rightColor);
   }
 
   ctx.font = '900 28px "Inter", "Segoe UI", sans-serif';
@@ -216,10 +228,21 @@ function drawCelebration(renderer, engine) {
 
   // -------------------------------------------------------------
   // HIERARCHY LEVEL 2: FINAL SCORES SECOND (boxY + 60 to boxY + 155)
-  // Clean side-by-side comparison on single panel surface
+  // Clean side-by-side comparison on single panel surface with winner highlight
   // -------------------------------------------------------------
   const leftColX = boxX + boxW * 0.28;
   const rightColX = boxX + boxW * 0.72;
+
+  // Winner Column Highlight Backing
+  if (!isDraw) {
+    const winColX = isLeftWin ? leftColX : rightColX;
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(winColX - (boxW * 0.20), boxY + 60, boxW * 0.40, 96, 10);
+    ctx.fillStyle = isDark ? 'rgba(255, 215, 0, 0.08)' : (tok.celebration.winnerHighlightBg || 'rgba(254, 243, 199, 0.45)');
+    ctx.fill();
+    ctx.restore();
+  }
 
   // Left Column
   ctx.save();
@@ -239,7 +262,7 @@ function drawCelebration(renderer, engine) {
 
   // Big Score Numeral
   ctx.font = '950 46px "Inter", "Segoe UI", sans-serif';
-  ctx.fillStyle = isLeftWin ? tok.celebration.statNumber : tok.scoreboard.numberColor;
+  ctx.fillStyle = isLeftWin ? tok.celebration.statNumber : (isDark ? 'rgba(255, 255, 255, 0.70)' : '#475569');
   ctx.fillText(leftBalls.toLocaleString(), leftColX, boxY + 112);
 
   // Metric label
@@ -274,7 +297,7 @@ function drawCelebration(renderer, engine) {
 
   // Big Score Numeral
   ctx.font = '950 46px "Inter", "Segoe UI", sans-serif';
-  ctx.fillStyle = isRightWin ? tok.celebration.statNumber : tok.scoreboard.numberColor;
+  ctx.fillStyle = isRightWin ? tok.celebration.statNumber : (isDark ? 'rgba(255, 255, 255, 0.70)' : '#475569');
   ctx.fillText(rightBalls.toLocaleString(), rightColX, boxY + 112);
 
   // Metric label

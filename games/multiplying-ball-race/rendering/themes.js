@@ -115,36 +115,36 @@ const THEMES = {
     preset: 'light_clean',
     isDark: false,
     bg: {
-      gradStops: ['#f8fafc', '#f1f5f9', '#e2e8f0', '#f1f5f9'],
-      grid: 'rgba(0, 0, 0, 0.035)',
-      ambientLeft: 'rgba(147, 51, 234, 0.04)',
-      ambientRight: 'rgba(22, 163, 74, 0.04)'
+      gradStops: ['#e8edf4', '#edf2f7', '#e3e9f0', '#d8e0eb'],
+      grid: 'rgba(15, 23, 42, 0.045)',
+      ambientLeft: 'rgba(124, 58, 237, 0.07)',
+      ambientRight: 'rgba(5, 150, 105, 0.07)'
     },
     header: {
-      gradStops: ['#ffffff', '#f8fafc', '#edf2f7'],
-      border: 'rgba(0, 0, 0, 0.10)',
-      barBg: 'rgba(255, 255, 255, 0.95)',
-      barBorder: 'rgba(0, 0, 0, 0.12)',
+      gradStops: ['#f8fafc', '#f1f5f9', '#e2e8f0'],
+      border: 'rgba(15, 23, 42, 0.10)',
+      barBg: '#ffffff',
+      barBorder: 'rgba(15, 23, 42, 0.12)',
       titleColor: '#0f172a',
       subtitleColor: '#b45309',
       badgeBg: 'rgba(241, 245, 249, 0.95)',
-      badgeBorder: 'rgba(0, 0, 0, 0.15)',
+      badgeBorder: 'rgba(15, 23, 42, 0.12)',
       pipActive: '#d97706',
-      pipInactive: 'rgba(0, 0, 0, 0.16)'
+      pipInactive: 'rgba(15, 23, 42, 0.14)'
     },
     text: {
       primary: '#0f172a',
-      secondary: 'rgba(51, 65, 85, 0.80)',
-      muted: 'rgba(100, 116, 139, 0.60)',
-      gold: '#d97706'
+      secondary: 'rgba(51, 65, 85, 0.85)',
+      muted: 'rgba(100, 116, 139, 0.70)',
+      gold: '#b45309'
     },
     scoreboard: {
-      cardBg: 'rgba(255, 255, 255, 0.95)',
-      cardBgWinner: 'rgba(254, 243, 199, 0.85)',
-      cardBorder: 'rgba(0, 0, 0, 0.12)',
+      cardBg: '#ffffff',
+      cardBgWinner: 'rgba(254, 243, 199, 0.92)',
+      cardBorder: 'rgba(15, 23, 42, 0.12)',
       numberColor: '#0f172a',
       labelColor: 'rgba(51, 65, 85, 0.85)',
-      metaPillBg: 'rgba(0, 0, 0, 0.05)',
+      metaPillBg: 'rgba(15, 23, 42, 0.05)',
       metaPillText: 'rgba(71, 85, 105, 0.85)',
       statusActive: '#0284c7',
       crownBg: '#d97706',
@@ -153,66 +153,95 @@ const THEMES = {
     lanes: {
       left: {
         name: 'PURPLE',
-        color: '#7e22ce', // Deep violet for AAA contrast on light
+        color: '#7c3aed', // Vibrant royal violet 600 - AAA contrast on light
         accentColor: '#9333ea',
-        darkBase: '#581c87',
-        trackBg: 'rgba(255, 255, 255, 0.90)',
-        trackBgLeader: 'rgba(250, 245, 255, 0.98)',
-        borderColor: 'rgba(126, 34, 206, 0.40)',
-        glowColor: 'rgba(126, 34, 206, 0.15)'
+        darkBase: '#4c1d95',
+        trackBg: '#ffffff',
+        trackBgLeader: 'rgba(253, 248, 255, 0.98)',
+        borderColor: 'rgba(124, 58, 237, 0.35)',
+        glowColor: 'rgba(124, 58, 237, 0.15)',
+        subtleBg: 'rgba(124, 58, 237, 0.06)'
       },
       right: {
         name: 'GREEN',
-        color: '#15803d', // Deep emerald green for AAA contrast on light
-        accentColor: '#16a34a',
-        darkBase: '#14532d',
-        trackBg: 'rgba(255, 255, 255, 0.90)',
+        color: '#059669', // Vibrant jewel emerald 600 - AAA contrast on light
+        accentColor: '#10b981',
+        darkBase: '#064e3b',
+        trackBg: '#ffffff',
         trackBgLeader: 'rgba(240, 253, 244, 0.98)',
-        borderColor: 'rgba(21, 128, 61, 0.40)',
-        glowColor: 'rgba(21, 128, 61, 0.15)'
+        borderColor: 'rgba(5, 150, 105, 0.35)',
+        glowColor: 'rgba(5, 150, 105, 0.15)',
+        subtleBg: 'rgba(5, 150, 105, 0.06)'
       }
     },
     pegs: {
-      fillLight: '#64748b',
-      fillMid: '#475569',
-      fillDark: '#1e293b',
-      shadow: 'rgba(0, 0, 0, 0.15)',
-      rim: 'rgba(0, 0, 0, 0.25)'
+      active: {
+        fillLight: '#ffffff',
+        fillMid: '#94a3b8',
+        fillDark: '#334155',
+        shadow: 'rgba(15, 23, 42, 0.20)',
+        rim: 'rgba(15, 23, 42, 0.28)'
+      },
+      upcoming: {
+        fillLight: '#f1f5f9',
+        fillMid: '#cbd5e1',
+        fillDark: '#94a3b8',
+        shadow: 'rgba(15, 23, 42, 0.05)',
+        rim: 'rgba(148, 163, 184, 0.35)'
+      },
+      cleared: {
+        fillLight: '#f8fafc',
+        fillMid: '#e2e8f0',
+        fillDark: '#cbd5e1',
+        shadow: 'rgba(15, 23, 42, 0.03)',
+        rim: 'rgba(203, 213, 225, 0.40)'
+      },
+      fillLight: '#ffffff',
+      fillMid: '#94a3b8',
+      fillDark: '#334155',
+      shadow: 'rgba(15, 23, 42, 0.20)',
+      rim: 'rgba(15, 23, 42, 0.28)'
     },
     tiles: {
-      pylonBg: '#e2e8f0',
-      pylonBorder: 'rgba(0, 0, 0, 0.15)',
-      bodyGrad: ['#ffffff', '#f8fafc', '#edf2f7'],
-      gaugeTrack: 'rgba(226, 232, 240, 0.95)',
-      gaugeBorder: 'rgba(0, 0, 0, 0.15)',
-      labelColor: '#0f172a',
-      labelShadow: 'rgba(255, 255, 255, 0.90)',
-      borderDefault: 'rgba(0, 0, 0, 0.20)'
+      pylonBg: '#f1f5f9',
+      pylonBorder: 'rgba(15, 23, 42, 0.12)',
+      bodyGrad: ['#f8fafc', '#f1f5f9', '#edf2f7'],
+      inactiveBorder: 'rgba(15, 23, 42, 0.10)',
+      inactiveLabel: '#64748b',
+      activeCoreGrad: ['#1e293b', '#0f172a', '#020617'],
+      activeLabel: '#ffffff',
+      gaugeTrack: 'rgba(15, 23, 42, 0.08)',
+      gaugeBorder: 'rgba(15, 23, 42, 0.12)',
+      labelColor: '#ffffff',
+      labelShadow: 'rgba(0, 0, 0, 0.95)',
+      borderDefault: 'rgba(15, 23, 42, 0.12)'
     },
     balls: {
-      shadow: 'rgba(0, 0, 0, 0.25)',
-      contour: 'rgba(15, 23, 42, 0.35)',
-      specular: 'rgba(255, 255, 255, 0.95)',
-      fresnel: 'rgba(255, 255, 255, 0.35)'
+      shadow: 'rgba(15, 23, 42, 0.35)',
+      contour: 'rgba(15, 23, 42, 0.85)',
+      specular: 'rgba(255, 255, 255, 0.98)',
+      fresnel: 'rgba(255, 255, 255, 0.40)'
     },
     reservoir: {
-      trayBg: 'rgba(0, 0, 0, 0.03)',
-      trayBorder: 'rgba(0, 0, 0, 0.18)',
-      finishLine: 'rgba(0, 0, 0, 0.35)',
-      progressBg: 'rgba(0, 0, 0, 0.08)'
+      trayBg: 'rgba(15, 23, 42, 0.03)',
+      trayBorder: 'rgba(15, 23, 42, 0.14)',
+      finishLine: 'rgba(15, 23, 42, 0.30)',
+      progressBg: 'rgba(15, 23, 42, 0.06)'
     },
     celebration: {
-      cardBg: 'rgba(255, 255, 255, 0.96)',
-      cardBorder: 'rgba(0, 0, 0, 0.14)',
-      cardShadow: 'rgba(0, 0, 0, 0.25)',
-      headline: 'rgba(51, 65, 85, 0.85)',
-      divider: 'rgba(0, 0, 0, 0.08)',
+      scrim: 'rgba(15, 23, 42, 0.25)',
+      cardBg: '#ffffff',
+      cardBorder: 'rgba(15, 23, 42, 0.12)',
+      cardShadow: 'rgba(15, 23, 42, 0.18)',
+      headline: '#475569',
+      divider: 'rgba(15, 23, 42, 0.08)',
       statNumber: '#0f172a',
-      statLabel: 'rgba(71, 85, 105, 0.75)',
-      vsBg: 'rgba(0, 0, 0, 0.05)',
-      vsBorder: 'rgba(0, 0, 0, 0.12)',
+      statLabel: 'rgba(71, 85, 105, 0.85)',
+      winnerHighlightBg: 'rgba(254, 243, 199, 0.45)',
+      vsBg: 'rgba(15, 23, 42, 0.04)',
+      vsBorder: 'rgba(15, 23, 42, 0.10)',
       vsText: 'rgba(71, 85, 105, 0.85)',
-      gold: '#b45309'
+      gold: '#d97706'
     },
     watermark: 'rgba(15, 23, 42, 0.35)'
   }
