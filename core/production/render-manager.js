@@ -135,9 +135,11 @@ async function renderVideo(options = {}) {
   const tempWavPath = path.join(outputDir, `temp_${Date.now()}_${Math.random().toString(36).substring(2, 6)}_audio.wav`);
 
   const useNvenc = !options.noGpu && detectNvenc();
+  const targetBitrate = options.bitrate || '8M';
+  const maxBitrate = options.maxrate || '12M';
   const encoderArgs = useNvenc
-    ? ['-c:v', 'h264_nvenc', '-preset', 'p4', '-cq', '19']
-    : ['-c:v', 'libx264', '-preset', 'fast', '-crf', '18'];
+    ? ['-c:v', 'h264_nvenc', '-preset', 'p4', '-rc', 'vbr', '-cq', String(options.cq || 23), '-b:v', targetBitrate, '-maxrate', maxBitrate, '-bufsize', '16M', '-spatial_aq', '1', '-temporal_aq', '1']
+    : ['-c:v', 'libx264', '-preset', 'fast', '-crf', String(options.crf || 22)];
 
   console.log('='.repeat(65));
   console.log(`🎬 BURSTPOINT 1080x1920 UNIVERSAL VIDEO RENDERER`);
