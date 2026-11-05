@@ -1,18 +1,18 @@
 {
   "id": "purple_vs_green_mega_race",
   "gameType": "multi_race",
-  "title": "⚡ PURPLE VS GREEN: WHO GROWS BIGGER? ⚡",
-  "subtitle": "Break all 6 gates to win! Who will fill the bucket first?",
-  "durationSeconds": 16,
+  "title": "PURPLE VS GREEN",
+  "subtitle": "",
+  "durationSeconds": 14,
   "fps": 60,
   "hpTiers": [5, 15, 45, 120, 300, 750],
   "inflectionStep": 2,
   "lanes": {
     "left": {
-      "name": "PURPLE TEAM",
+      "name": "PURPLE",
       "formulaName": "PURPLE",
-      "ruleLabel": "PURPLE",
-      "subtitle": "starts with 1 ball",
+      "ruleLabel": "",
+      "subtitle": "",
       "color": "#cb72ff",
       "accentColor": "#f59aff",
       "glowColor": "rgba(203,114,255,0.45)",
@@ -22,7 +22,6 @@
           "stageNum": 2,
           "type": "multiply",
           "value": 2,
-          "exactValue": 2,
           "targetNumber": 5,
           "maxHP": 5,
           "label": "5"
@@ -31,7 +30,6 @@
           "stageNum": 3,
           "type": "multiply",
           "value": 3,
-          "exactValue": 6,
           "targetNumber": 15,
           "maxHP": 15,
           "label": "15"
@@ -40,7 +38,6 @@
           "stageNum": 4,
           "type": "multiply",
           "value": 4,
-          "exactValue": 24,
           "targetNumber": 45,
           "maxHP": 45,
           "label": "45"
@@ -49,7 +46,6 @@
           "stageNum": 5,
           "type": "multiply",
           "value": 5,
-          "exactValue": 120,
           "targetNumber": 120,
           "maxHP": 120,
           "label": "120"
@@ -58,7 +54,6 @@
           "stageNum": 6,
           "type": "multiply",
           "value": 6,
-          "exactValue": 720,
           "targetNumber": 300,
           "maxHP": 300,
           "label": "300"
@@ -67,7 +62,6 @@
           "stageNum": 7,
           "type": "multiply",
           "value": 7,
-          "exactValue": 5040,
           "targetNumber": 750,
           "maxHP": 750,
           "label": "750"
@@ -75,10 +69,10 @@
       ]
     },
     "right": {
-      "name": "GREEN TEAM",
+      "name": "GREEN",
       "formulaName": "GREEN",
-      "ruleLabel": "GREEN",
-      "subtitle": "starts with 1 ball",
+      "ruleLabel": "",
+      "subtitle": "",
       "color": "#00f0ff",
       "accentColor": "#8df9ff",
       "glowColor": "rgba(0,240,255,0.45)",
@@ -88,7 +82,6 @@
           "stageNum": 2,
           "type": "multiply",
           "value": 4,
-          "exactValue": 4,
           "targetNumber": 5,
           "maxHP": 5,
           "label": "5"
@@ -97,7 +90,6 @@
           "stageNum": 3,
           "type": "multiply",
           "value": 7,
-          "exactValue": 27,
           "targetNumber": 15,
           "maxHP": 15,
           "label": "15"
@@ -106,7 +98,6 @@
           "stageNum": 4,
           "type": "multiply",
           "value": 9,
-          "exactValue": 256,
           "targetNumber": 45,
           "maxHP": 45,
           "label": "45"
@@ -115,7 +106,6 @@
           "stageNum": 5,
           "type": "multiply",
           "value": 12,
-          "exactValue": 3125,
           "targetNumber": 120,
           "maxHP": 120,
           "label": "120"
@@ -124,7 +114,6 @@
           "stageNum": 6,
           "type": "multiply",
           "value": 15,
-          "exactValue": 46656,
           "targetNumber": 300,
           "maxHP": 300,
           "label": "300"
@@ -133,7 +122,6 @@
           "stageNum": 7,
           "type": "multiply",
           "value": 18,
-          "exactValue": 823543,
           "targetNumber": 750,
           "maxHP": 750,
           "label": "750"
@@ -142,9 +130,9 @@
     }
   },
   "metadata": {
-    "youtubeTitle": "⚡ PURPLE VS GREEN: WHO GROWS BIGGER? ⚡ 😱 Epic Ball Race #shorts",
-    "description": "⚡ PURPLE VS GREEN: WHO GROWS BIGGER? ⚡\n\nCan Green's super multiplier break through all 6 gates before Purple?\n\nWatch till the end to see the winning swarm!\n\n#ballrace #satisfying #asmr #oddlysatisfying #shorts",
-    "pinnedComment": "🏆 Which team did you pick at the start? Purple 🟣 or Green 🟢? Drop your guess below!",
+    "youtubeTitle": "PURPLE VS GREEN: WHO GROWS BIGGER? #shorts",
+    "description": "Purple vs Green ball race through 6 breakable gates.\n\n#ballrace #satisfying #shorts",
+    "pinnedComment": "Which team did you choose? Purple or Green?",
     "tags": [
       "ball race",
       "marble run",

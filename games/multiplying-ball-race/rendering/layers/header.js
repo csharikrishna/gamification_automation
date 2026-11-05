@@ -1,5 +1,6 @@
 // Multiplying Ball Race - Header & Scoreboard Rendering Layer
-// Renders top broadcast hook banner, team scorecards, stage indicators, and leader tags.
+// Minimal, clean, premium arcade broadcast header.
+// Unified progress system, clearly defined marble population, and zero visual clutter.
 
 function checkRaceLeader(lane, other) {
   if (lane.reachedBottom && !other.reachedBottom) return true;
@@ -14,7 +15,10 @@ function checkRaceLeader(lane, other) {
     const dmg2 = t2.maxHP - t2.currentHP;
     if (Math.abs(dmg1 - dmg2) > 3) return dmg1 > dmg2;
   }
-  return lane.exactScore > other.exactScore;
+  const c1 = lane.balls ? lane.balls.length : 0;
+  const c2 = other.balls ? other.balls.length : 0;
+  if (c1 !== c2) return c1 > c2;
+  return false;
 }
 
 function drawHeader(renderer, engine) {
@@ -24,198 +28,183 @@ function drawHeader(renderer, engine) {
   const left = engine.lanes.left;
   const right = engine.lanes.right;
 
-  // Fixed Broadcast Header Chassis Backing
-  const headerGrad = ctx.createLinearGradient(0, 0, 0, 312);
+  // 1. Compact Header Chassis Backing (Height 250px)
+  const headerH = 250;
+  const headerGrad = ctx.createLinearGradient(0, 0, 0, headerH);
   headerGrad.addColorStop(0, tok.header.gradStops[0]);
   headerGrad.addColorStop(0.75, tok.header.gradStops[1]);
   headerGrad.addColorStop(1, tok.header.gradStops[2]);
   ctx.fillStyle = headerGrad;
-  ctx.fillRect(0, 0, w, 312);
+  ctx.fillRect(0, 0, w, headerH);
 
   ctx.strokeStyle = tok.header.border;
   ctx.lineWidth = 1.0;
   ctx.beginPath();
-  ctx.moveTo(30, 312);
-  ctx.lineTo(w - 30, 312);
+  ctx.moveTo(30, headerH);
+  ctx.lineTo(w - 30, headerH);
   ctx.stroke();
 
-  // 1. Top Broadcast Hook Banner
-  const isUnderdogChallenge = engine.config.title?.includes('3 BALLS VS 12');
-  const headerTitle = engine.config.title || '3 BALLS VS 12 — CAN THE UNDERDOG WIN?';
-  const headerSubtitle = engine.config.subtitle || 'MULTIPLY (×3) VS ADD (+2) · RACE TO THE FINISH';
+  // 2. Compact Title Bar (Height 38px, Y = 14 to 52) - No decorative emojis or redundant subtitle
+  const rawTitle = engine.config.title || 'PURPLE VS GREEN';
+  const cleanTitle = rawTitle.replace(/[⚡🔥🏆😱👑🌿]/g, '').trim();
 
   ctx.save();
   const barW = w - 60;
-  const barH = 88;
+  const barH = 38;
   const barX = 30;
-  const barY = 20;
+  const barY = 14;
 
   ctx.beginPath();
-  ctx.roundRect(barX, barY, barW, barH, 20);
+  ctx.roundRect(barX, barY, barW, barH, 10);
   ctx.fillStyle = tok.header.barBg;
   ctx.fill();
   ctx.strokeStyle = tok.header.barBorder;
-  ctx.lineWidth = 1.2;
+  ctx.lineWidth = 1.0;
   ctx.stroke();
 
-  const textCenter = w / 2;
-
-  if (isUnderdogChallenge) {
-    ctx.textBaseline = 'middle';
-    ctx.font = '800 20px "Inter", "Segoe UI", sans-serif';
-    ctx.fillStyle = tok.text.secondary;
-    ctx.textAlign = 'center';
-    ctx.fillText('VS', textCenter, barY + 32);
-
-    ctx.font = '900 32px "Inter", "Segoe UI", sans-serif';
-    ctx.fillStyle = tok.lanes.left.color;
-    ctx.textAlign = 'right';
-    ctx.fillText('3 BALLS', textCenter - 28, barY + 32);
-
-    ctx.font = '900 32px "Inter", "Segoe UI", sans-serif';
-    ctx.fillStyle = tok.lanes.right.color;
-    ctx.textAlign = 'left';
-    ctx.fillText('12 BALLS', textCenter + 28, barY + 32);
-
-    ctx.font = '800 17px "Inter", "Segoe UI", sans-serif';
-    ctx.fillStyle = tok.header.subtitleColor;
-    ctx.textAlign = 'center';
-    ctx.fillText('CAN THE UNDERDOG WIN?', textCenter, barY + 65);
-  } else {
-    ctx.font = '900 28px "Inter", "Segoe UI", sans-serif';
-    ctx.fillStyle = tok.header.titleColor;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(headerTitle, textCenter, barY + 32);
-
-    ctx.font = '700 16px "Inter", "Segoe UI", sans-serif';
-    ctx.fillStyle = tok.header.subtitleColor;
-    ctx.fillText(headerSubtitle, textCenter, barY + 65);
-  }
+  ctx.font = '900 18px "Inter", "Segoe UI", sans-serif';
+  ctx.fillStyle = tok.header.titleColor;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(cleanTitle, w / 2, barY + barH / 2);
   ctx.restore();
 
-  // 2. Broadcast Team Scorecards
+  // 3. Scorecards
   const isLeftLeader = checkRaceLeader(left, right);
   const isRightLeader = checkRaceLeader(right, left);
   const isMatchDraw = engine.winner && (!!engine.winner.isDraw || engine.winner.side === 'draw');
   const isLeftWinner = !isMatchDraw && engine.winner && engine.winner.side === 'left';
   const isRightWinner = !isMatchDraw && engine.winner && engine.winner.side === 'right';
 
-  drawScoreCard(renderer, left, 285, 216, isLeftLeader, isLeftWinner, engine);
-  drawScoreCard(renderer, right, 795, 216, isRightLeader, isRightWinner, engine);
+  const cardCenterY = 150;
+  drawScoreCard(renderer, left, 285, cardCenterY, isLeftLeader, isLeftWinner, engine);
+  drawScoreCard(renderer, right, 795, cardCenterY, isRightLeader, isRightWinner, engine);
 
-  // 3. Central Stage Indicator Badge
-  const leadingTier = Math.max(left.currentTier, right.currentTier);
-  const currentN = Math.min(6, leadingTier + 1);
+  // 4. Consolidated Unified Race Progress Component (Centered between scorecards)
+  drawUnifiedProgress(renderer, engine, w / 2, cardCenterY);
+}
+
+// Consolidated 6-Segment Race Progress Bar & Duel Status Tracker
+function drawUnifiedProgress(renderer, engine, centerX, centerY) {
+  const ctx = renderer.ctx;
+  const tok = renderer.getThemeTokens();
+  const left = engine.lanes.left;
+  const right = engine.lanes.right;
 
   ctx.save();
+  const panelW = 200;
+  const panelH = 145;
+  const panelX = centerX - panelW / 2;
+  const panelY = centerY - panelH / 2;
+
+  // Background
   ctx.beginPath();
-  ctx.roundRect(w / 2 - 70, 196, 140, 38, 19);
-  ctx.fillStyle = tok.header.badgeBg;
+  ctx.roundRect(panelX, panelY, panelW, panelH, 14);
+  ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(9, 14, 24, 0.82)' : 'rgba(241, 245, 249, 0.90)';
   ctx.fill();
-  ctx.strokeStyle = tok.header.badgeBorder;
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
-
-  ctx.font = '900 14px "Inter", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = tok.header.titleColor;
-  ctx.fillText(`TIER ${currentN} / 6`, w / 2, 215);
-
-  // Progress pips underneath badge
-  const pipY = 248;
-  const pipSpacing = 16;
-  const startPipX = w / 2 - (5 * pipSpacing) / 2;
-  for (let p = 0; p < 6; p++) {
-    ctx.beginPath();
-    ctx.arc(startPipX + p * pipSpacing, pipY, 4, 0, Math.PI * 2);
-    ctx.fillStyle = p < currentN ? tok.header.pipActive : tok.header.pipInactive;
-    ctx.fill();
-  }
-
-  // 4. Live AI Win Probability Duel Meter
-  const meterW = 190;
-  const meterH = 26;
-  const meterX = w / 2 - meterW / 2;
-  const meterY = 266;
-
-  // Real-time Win Probability Calculation
-  let leftTier = left.currentTier || 0;
-  let rightTier = right.currentTier || 0;
-  let leftBallsCount = (left.balls ? left.balls.length : 0);
-  let rightBallsCount = (right.balls ? right.balls.length : 0);
-
-  let leftTile = left.tiles && left.tiles[leftTier];
-  let rightTile = right.tiles && right.tiles[rightTier];
-  let leftDmgRatio = (leftTile && leftTile.maxHP > 0) ? (1 - leftTile.currentHP / leftTile.maxHP) : 0;
-  let rightDmgRatio = (rightTile && rightTile.maxHP > 0) ? (1 - rightTile.currentHP / rightTile.maxHP) : 0;
-
-  let leftStrength = (leftTier * 120) + (leftDmgRatio * 60) + Math.min(100, leftBallsCount * 1.8);
-  let rightStrength = (rightTier * 120) + (rightDmgRatio * 60) + Math.min(100, rightBallsCount * 1.8);
-  let totalStrength = Math.max(1, leftStrength + rightStrength);
-
-  let leftPct = Math.round((leftStrength / totalStrength) * 100);
-  leftPct = Math.max(8, Math.min(92, leftPct));
-  let rightPct = 100 - leftPct;
-
-  if (engine.winner) {
-    if (engine.winner.isDraw || engine.winner.side === 'draw') {
-      leftPct = 50; rightPct = 50;
-    } else if (engine.winner.side === 'left') {
-      leftPct = 100; rightPct = 0;
-    } else {
-      leftPct = 0; rightPct = 100;
-    }
-  }
-
-  // Pill Backing
-  ctx.beginPath();
-  ctx.roundRect(meterX, meterY, meterW, meterH, 13);
-  ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(8, 14, 26, 0.88)' : 'rgba(241, 245, 249, 0.95)';
-  ctx.fill();
-  ctx.strokeStyle = renderer.theme === 'dark' ? 'rgba(56, 189, 248, 0.35)' : 'rgba(2, 132, 199, 0.28)';
+  ctx.strokeStyle = tok.scoreboard.cardBorder;
   ctx.lineWidth = 1.0;
   ctx.stroke();
 
-  // Left Odds
-  ctx.font = '900 11px "Inter", "Segoe UI", sans-serif';
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = tok.lanes.left.color;
-  ctx.fillText(`${leftPct}%`, meterX + 10, meterY + 11);
+  // 1. Top: Active Gate Label
+  const leadingTier = Math.max(left.currentTier || 0, right.currentTier || 0);
+  const currentGate = Math.min(6, leadingTier + 1);
 
-  // Center "AI WIN" Tag
-  ctx.font = '800 10px "Inter", "Segoe UI", sans-serif';
+  ctx.font = '800 12px "Inter", "Segoe UI", sans-serif';
+  ctx.fillStyle = tok.header.titleColor;
   ctx.textAlign = 'center';
-  ctx.fillStyle = renderer.theme === 'dark' ? '#38bdf8' : '#0284c7';
-  ctx.fillText('🤖 AI WIN', w / 2, meterY + 11);
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`GATE ${currentGate} OF 6`, centerX, panelY + 22);
 
-  // Right Odds
-  ctx.font = '900 11px "Inter", "Segoe UI", sans-serif';
-  ctx.textAlign = 'right';
-  ctx.fillStyle = tok.lanes.right.color;
-  ctx.fillText(`${rightPct}%`, meterX + meterW - 10, meterY + 11);
+  // 2. Middle: Consolidated 6-Segment Gate Progression Track
+  const totalGates = 6;
+  const segW = 24;
+  const segH = 8;
+  const segGap = 5;
+  const totalTrackW = totalGates * segW + (totalGates - 1) * segGap;
+  const startTrackX = centerX - totalTrackW / 2;
+  const segY = panelY + 48;
 
-  // Micro Duel Bar underneath text
-  const barPad = 12;
-  const barTrackW = meterW - (barPad * 2);
-  const barTrackY = meterY + meterH - 5;
-  const barTrackH = 3;
+  for (let g = 0; g < totalGates; g++) {
+    const sx = startTrackX + g * (segW + segGap);
+    const leftCleared = (left.currentTier || 0) > g || left.reachedBottom;
+    const rightCleared = (right.currentTier || 0) > g || right.reachedBottom;
+    const isActive = (g === leadingTier);
+
+    ctx.beginPath();
+    ctx.roundRect(sx, segY, segW, segH, 3);
+
+    if (leftCleared && rightCleared) {
+      // Both cleared
+      ctx.fillStyle = tok.celebration.gold;
+    } else if (rightCleared) {
+      ctx.fillStyle = tok.lanes.right.color;
+    } else if (leftCleared) {
+      ctx.fillStyle = tok.lanes.left.color;
+    } else {
+      ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.10)' : 'rgba(0, 0, 0, 0.10)';
+    }
+    ctx.fill();
+
+    if (isActive) {
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+    }
+  }
+
+  // 3. Status Duel Indicator Tag
+  const leftCount = left.balls ? left.balls.length : 0;
+  const rightCount = right.balls ? right.balls.length : 0;
+
+  let duelText = 'TIED';
+  let duelColor = tok.scoreboard.statusActive;
+
+  if (engine.winner) {
+    const isDraw = !!engine.winner.isDraw || engine.winner.side === 'draw';
+    if (isDraw) {
+      duelText = 'OFFICIAL DRAW';
+    } else {
+      const winSide = engine.winner.side === 'left' ? 'PURPLE' : 'GREEN';
+      duelText = `${winSide} WINS!`;
+      duelColor = engine.winner.side === 'left' ? tok.lanes.left.color : tok.celebration.gold;
+    }
+  } else if (rightCount > leftCount) {
+    const lead = rightCount - leftCount;
+    duelText = `GREEN +${lead}`;
+    duelColor = tok.lanes.right.color;
+  } else if (leftCount > rightCount) {
+    const lead = leftCount - rightCount;
+    duelText = `PURPLE +${lead}`;
+    duelColor = tok.lanes.left.color;
+  }
+
+  ctx.font = '800 11px "Inter", "Segoe UI", sans-serif';
+  ctx.fillStyle = duelColor;
+  ctx.fillText(duelText, centerX, panelY + 86);
+
+  // 4. Subtle Duel Balance Indicator Bar
+  const meterW = 160;
+  const meterH = 4;
+  const meterX = centerX - meterW / 2;
+  const meterY = panelY + 112;
+
+  const totalBalls = Math.max(1, leftCount + rightCount);
+  const leftRatio = leftCount / totalBalls;
 
   ctx.beginPath();
-  ctx.roundRect(meterX + barPad, barTrackY, barTrackW, barTrackH, 1.5);
-  ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.10)' : 'rgba(0, 0, 0, 0.08)';
+  ctx.roundRect(meterX, meterY, meterW, meterH, 2);
+  ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.08)';
   ctx.fill();
 
-  const leftBarW = (barTrackW * leftPct) / 100;
+  const leftBarW = Math.max(3, Math.min(meterW - 3, meterW * leftRatio));
   ctx.beginPath();
-  ctx.roundRect(meterX + barPad, barTrackY, leftBarW, barTrackH, 1.5);
+  ctx.roundRect(meterX, meterY, leftBarW, meterH, 2);
   ctx.fillStyle = tok.lanes.left.color;
   ctx.fill();
 
   ctx.beginPath();
-  ctx.roundRect(meterX + barPad + leftBarW, barTrackY, barTrackW - leftBarW, barTrackH, 1.5);
+  ctx.roundRect(meterX + leftBarW, meterY, meterW - leftBarW, meterH, 2);
   ctx.fillStyle = tok.lanes.right.color;
   ctx.fill();
 
@@ -228,12 +217,12 @@ function drawScoreCard(renderer, lane, centerX, centerY, isLeader = false, isWin
   const laneTok = tok.lanes[lane.side] || tok.lanes.left;
   ctx.save();
 
-  const cardW = 280;
-  const cardH = 160;
+  const cardW = 270;
+  const cardH = 145;
   const cardX = centerX - cardW / 2;
   const cardY = centerY - cardH / 2;
 
-  // Card background & subtle border
+  // Background
   ctx.beginPath();
   ctx.roundRect(cardX, cardY, cardW, cardH, 16);
   ctx.fillStyle = isWinner ? tok.scoreboard.cardBgWinner : tok.scoreboard.cardBg;
@@ -241,111 +230,86 @@ function drawScoreCard(renderer, lane, centerX, centerY, isLeader = false, isWin
 
   ctx.strokeStyle = isWinner ? tok.celebration.gold : (isLeader ? laneTok.color : tok.scoreboard.cardBorder);
   ctx.lineWidth = (isWinner || isLeader) ? 2.0 : 1.0;
-  if (isLeader || isWinner) {
-    ctx.shadowColor = isWinner ? tok.celebration.gold : laneTok.color;
+  if (isWinner) {
+    ctx.shadowColor = tok.celebration.gold;
     ctx.shadowBlur = 10;
   }
   ctx.stroke();
   ctx.shadowBlur = 0;
 
-  // 1. Top row: Team Rule Pill (left) + Starting Baseline Headstart Pill (right)
+  // 1. Top row: Team Name (left) + Leader/Winner Tag (right)
   const teamName = lane.side === 'left' ? 'PURPLE' : 'GREEN';
-  const teamEmoji = lane.side === 'left' ? '🟣' : '🟢';
-  const ruleLabel = lane.ruleLabel || '';
-  const startCount = lane.initialBalls || (lane.side === 'left' ? 1 : 1);
+  const teamIcon = lane.side === 'left' ? '🟣' : '🟢';
 
-  // Clean pill text: If ruleLabel is empty, equals teamName, or has math equations, just show clean team name!
-  let pillText = `${teamEmoji} ${teamName} TEAM`;
-  if (ruleLabel && !ruleLabel.includes('n') && !ruleLabel.includes('=') && !ruleLabel.includes('!') && ruleLabel.toUpperCase() !== teamName.toUpperCase()) {
-    pillText = `${teamEmoji} ${teamName} · ${ruleLabel}`;
-  }
-
-  // Team Pill
-  ctx.beginPath();
-  ctx.roundRect(cardX + 12, cardY + 12, 140, 24, 12);
-  ctx.fillStyle = isWinner ? 'rgba(255, 215, 0, 0.15)' : (renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)');
-  ctx.fill();
-  ctx.strokeStyle = isWinner ? tok.celebration.gold : laneTok.color;
-  ctx.lineWidth = 1.0;
-  ctx.stroke();
-
-  ctx.font = '800 12px "Inter", "Segoe UI", sans-serif';
+  ctx.font = '800 13px "Inter", "Segoe UI", sans-serif';
   ctx.fillStyle = laneTok.color;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(pillText, cardX + 12 + 70, cardY + 24);
-
-  // Start Pill (distinguishes baseline starting balls from current swarm)
-  const startPillX = cardX + cardW - 12 - 96;
-  ctx.beginPath();
-  ctx.roundRect(startPillX, cardY + 12, 96, 24, 12);
-  ctx.fillStyle = tok.scoreboard.metaPillBg;
-  ctx.fill();
-  ctx.strokeStyle = tok.scoreboard.cardBorder;
-  ctx.lineWidth = 0.8;
-  ctx.stroke();
-
-  ctx.font = '700 11px "Inter", "Segoe UI", sans-serif';
-  ctx.fillStyle = tok.scoreboard.metaPillText;
-  ctx.fillText(`START: ${startCount}`, startPillX + 48, cardY + 24);
-
-  // 2. Middle row: Big Crisp Numeric Current Score with punch scale
-  const scoreVal = Math.round(lane.displayScore).toLocaleString();
-  ctx.save();
-  ctx.translate(centerX, cardY + 76);
-  ctx.scale(lane.scoreScale, lane.scoreScale);
-
-  ctx.font = '950 50px "Inter", "Segoe UI", sans-serif';
-  ctx.fillStyle = tok.scoreboard.numberColor;
-  if (isWinner || isLeader) {
-    ctx.shadowColor = laneTok.color;
-    ctx.shadowBlur = 10;
-  }
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(scoreVal, 0, 0);
-  ctx.restore();
-
-  // 3. Bottom row: Active Marbles in Arena (left) + Race Placement / Progress (right)
-  const activeMarbles = lane.balls ? lane.balls.length : 0;
-  const bottomPillY = cardY + cardH - 32;
-
-  // Active marbles tag
-  ctx.font = '700 12px "Inter", "Segoe UI", sans-serif';
-  ctx.fillStyle = tok.scoreboard.labelColor;
   ctx.textAlign = 'left';
-  ctx.fillText(`${activeMarbles} IN ARENA`, cardX + 16, bottomPillY + 10);
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`${teamIcon} ${teamName}`, cardX + 16, cardY + 22);
 
-  // Race Placement / Tier Progress Tag (right aligned)
-  let statusText = '';
-  let statusColor = tok.scoreboard.statusActive;
+  // Status Badge
+  let badgeText = '';
+  let badgeColor = tok.scoreboard.metaPillText;
+  let badgeBg = renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.05)';
 
   if (engine && engine.winner) {
-    if (engine.winner.isDraw || engine.winner.side === 'draw') {
-      statusText = '🤝 TIED · DRAW';
-      statusColor = tok.scoreboard.statusActive;
-    } else if (isWinner) {
-      statusText = '🏆 1st PLACE';
-      statusColor = tok.celebration.gold;
+    if (isWinner) {
+      badgeText = '🏆 1st';
+      badgeColor = tok.celebration.gold;
+      badgeBg = renderer.theme === 'dark' ? 'rgba(255, 215, 0, 0.15)' : 'rgba(217, 119, 6, 0.12)';
     } else {
-      statusText = '2nd PLACE';
-      statusColor = tok.scoreboard.metaPillText;
+      badgeText = '2nd';
     }
-  } else if (lane.reachedBottom) {
-    statusText = '🏁 FINISHED';
-    statusColor = tok.celebration.gold;
   } else if (isLeader) {
-    statusText = `⚡ LEADER · T${lane.currentTier + 1}`;
-    statusColor = tok.celebration.gold;
-  } else {
-    statusText = `TIER ${lane.currentTier + 1}/6`;
-    statusColor = tok.scoreboard.metaPillText;
+    badgeText = 'LEADER';
+    badgeColor = laneTok.color;
+    badgeBg = renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)';
   }
 
-  ctx.font = '800 12px "Inter", "Segoe UI", sans-serif';
-  ctx.fillStyle = statusColor;
-  ctx.textAlign = 'right';
-  ctx.fillText(statusText, cardX + cardW - 16, bottomPillY + 10);
+  if (badgeText) {
+    ctx.font = '800 11px "Inter", "Segoe UI", sans-serif';
+    const bW = ctx.measureText(badgeText).width + 16;
+    const bX = cardX + cardW - 14 - bW;
+    ctx.beginPath();
+    ctx.roundRect(bX, cardY + 11, bW, 22, 11);
+    ctx.fillStyle = badgeBg;
+    ctx.fill();
+    ctx.strokeStyle = isWinner ? tok.celebration.gold : (isLeader ? laneTok.color : tok.scoreboard.cardBorder);
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+
+    ctx.fillStyle = badgeColor;
+    ctx.textAlign = 'center';
+    ctx.fillText(badgeText, bX + bW / 2, cardY + 22);
+  }
+
+  // 2. Middle: Large, Crisp Physical Marble Population (Consistent metric!)
+  const actualMarbles = lane.balls ? lane.balls.length : 0;
+  ctx.font = '950 46px "Inter", "Segoe UI", sans-serif';
+  ctx.fillStyle = tok.scoreboard.numberColor;
+  if (isWinner) {
+    ctx.shadowColor = laneTok.color;
+    ctx.shadowBlur = 8;
+  }
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(actualMarbles.toLocaleString(), centerX, cardY + 68);
+  ctx.shadowBlur = 0;
+
+  // Defined metric label
+  ctx.font = '800 11px "Inter", "Segoe UI", sans-serif';
+  ctx.fillStyle = tok.scoreboard.labelColor;
+  ctx.fillText('MARBLES', centerX, cardY + 102);
+
+  // 3. Bottom row: Race progress / Current Gate
+  const totalTiers = (lane.tiles && lane.tiles.length) || 6;
+  const currentTier = Math.min(totalTiers, (lane.currentTier || 0) + (lane.reachedBottom ? 0 : 1));
+  const progressText = lane.reachedBottom ? 'FINISHED 🏁' : `GATE ${currentTier} OF ${totalTiers}`;
+
+  ctx.font = '700 11px "Inter", "Segoe UI", sans-serif';
+  ctx.fillStyle = lane.reachedBottom ? tok.celebration.gold : tok.scoreboard.metaPillText;
+  ctx.textAlign = 'center';
+  ctx.fillText(progressText, centerX, cardY + 128);
 
   ctx.restore();
 }
@@ -353,9 +317,10 @@ function drawScoreCard(renderer, lane, centerX, centerY, isLeader = false, isWin
 if (typeof window !== 'undefined') {
   window.drawHeader = drawHeader;
   window.drawScoreCard = drawScoreCard;
+  window.drawUnifiedProgress = drawUnifiedProgress;
   window.checkRaceLeader = checkRaceLeader;
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { drawHeader, drawScoreCard, checkRaceLeader };
+  module.exports = { drawHeader, drawScoreCard, drawUnifiedProgress, checkRaceLeader };
 }

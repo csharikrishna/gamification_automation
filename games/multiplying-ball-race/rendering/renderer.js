@@ -138,7 +138,7 @@ class CanvasRenderer {
     // 2. Camera-Transform World Rendering (Clipped to arena viewport below broadcast header)
     ctx.save();
     ctx.beginPath();
-    ctx.rect(0, 312, w, h - 312);
+    ctx.rect(0, 250, w, h - 250);
     ctx.clip();
 
     this.director.applyCamera(ctx, w, h);

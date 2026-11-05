@@ -79,8 +79,8 @@ function drawObstaclesAndTiles(renderer, engine) {
         ctx.beginPath();
         ctx.moveTo(tileX + pylonW - 3, tileY + 2);
         ctx.lineTo(tileX + pylonW - 3, tileY + tileH - 2);
-        ctx.strokeStyle = isActive ? lane.color : 'rgba(255, 255, 255, 0.25)';
-        ctx.lineWidth = 2.0;
+        ctx.strokeStyle = isActive ? lane.color : 'rgba(255, 255, 255, 0.08)';
+        ctx.lineWidth = isActive ? 2.0 : 1.0;
         ctx.stroke();
 
         // Right Pylon
@@ -96,8 +96,8 @@ function drawObstaclesAndTiles(renderer, engine) {
         ctx.beginPath();
         ctx.moveTo(tileX + tileW - pylonW + 3, tileY + 2);
         ctx.lineTo(tileX + tileW - pylonW + 3, tileY + tileH - 2);
-        ctx.strokeStyle = isActive ? lane.color : 'rgba(255, 255, 255, 0.25)';
-        ctx.lineWidth = 2.0;
+        ctx.strokeStyle = isActive ? lane.color : 'rgba(255, 255, 255, 0.08)';
+        ctx.lineWidth = isActive ? 2.0 : 1.0;
         ctx.stroke();
 
         // B. Unified Arcade Energy Barrier / Crystalline Gate
@@ -252,9 +252,9 @@ function drawObstaclesAndTiles(renderer, engine) {
           ? '#ffffff'
           : (isWarning
               ? `rgba(255, 140, 0, ${0.65 * warningPulse + 0.25})`
-              : (isActive ? `rgba(255, 255, 255, 0.45)` : 'rgba(255, 255, 255, 0.16)'));
-        ctx.lineWidth = isActive ? 1.5 : 1.0;
-        if (isActive || isWarning) {
+              : (isActive ? `rgba(255, 255, 255, 0.45)` : 'rgba(255, 255, 255, 0.08)'));
+        ctx.lineWidth = isActive ? 1.5 : 0.8;
+        if (isActive && (isActive || isWarning)) {
           ctx.shadowColor = isWarning ? '#ff5722' : lane.color;
           ctx.shadowBlur = (isWarning ? 12 : 8) * warningPulse;
         }
@@ -265,7 +265,7 @@ function drawObstaclesAndTiles(renderer, engine) {
         ctx.beginPath();
         ctx.moveTo(fieldX + 8, tileY + 3.5);
         ctx.lineTo(fieldX + fieldW - 8, tileY + 3.5);
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.40)';
+        ctx.strokeStyle = isActive ? 'rgba(255, 255, 255, 0.40)' : 'rgba(255, 255, 255, 0.10)';
         ctx.lineWidth = 1.0;
         ctx.stroke();
 
@@ -292,18 +292,18 @@ function drawObstaclesAndTiles(renderer, engine) {
           coreGrad.addColorStop(0.5, '#0e1322');
           coreGrad.addColorStop(1, '#070a12');
         } else {
-          coreGrad.addColorStop(0, '#101422');
-          coreGrad.addColorStop(1, '#060810');
+          coreGrad.addColorStop(0, '#0c101a');
+          coreGrad.addColorStop(1, '#05070d');
         }
         ctx.fillStyle = coreGrad;
         ctx.fill();
 
-        // High-luminance neon border rim
+        // High-luminance neon border rim (active only; subtle for inactive)
         ctx.strokeStyle = (isTriggerActive || tile.glowIntensity > 0.2)
           ? '#ffffff'
-          : (isActive ? lane.accentColor : 'rgba(255, 255, 255, 0.22)');
-        ctx.lineWidth = isActive ? 2.2 : 1.2;
-        if (isActive || isTriggerActive) {
+          : (isActive ? lane.accentColor : 'rgba(255, 255, 255, 0.10)');
+        ctx.lineWidth = isActive ? 2.0 : 1.0;
+        if (isActive && (isActive || isTriggerActive)) {
           ctx.shadowColor = (isTriggerActive || tile.glowIntensity > 0.2) ? '#ffffff' : lane.color;
           ctx.shadowBlur = (isTriggerActive ? 18 : 10) * pulse;
         }
@@ -326,7 +326,7 @@ function drawObstaclesAndTiles(renderer, engine) {
         ctx.shadowColor = 'rgba(0, 0, 0, 0.95)';
         ctx.shadowBlur = 6;
         ctx.shadowOffsetY = 1;
-        ctx.fillStyle = isActive ? '#ffffff' : 'rgba(255, 255, 255, 0.70)';
+        ctx.fillStyle = isActive ? '#ffffff' : 'rgba(255, 255, 255, 0.28)';
         ctx.fillText(displayLabel, tileX + tileW / 2, tile.y);
         ctx.restore();
 
