@@ -50,19 +50,27 @@ class CanvasRenderer {
     this.width = canvas.width || 1080;
     this.height = canvas.height || 1920;
     this.director = new _VideoDirector();
-    this.theme = 'dark';
+    this.theme = 'dark_arcade';
     this.hasExplicitTheme = false;
   }
 
+  get isDark() {
+    return this.theme === 'dark' || this.theme === 'dark_arcade' || !this.theme.includes('light');
+  }
+
   setTheme(themeName) {
-    if (themeName === 'light' || themeName === 'dark') {
-      this.theme = themeName;
+    if (themeName === 'light' || themeName === 'light_clean') {
+      this.theme = 'light_clean';
+      this.hasExplicitTheme = true;
+    } else if (themeName === 'dark' || themeName === 'dark_arcade') {
+      this.theme = 'dark_arcade';
       this.hasExplicitTheme = true;
     }
   }
 
   getThemeTokens() {
-    return _THEMES ? (_THEMES[this.theme] || _THEMES.dark) : {};
+    if (!_THEMES) return {};
+    return _THEMES[this.theme] || _THEMES[this.isDark ? 'dark_arcade' : 'light_clean'] || _THEMES.dark_arcade || {};
   }
 
   checkRaceLeader(lane, other) {
@@ -124,7 +132,8 @@ class CanvasRenderer {
 
     // Respect explicitly selected theme across all frames; only adopt engine.config.theme if unset
     if (!this.hasExplicitTheme && engine && engine.config && engine.config.theme) {
-      this.theme = (engine.config.theme === 'light') ? 'light' : 'dark';
+      const cfgTheme = engine.config.theme;
+      this.theme = (cfgTheme === 'light' || cfgTheme === 'light_clean') ? 'light_clean' : 'dark_arcade';
     }
 
     // Update director logic
@@ -183,7 +192,9 @@ class CanvasRenderer {
     if (timeRemaining < 0.15 && timeRemaining >= 0) {
       const fadeRatio = 1.0 - Math.max(0, timeRemaining / 0.15);
       ctx.save();
-      ctx.fillStyle = `rgba(5, 8, 16, ${fadeRatio * 0.25})`;
+      ctx.fillStyle = this.isDark
+        ? `rgba(5, 8, 16, ${fadeRatio * 0.25})`
+        : `rgba(226, 232, 240, ${fadeRatio * 0.25})`;
       ctx.fillRect(0, 0, w, h);
       ctx.restore();
     }

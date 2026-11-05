@@ -187,6 +187,7 @@ async function renderVideo(options = {}) {
     browser = await puppeteer.launch({
       executablePath: chromePath,
       headless: 'new',
+      protocolTimeout: 300000,
       args: [
         '--window-size=1080,1920',
         '--disable-gpu-sandbox',
@@ -215,7 +216,7 @@ async function renderVideo(options = {}) {
       const ctx = canvas.getContext('2d');
       document.body.appendChild(canvas);
 
-      const simConfigWithTheme = { ...simConfig, theme: renderTheme || simConfig.theme || 'dark' };
+      const simConfigWithTheme = { ...simConfig, theme: renderTheme || simConfig.theme || 'dark_arcade' };
       const game = GameManager.createGame(simConfigWithTheme);
       if (typeof game.setTheme === 'function') {
         game.setTheme(simConfigWithTheme.theme);
@@ -248,7 +249,7 @@ async function renderVideo(options = {}) {
           winner: (typeof game.getResult === 'function' ? game.getResult()?.winner : game.winner) || null
         })
       });
-    }, config, options.quality || 0.82, clipStartTime, clipDuration, options.theme || config.theme || 'dark');
+    }, config, options.quality || 0.82, clipStartTime, clipDuration, options.theme || config.theme || 'dark_arcade');
 
     await finishPromise;
     await ffmpegVideoClosed;

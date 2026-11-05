@@ -1,0 +1,45 @@
+{
+  "id": "scenario_quick_math",
+  "title": "PURPLE VS GREEN",
+  "subtitle": "EXPONENTIAL SPRINT",
+  "gameType": "multi_race",
+  "durationProfile": "QUICK",
+  "durationSeconds": 12.5,
+  "fps": 60,
+  "seed": 42,
+  "theme": "dark_arcade",
+  "hpTiers": [5, 15, 45, 120, 300, 750],
+  "inflectionStep": 2,
+  "lanes": {
+    "left": {
+      "name": "PURPLE",
+      "color": "#cb72ff",
+      "accentColor": "#f59aff",
+      "glowColor": "rgba(203,114,255,0.45)",
+      "startBalls": 1,
+      "stages": [
+        { "stageNum": 2, "type": "multiply", "value": 2, "targetNumber": 5, "maxHP": 5, "label": "5" },
+        { "stageNum": 3, "type": "multiply", "value": 3, "targetNumber": 15, "maxHP": 15, "label": "15" },
+        { "stageNum": 4, "type": "multiply", "value": 4, "targetNumber": 45, "maxHP": 45, "label": "45" },
+        { "stageNum": 5, "type": "multiply", "value": 5, "targetNumber": 120, "maxHP": 120, "label": "120" },
+        { "stageNum": 6, "type": "multiply", "value": 6, "targetNumber": 300, "maxHP": 300, "label": "300" },
+        { "stageNum": 7, "type": "multiply", "value": 7, "targetNumber": 750, "maxHP": 750, "label": "750" }
+      ]
+    },
+    "right": {
+      "name": "GREEN",
+      "color": "#79ef43",
+      "accentColor": "#a2ff75",
+      "glowColor": "rgba(121,239,67,0.45)",
+      "startBalls": 1,
+      "stages": [
+        { "stageNum": 2, "type": "multiply", "value": 4, "targetNumber": 5, "maxHP": 5, "label": "5" },
+        { "stageNum": 3, "type": "multiply", "value": 5, "targetNumber": 15, "maxHP": 15, "label": "15" },
+        { "stageNum": 4, "type": "multiply", "value": 3, "targetNumber": 45, "maxHP": 45, "label": "45" },
+        { "stageNum": 5, "type": "multiply", "value": 3, "targetNumber": 120, "maxHP": 120, "label": "120" },
+        { "stageNum": 6, "type": "multiply", "value": 2, "targetNumber": 300, "maxHP": 300, "label": "300" },
+        { "stageNum": 7, "type": "multiply", "value": 2, "targetNumber": 750, "maxHP": 750, "label": "750" }
+      ]
+    }
+  }
+}

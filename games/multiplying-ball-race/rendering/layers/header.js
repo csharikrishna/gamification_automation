@@ -90,6 +90,7 @@ function drawUnifiedProgress(renderer, engine, centerX, centerY) {
   const tok = renderer.getThemeTokens();
   const left = engine.lanes.left;
   const right = engine.lanes.right;
+  const isDark = renderer.isDark ?? true;
 
   ctx.save();
   const panelW = 200;
@@ -100,7 +101,7 @@ function drawUnifiedProgress(renderer, engine, centerX, centerY) {
   // Background
   ctx.beginPath();
   ctx.roundRect(panelX, panelY, panelW, panelH, 12);
-  ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(9, 14, 24, 0.82)' : 'rgba(241, 245, 249, 0.90)';
+  ctx.fillStyle = isDark ? 'rgba(9, 14, 24, 0.82)' : 'rgba(241, 245, 249, 0.90)';
   ctx.fill();
   ctx.strokeStyle = tok.scoreboard.cardBorder;
   ctx.lineWidth = 1.0;
@@ -108,21 +109,22 @@ function drawUnifiedProgress(renderer, engine, centerX, centerY) {
 
   // 1. Top: Active Gate Label
   const leadingTier = Math.max(left.currentTier || 0, right.currentTier || 0);
-  const currentGate = Math.min(6, leadingTier + 1);
+  const totalGates = engine.numStages || 6;
+  const currentGate = Math.min(totalGates, leadingTier + 1);
 
   ctx.font = '850 13px "Inter", "Segoe UI", sans-serif';
   ctx.fillStyle = tok.header.titleColor;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(`GATE ${currentGate} OF 6`, centerX, panelY + 18);
+  ctx.fillText(`GATE ${currentGate} OF ${totalGates}`, centerX, panelY + 18);
 
-  // 2. Middle: Consolidated 6-Segment Gate Progression Track
-  const totalGates = 6;
-  const segW = 24;
-  const segH = 7;
-  const segGap = 5;
+  // 2. Middle: Consolidated Gate Progression Track (Dynamically supports 6, 8, etc.)
+  const segGap = 4;
+  const availW = panelW - 32;
+  const segW = Math.max(14, Math.floor((availW - (totalGates - 1) * segGap) / totalGates));
   const totalTrackW = totalGates * segW + (totalGates - 1) * segGap;
   const startTrackX = centerX - totalTrackW / 2;
+  const segH = 7;
   const segY = panelY + 38;
 
   for (let g = 0; g < totalGates; g++) {
@@ -142,7 +144,7 @@ function drawUnifiedProgress(renderer, engine, centerX, centerY) {
     } else if (leftCleared) {
       ctx.fillStyle = tok.lanes.left.color;
     } else {
-      ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.10)' : 'rgba(0, 0, 0, 0.10)';
+      ctx.fillStyle = isDark ? 'rgba(255, 255, 255, 0.10)' : 'rgba(0, 0, 0, 0.10)';
     }
     ctx.fill();
 
@@ -156,6 +158,10 @@ function drawUnifiedProgress(renderer, engine, centerX, centerY) {
   // 3. Status Duel Indicator Tag
   const leftCount = left.balls ? left.balls.length : 0;
   const rightCount = right.balls ? right.balls.length : 0;
+  const leftName = left.name || 'PURPLE';
+  const rightName = right.name || 'GREEN';
+  const leftColor = left.color || tok.lanes.left.color;
+  const rightColor = right.color || tok.lanes.right.color;
 
   let duelText = 'TIED';
   let duelColor = tok.scoreboard.statusActive;
@@ -165,18 +171,18 @@ function drawUnifiedProgress(renderer, engine, centerX, centerY) {
     if (isDraw) {
       duelText = 'OFFICIAL DRAW';
     } else {
-      const winSide = engine.winner.side === 'left' ? 'PURPLE' : 'GREEN';
+      const winSide = engine.winner.name || (engine.winner.side === 'left' ? leftName : rightName);
       duelText = `${winSide} WINS!`;
-      duelColor = engine.winner.side === 'left' ? tok.lanes.left.color : tok.celebration.gold;
+      duelColor = engine.winner.side === 'left' ? leftColor : tok.celebration.gold;
     }
   } else if (rightCount > leftCount) {
     const lead = rightCount - leftCount;
-    duelText = `GREEN +${lead}`;
-    duelColor = tok.lanes.right.color;
+    duelText = `${rightName} +${lead}`;
+    duelColor = rightColor;
   } else if (leftCount > rightCount) {
     const lead = leftCount - rightCount;
-    duelText = `PURPLE +${lead}`;
-    duelColor = tok.lanes.left.color;
+    duelText = `${leftName} +${lead}`;
+    duelColor = leftColor;
   }
 
   ctx.font = '850 13px "Inter", "Segoe UI", sans-serif';
@@ -194,18 +200,18 @@ function drawUnifiedProgress(renderer, engine, centerX, centerY) {
 
   ctx.beginPath();
   ctx.roundRect(meterX, meterY, meterW, meterH, 2);
-  ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.08)';
+  ctx.fillStyle = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.08)';
   ctx.fill();
 
   const leftBarW = Math.max(3, Math.min(meterW - 3, meterW * leftRatio));
   ctx.beginPath();
   ctx.roundRect(meterX, meterY, leftBarW, meterH, 2);
-  ctx.fillStyle = tok.lanes.left.color;
+  ctx.fillStyle = leftColor;
   ctx.fill();
 
   ctx.beginPath();
   ctx.roundRect(meterX + leftBarW, meterY, meterW - leftBarW, meterH, 2);
-  ctx.fillStyle = tok.lanes.right.color;
+  ctx.fillStyle = rightColor;
   ctx.fill();
 
   ctx.restore();
@@ -215,6 +221,8 @@ function drawScoreCard(renderer, lane, centerX, centerY, isLeader = false, isWin
   const ctx = renderer.ctx;
   const tok = renderer.getThemeTokens();
   const laneTok = tok.lanes[lane.side] || tok.lanes.left;
+  const laneColor = lane.color || laneTok.color;
+  const isDark = renderer.isDark ?? true;
   ctx.save();
 
   const cardW = 270;
@@ -231,10 +239,10 @@ function drawScoreCard(renderer, lane, centerX, centerY, isLeader = false, isWin
   // Top accent bar in team color (establishes identity immediately)
   ctx.beginPath();
   ctx.roundRect(cardX + 2, cardY + 2, cardW - 4, 3.5, [12, 12, 0, 0]);
-  ctx.fillStyle = isWinner ? tok.celebration.gold : laneTok.color;
+  ctx.fillStyle = isWinner ? tok.celebration.gold : laneColor;
   ctx.fill();
 
-  ctx.strokeStyle = isWinner ? tok.celebration.gold : (isLeader ? laneTok.color : tok.scoreboard.cardBorder);
+  ctx.strokeStyle = isWinner ? tok.celebration.gold : (isLeader ? laneColor : tok.scoreboard.cardBorder);
   ctx.lineWidth = (isWinner || isLeader) ? 2.0 : 1.0;
   if (isWinner) {
     ctx.shadowColor = tok.celebration.gold;
@@ -244,32 +252,39 @@ function drawScoreCard(renderer, lane, centerX, centerY, isLeader = false, isWin
   ctx.shadowBlur = 0;
 
   // 1. Top row: Team Name (left) + Leader/Winner Tag (right)
-  const teamName = lane.side === 'left' ? 'PURPLE' : 'GREEN';
-  const teamIcon = lane.side === 'left' ? '🟣' : '🟢';
+  const teamName = lane.name || (lane.side === 'left' ? 'PURPLE' : 'GREEN');
 
   ctx.font = '850 14px "Inter", "Segoe UI", sans-serif';
-  ctx.fillStyle = laneTok.color;
+  ctx.fillStyle = laneColor;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(`${teamIcon} ${teamName}`, cardX + 16, cardY + 22);
+
+  // Crisp circular team color dot
+  ctx.beginPath();
+  ctx.arc(cardX + 22, cardY + 22, 5.5, 0, Math.PI * 2);
+  ctx.fillStyle = laneColor;
+  ctx.fill();
+
+  ctx.fillStyle = laneColor;
+  ctx.fillText(teamName, cardX + 34, cardY + 22);
 
   // Status Badge
   let badgeText = '';
   let badgeColor = tok.scoreboard.metaPillText;
-  let badgeBg = renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.05)';
+  let badgeBg = isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.05)';
 
   if (engine && engine.winner) {
     if (isWinner) {
       badgeText = '🏆 1st';
       badgeColor = tok.celebration.gold;
-      badgeBg = renderer.theme === 'dark' ? 'rgba(255, 215, 0, 0.15)' : 'rgba(217, 119, 6, 0.12)';
+      badgeBg = isDark ? 'rgba(255, 215, 0, 0.15)' : 'rgba(217, 119, 6, 0.12)';
     } else {
       badgeText = '2nd';
     }
   } else if (isLeader) {
     badgeText = 'LEADER';
     badgeColor = laneTok.color;
-    badgeBg = renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)';
+    badgeBg = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)';
   }
 
   if (badgeText) {
@@ -304,7 +319,7 @@ function drawScoreCard(renderer, lane, centerX, centerY, isLeader = false, isWin
 
   // Defined metric label (no duplicate gate text!)
   ctx.font = '850 12px "Inter", "Segoe UI", sans-serif';
-  ctx.fillStyle = renderer.theme === 'dark' ? '#cbd5e1' : '#475569';
+  ctx.fillStyle = isDark ? '#cbd5e1' : '#475569';
   ctx.fillText('MARBLES', centerX, cardY + 93);
 
   ctx.restore();

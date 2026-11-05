@@ -1,0 +1,49 @@
+{
+  "id": "scenario_extended_marathon",
+  "title": "CYAN VS ORANGE",
+  "subtitle": "8-GATE ENDURANCE MARATHON",
+  "gameType": "multi_race",
+  "durationProfile": "EXTENDED",
+  "durationSeconds": 45.0,
+  "fps": 60,
+  "seed": 1008,
+  "theme": "dark_arcade",
+  "maxSimulatedBalls": 200,
+  "hpTiers": [20, 50, 100, 220, 480, 1000, 2200, 9000],
+  "lanes": {
+    "left": {
+      "name": "CYAN",
+      "color": "#00e5ff",
+      "accentColor": "#80f4ff",
+      "glowColor": "rgba(0,229,255,0.45)",
+      "startBalls": 2,
+      "stages": [
+        { "type": "multiply", "value": 2, "targetNumber": 20, "maxHP": 20, "label": "20" },
+        { "type": "multiply", "value": 2, "targetNumber": 50, "maxHP": 50, "label": "50" },
+        { "type": "multiply", "value": 2, "targetNumber": 100, "maxHP": 100, "label": "100" },
+        { "type": "multiply", "value": 2, "targetNumber": 220, "maxHP": 220, "label": "220" },
+        { "type": "multiply", "value": 2, "targetNumber": 480, "maxHP": 480, "label": "480" },
+        { "type": "multiply", "value": 2, "targetNumber": 1000, "maxHP": 1000, "label": "1,000" },
+        { "type": "multiply", "value": 2, "targetNumber": 2200, "maxHP": 2200, "label": "2,200" },
+        { "type": "multiply", "value": 2, "targetNumber": 9000, "maxHP": 9000, "label": "9,000" }
+      ]
+    },
+    "right": {
+      "name": "ORANGE",
+      "color": "#ff7a00",
+      "accentColor": "#ffaa4d",
+      "glowColor": "rgba(255,122,0,0.45)",
+      "startBalls": 10,
+      "stages": [
+        { "type": "add", "value": 6, "targetNumber": 20, "maxHP": 20, "label": "20" },
+        { "type": "add", "value": 8, "targetNumber": 50, "maxHP": 50, "label": "50" },
+        { "type": "add", "value": 12, "targetNumber": 100, "maxHP": 100, "label": "100" },
+        { "type": "add", "value": 16, "targetNumber": 220, "maxHP": 220, "label": "220" },
+        { "type": "add", "value": 20, "targetNumber": 480, "maxHP": 480, "label": "480" },
+        { "type": "add", "value": 25, "targetNumber": 1000, "maxHP": 1000, "label": "1,000" },
+        { "type": "add", "value": 30, "targetNumber": 2200, "maxHP": 2200, "label": "2,200" },
+        { "type": "add", "value": 40, "targetNumber": 9000, "maxHP": 9000, "label": "9,000" }
+      ]
+    }
+  }
+}

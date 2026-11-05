@@ -1,9 +1,13 @@
 // Multiplying Ball Race - Visual Theme System
-// Provides high-contrast Dark (esports/arcade) and Light (clean/broadcast) theme palettes.
+// Provides certified presentation presets:
+// - dark_arcade: High-contrast esports arcade dark theme
+// - light_clean: Clean broadcast light theme with AAA contrast
 
 const THEMES = {
-  dark: {
-    name: 'dark',
+  dark_arcade: {
+    name: 'dark_arcade',
+    preset: 'dark_arcade',
+    isDark: true,
     bg: {
       gradStops: ['#070a13', '#0a0e1a', '#080c16', '#04060c'],
       grid: 'rgba(255, 255, 255, 0.022)',
@@ -106,8 +110,10 @@ const THEMES = {
     },
     watermark: 'rgba(255, 255, 255, 0.22)'
   },
-  light: {
-    name: 'light',
+  light_clean: {
+    name: 'light_clean',
+    preset: 'light_clean',
+    isDark: false,
     bg: {
       gradStops: ['#f8fafc', '#f1f5f9', '#e2e8f0', '#f1f5f9'],
       grid: 'rgba(0, 0, 0, 0.035)',
@@ -211,6 +217,10 @@ const THEMES = {
     watermark: 'rgba(15, 23, 42, 0.35)'
   }
 };
+
+// Official backwards-compatible preset aliases
+THEMES.dark = THEMES.dark_arcade;
+THEMES.light = THEMES.light_clean;
 
 if (typeof window !== 'undefined') {
   window.THEMES = THEMES;

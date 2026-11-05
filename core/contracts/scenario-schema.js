@@ -1,8 +1,45 @@
 // Core Scenario Configuration Schema Validator
-// Enforces structural integrity and parameter boundaries for simulation configs.
+// Enforces structural integrity, parameter boundaries, duration profiles, and theme presets.
+
+const DURATION_PROFILES = {
+  QUICK: {
+    id: 'QUICK',
+    name: 'Quick Match',
+    minDuration: 12,
+    maxDuration: 15,
+    defaultDuration: 13.5,
+    recommendedGates: 6,
+    defaultHPTiers: [5, 15, 45, 120, 300, 750],
+    description: 'Fast-paced sprint optimized for mobile shorts and viral clips (12–15s).'
+  },
+  STANDARD: {
+    id: 'STANDARD',
+    name: 'Standard Championship',
+    minDuration: 20,
+    maxDuration: 30,
+    defaultDuration: 22.0,
+    recommendedGates: 6,
+    defaultHPTiers: [16, 40, 95, 220, 480, 980],
+    description: 'Tension-building duel with strategic comeback arcs (20–30s).'
+  },
+  EXTENDED: {
+    id: 'EXTENDED',
+    name: 'Extended Marathon',
+    minDuration: 45,
+    maxDuration: 60,
+    defaultDuration: 48.0,
+    recommendedGates: 8,
+    defaultHPTiers: [20, 50, 120, 280, 650, 1500, 3500, 8000],
+    description: 'High-stakes multi-tier endurance race with 8 barrier gates (45–60s).'
+  }
+};
+
+const VALID_THEMES = ['dark_arcade', 'light_clean', 'dark', 'light'];
 
 class ConfigValidator {
   static VALID_OPERATIONS = ['multiply', 'add', 'subtract', 'divide', 'fibonacci', 'factorial', 'power'];
+  static DURATION_PROFILES = DURATION_PROFILES;
+  static VALID_THEMES = VALID_THEMES;
 
   static validate(config) {
     const errors = [];
@@ -19,6 +56,24 @@ class ConfigValidator {
       errors.push('Config validation failed: "id" must be a string identifier.');
     }
 
+    // 1. Duration Profile Validation & Normalization
+    if (config.durationProfile) {
+      const profileKey = String(config.durationProfile).toUpperCase();
+      const profile = DURATION_PROFILES[profileKey];
+      if (!profile) {
+        errors.push(`Invalid durationProfile "${config.durationProfile}". Supported: QUICK (12-15s), STANDARD (20-30s), EXTENDED (45-60s).`);
+      } else {
+        config.durationProfile = profileKey;
+        if (config.durationSeconds === undefined) {
+          config.durationSeconds = profile.defaultDuration;
+        } else if (typeof config.durationSeconds === 'number') {
+          if (config.durationSeconds < profile.minDuration || config.durationSeconds > profile.maxDuration) {
+            errors.push(`durationSeconds (${config.durationSeconds}) out of range for ${profileKey} profile [${profile.minDuration}s - ${profile.maxDuration}s].`);
+          }
+        }
+      }
+    }
+
     const duration = config.durationSeconds ?? 16;
     if (typeof duration !== 'number' || duration <= 0) {
       errors.push(`Invalid durationSeconds: ${duration}. Must be positive number.`);
@@ -28,6 +83,25 @@ class ConfigValidator {
       errors.push(`Invalid fps: ${config.fps}. Must be positive number.`);
     }
 
+    // 2. Theme Preset Validation & Normalization
+    if (config.theme !== undefined) {
+      if (typeof config.theme !== 'string' || !VALID_THEMES.includes(config.theme)) {
+        errors.push(`Invalid theme: "${config.theme}". Supported: dark_arcade, light_clean (or aliases dark, light).`);
+      } else {
+        // Normalize alias names
+        if (config.theme === 'dark') config.theme = 'dark_arcade';
+        if (config.theme === 'light') config.theme = 'light_clean';
+      }
+    }
+
+    // 3. Random Seed Validation
+    if (config.seed !== undefined && config.seed !== null) {
+      if (typeof config.seed !== 'number' && typeof config.seed !== 'string') {
+        errors.push(`Invalid seed: "${config.seed}". Must be a number or string.`);
+      }
+    }
+
+    // 4. Game Type Validation
     const gameType = config.gameType || config.type || 'multi_race';
     const supportedTypes = ['multi_race', 'mega_plinko', 'sumo_arena', 'brick_breaker', 'marble_run'];
     if (!supportedTypes.includes(gameType)) {
@@ -36,6 +110,34 @@ class ConfigValidator {
 
     if (gameType === 'multi_race') {
       this._validateMultiRace(config, errors, warnings);
+    }
+
+    // 5. Physics Profile Validation (Optional Overrides)
+    if (config.physics && typeof config.physics === 'object') {
+      const p = config.physics;
+      if (p.gravity !== undefined && (typeof p.gravity !== 'number' || p.gravity <= 0)) {
+        errors.push(`Invalid physics.gravity: ${p.gravity}. Must be a positive number.`);
+      }
+      if (p.restitution !== undefined && (typeof p.restitution !== 'number' || p.restitution < 0 || p.restitution > 1)) {
+        errors.push(`Invalid physics.restitution: ${p.restitution}. Must be between 0.0 and 1.0.`);
+      }
+      if (p.friction !== undefined && (typeof p.friction !== 'number' || p.friction < 0 || p.friction > 1)) {
+        errors.push(`Invalid physics.friction: ${p.friction}. Must be between 0.0 and 1.0.`);
+      }
+      if (p.substeps !== undefined && (typeof p.substeps !== 'number' || p.substeps < 1)) {
+        errors.push(`Invalid physics.substeps: ${p.substeps}. Must be positive integer.`);
+      }
+    }
+
+    // 6. Arena Geometry Validation (Optional Overrides)
+    if (config.arena && typeof config.arena === 'object') {
+      const a = config.arena;
+      if (a.width !== undefined && (typeof a.width !== 'number' || a.width <= 0)) {
+        errors.push(`Invalid arena.width: ${a.width}. Must be positive number.`);
+      }
+      if (a.height !== undefined && (typeof a.height !== 'number' || a.height <= 0)) {
+        errors.push(`Invalid arena.height: ${a.height}. Must be positive number.`);
+      }
     }
 
     if (errors.length > 0) {
@@ -47,6 +149,7 @@ class ConfigValidator {
 
     return {
       valid: true,
+      config,
       warnings
     };
   }
@@ -62,6 +165,15 @@ class ConfigValidator {
       if (!lane) {
         errors.push(`Missing lane configuration for side: ${side}`);
         continue;
+      }
+
+      // Team identity
+      if (lane.name !== undefined && typeof lane.name !== 'string') {
+        errors.push(`Invalid lane name for side ${side}. Must be a string.`);
+      }
+
+      if (lane.color !== undefined && (typeof lane.color !== 'string' || !lane.color.trim())) {
+        errors.push(`Invalid lane color for side ${side}. Must be a non-empty color string.`);
       }
 
       const startBalls = lane.startBalls ?? (side === 'left' ? 1 : 12);
@@ -99,8 +211,14 @@ class ConfigValidator {
 
 if (typeof window !== 'undefined') {
   window.ConfigValidator = ConfigValidator;
+  window.DURATION_PROFILES = DURATION_PROFILES;
+  window.VALID_THEMES = VALID_THEMES;
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { ConfigValidator };
+  module.exports = {
+    ConfigValidator,
+    DURATION_PROFILES,
+    VALID_THEMES
+  };
 }

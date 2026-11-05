@@ -13,7 +13,7 @@ function parseArgs() {
     duration: null,
     noAudio: false,
     quality: 0.82,
-    theme: 'dark'
+    theme: 'dark_arcade'
   };
 
   for (let i = 0; i < args.length; i++) {

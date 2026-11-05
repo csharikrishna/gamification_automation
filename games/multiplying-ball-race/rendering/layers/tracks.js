@@ -28,10 +28,12 @@ function drawTracks(renderer, engine) {
     ctx.fillStyle = isLeader ? laneTok.trackBgLeader : laneTok.trackBg;
     ctx.fill();
 
+    const isDark = renderer.isDark ?? true;
+
     // Top intake hopper guide (from visualTopY down to ball spawn chamber)
     ctx.save();
     const hopperGrad = ctx.createLinearGradient(lane.minX, visualTopY, lane.minX, topY);
-    hopperGrad.addColorStop(0, renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.03)');
+    hopperGrad.addColorStop(0, isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.03)');
     hopperGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = hopperGrad;
     ctx.fillRect(lane.minX + 4, visualTopY, lane.width - 8, topY - visualTopY);
@@ -54,7 +56,7 @@ function drawTracks(renderer, engine) {
       const gateY = topY + 12;
 
       // Sliding release gates
-      ctx.fillStyle = renderer.theme === 'dark' ? '#182032' : '#cbd5e1';
+      ctx.fillStyle = isDark ? '#182032' : '#cbd5e1';
       ctx.strokeStyle = laneTok.color;
       ctx.lineWidth = 1.0;
 
@@ -91,8 +93,8 @@ function drawTracks(renderer, engine) {
       const chamberY = activeTileY - stageHeight;
       const spotlightGrad = ctx.createLinearGradient(lane.minX, chamberY, lane.minX, activeTileY);
       spotlightGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-      spotlightGrad.addColorStop(0.5, isLeader ? (renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.04)' : 'rgba(0, 0, 0, 0.025)') : (renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.02)' : 'rgba(0, 0, 0, 0.015)'));
-      spotlightGrad.addColorStop(1, isLeader ? (renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.04)') : (renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.03)' : 'rgba(0, 0, 0, 0.02)'));
+      spotlightGrad.addColorStop(0.5, isLeader ? (isDark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(0, 0, 0, 0.025)') : (isDark ? 'rgba(255, 255, 255, 0.02)' : 'rgba(0, 0, 0, 0.015)'));
+      spotlightGrad.addColorStop(1, isLeader ? (isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.04)') : (isDark ? 'rgba(255, 255, 255, 0.03)' : 'rgba(0, 0, 0, 0.02)'));
       ctx.fillStyle = spotlightGrad;
       ctx.fillRect(lane.minX + 4, chamberY, lane.width - 8, stageHeight);
     }
@@ -123,7 +125,7 @@ function drawTracks(renderer, engine) {
     ctx.fill();
 
     // Subtle horizontal chamber guides
-    ctx.strokeStyle = renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.035)' : 'rgba(0, 0, 0, 0.04)';
+    ctx.strokeStyle = isDark ? 'rgba(255, 255, 255, 0.035)' : 'rgba(0, 0, 0, 0.04)';
     ctx.lineWidth = 1;
     for (let s = 1; s <= numStages; s++) {
       const lineY = topY + s * stageHeight;

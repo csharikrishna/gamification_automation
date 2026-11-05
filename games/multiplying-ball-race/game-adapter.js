@@ -133,6 +133,8 @@
   }
 
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { MultiRaceAdapter };
+    let ScenarioService = null;
+    try { ScenarioService = require('./scenarios/scenario-service').ScenarioService; } catch (e) {}
+    module.exports = { MultiRaceAdapter, ScenarioService };
   }
 })();

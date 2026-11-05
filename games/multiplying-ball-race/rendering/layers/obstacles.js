@@ -49,9 +49,12 @@ function drawObstaclesAndTiles(renderer, engine) {
       ctx.fill();
 
       // Outer rim
+      const isDark = renderer.isDark ?? true;
       ctx.strokeStyle = peg.glow > 0.05
         ? '#ffffff'
-        : (isCurrentChamber ? 'rgba(255, 255, 255, 0.35)' : 'rgba(255, 255, 255, 0.08)');
+        : (isCurrentChamber
+            ? (isDark ? 'rgba(255, 255, 255, 0.35)' : 'rgba(0, 0, 0, 0.25)')
+            : (isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.08)'));
       ctx.lineWidth = isCurrentChamber ? 1.0 : 0.6;
       ctx.stroke();
 
