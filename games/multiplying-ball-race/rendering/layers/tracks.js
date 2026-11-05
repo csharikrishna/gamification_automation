@@ -18,13 +18,13 @@ function drawTracks(renderer, engine) {
 
     ctx.save();
 
-    const visualTopY = 210;
-    const visualBottomY = 1840;
+    const visualTopY = 225;
+    const visualBottomY = 1746;
     const visualTrackH = visualBottomY - visualTopY;
 
-    // Solid tournament arena chassis spanning from intake hopper to reservoir base
+    // Solid tournament arena chassis (trimmed reservoir space, maximum marble capacity)
     ctx.beginPath();
-    ctx.roundRect(lane.minX, visualTopY, lane.width, visualTrackH, 20);
+    ctx.roundRect(lane.minX, visualTopY, lane.width, visualTrackH, 18);
     ctx.fillStyle = isLeader ? laneTok.trackBgLeader : laneTok.trackBg;
     ctx.fill();
 
@@ -45,6 +45,42 @@ function drawTracks(renderer, engine) {
     ctx.moveTo(lane.maxX - 18, visualTopY + 10);
     ctx.lineTo(lane.maxX - 44, topY - 10);
     ctx.stroke();
+
+    // Dynamic Opening Release Shutter (t < 0.65s): Visual launch payoff at frame 0
+    const simT = engine.simTime;
+    if (simT < 0.65) {
+      const openRatio = Math.min(1.0, simT / 0.45);
+      const gateSlideW = (lane.width * 0.42) * openRatio;
+      const gateY = topY + 12;
+
+      // Sliding release gates
+      ctx.fillStyle = renderer.theme === 'dark' ? '#182032' : '#cbd5e1';
+      ctx.strokeStyle = laneTok.color;
+      ctx.lineWidth = 1.0;
+
+      const leftHalfW = (lane.width / 2 - 12) - gateSlideW;
+      if (leftHalfW > 2) {
+        ctx.fillRect(lane.minX + 12, gateY - 3, leftHalfW, 6);
+        ctx.strokeRect(lane.minX + 12, gateY - 3, leftHalfW, 6);
+      }
+      const rightStartX = lane.minX + lane.width / 2 + gateSlideW;
+      const rightHalfW = (lane.maxX - 12) - rightStartX;
+      if (rightHalfW > 2) {
+        ctx.fillRect(rightStartX, gateY - 3, rightHalfW, 6);
+        ctx.strokeRect(rightStartX, gateY - 3, rightHalfW, 6);
+      }
+
+      // Initial release energy flash
+      if (simT < 0.30) {
+        const flashAlpha = 1.0 - (simT / 0.30);
+        ctx.strokeStyle = `rgba(255, 255, 255, ${flashAlpha * 0.75})`;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(lane.minX + 24, gateY);
+        ctx.lineTo(lane.maxX - 24, gateY);
+        ctx.stroke();
+      }
+    }
     ctx.restore();
 
     // Active Chamber Spotlight: guide visual attention directly to current breakthrough zone
@@ -61,20 +97,20 @@ function drawTracks(renderer, engine) {
       ctx.fillRect(lane.minX + 4, chamberY, lane.width - 8, stageHeight);
     }
 
-    // Active lane emphasis: illuminated border on active/leading lane
+    // Restrained lane border emphasis
     if (isWinner) {
       ctx.strokeStyle = tok.celebration.gold;
-      ctx.lineWidth = 3.0;
+      ctx.lineWidth = 1.8;
       ctx.shadowColor = tok.celebration.gold;
-      ctx.shadowBlur = 12;
+      ctx.shadowBlur = 4;
     } else if (isLeader || lane.scoreScale > 1.08) {
       ctx.strokeStyle = laneTok.color;
-      ctx.lineWidth = 2.2;
+      ctx.lineWidth = 1.8;
       ctx.shadowColor = laneTok.color;
-      ctx.shadowBlur = 8;
+      ctx.shadowBlur = 6;
     } else {
       ctx.strokeStyle = laneTok.borderColor;
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.2;
       ctx.shadowBlur = 0;
     }
     ctx.stroke();
@@ -82,7 +118,7 @@ function drawTracks(renderer, engine) {
 
     // Top accent line in team color
     ctx.beginPath();
-    ctx.roundRect(lane.minX + 2, visualTopY + 2, lane.width - 4, 5, 2.5);
+    ctx.roundRect(lane.minX + 2, visualTopY + 2, lane.width - 4, 4, 2);
     ctx.fillStyle = isWinner ? tok.celebration.gold : laneTok.color;
     ctx.fill();
 

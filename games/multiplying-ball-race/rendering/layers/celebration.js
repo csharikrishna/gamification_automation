@@ -7,23 +7,14 @@ function drawFinishLineAndProgress(renderer, engine) {
   const bottomY = engine.bottomY;
   const tok = renderer.getThemeTokens();
 
-  // Collector trays and tournament pedestal base at bottom (fills vertical composition)
+  // Collector trays at bottom (compact, preserving full 180-ball capacity)
   for (const side of ['left', 'right']) {
     const lane = engine.lanes[side];
     ctx.save();
 
-    // Solid tournament pedestal base below reservoir (Y=1720 to 1836)
+    // Primary ball catching tray (Y=1665 to 1735)
     ctx.beginPath();
-    ctx.roundRect(lane.minX + 12, bottomY, lane.width - 24, 116, 12);
-    ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(8, 12, 22, 0.94)' : 'rgba(235, 240, 246, 0.95)';
-    ctx.fill();
-    ctx.strokeStyle = renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.06)';
-    ctx.lineWidth = 1.0;
-    ctx.stroke();
-
-    // Primary ball catching tray (Y=1665 to 1725)
-    ctx.beginPath();
-    ctx.roundRect(lane.minX + 8, bottomY - 55, lane.width - 16, 60, 12);
+    ctx.roundRect(lane.minX + 8, bottomY - 55, lane.width - 16, 70, 12);
     ctx.fillStyle = tok.reservoir.trayBg;
     ctx.fill();
     ctx.strokeStyle = tok.reservoir.trayBorder;
@@ -78,13 +69,13 @@ function drawArenaCelebrationGlow(renderer, engine) {
   const loseLane = engine.lanes[otherSide];
   const winTok = tok.lanes[winner.side] || tok.lanes.left;
 
-  // Subtle dimming over losing lane
+  // Restrained soft dimming over losing lane
   if (loseLane) {
-    ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(0, 0, 0, 0.35)' : 'rgba(0, 0, 0, 0.12)';
-    ctx.fillRect(loseLane.minX - 6, engine.topY, loseLane.width + 12, engine.trackHeight + 70);
+    ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(0, 0, 0, 0.14)' : 'rgba(0, 0, 0, 0.06)';
+    ctx.fillRect(loseLane.minX - 4, engine.topY, loseLane.width + 8, engine.trackHeight + 30);
   }
 
-  // Spotlight over winning reservoir
+  // Soft ambient spotlight over winning reservoir
   if (winLane) {
     const reservoirCenterX = winLane.minX + winLane.width / 2;
     const reservoirFloorY = engine.bottomY - 25;
@@ -95,29 +86,19 @@ function drawArenaCelebrationGlow(renderer, engine) {
       15,
       reservoirCenterX,
       reservoirFloorY,
-      220
+      180
     );
     winAura.addColorStop(0, winTok.glowColor);
     winAura.addColorStop(0.5, winTok.subtleBg || 'rgba(0,0,0,0)');
     winAura.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = winAura;
-    ctx.fillRect(winLane.minX - 20, engine.bottomY - 100, winLane.width + 40, 140);
+    ctx.fillRect(winLane.minX - 10, engine.bottomY - 90, winLane.width + 20, 130);
 
-    // Clean outline around winning lane
+    // Subtle reservoir tray emphasis
     ctx.strokeStyle = tok.celebration.gold;
-    ctx.lineWidth = 2.0;
-    ctx.shadowColor = tok.celebration.gold;
-    ctx.shadowBlur = 8;
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.roundRect(winLane.minX, engine.topY, winLane.width, engine.trackHeight, 20);
-    ctx.stroke();
-    ctx.shadowBlur = 0;
-
-    // Trim on reservoir collector tray
-    ctx.strokeStyle = tok.reservoir.trayBorder;
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.roundRect(winLane.minX + 8, engine.bottomY - 55, winLane.width - 16, 60, 12);
+    ctx.roundRect(winLane.minX + 8, engine.bottomY - 55, winLane.width - 16, 70, 12);
     ctx.stroke();
   }
 
@@ -148,16 +129,16 @@ function drawCelebration(renderer, engine) {
   const rightBalls = rightLane.balls ? rightLane.balls.length : 0;
   const winnerTeamName = isDraw ? 'DRAW' : (isLeftWin ? 'PURPLE' : 'GREEN');
 
-  // 1. Soft Backdrop Dimming
-  ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(4, 7, 16, 0.65)' : 'rgba(235, 240, 248, 0.60)';
+  // 1. Restrained Soft Backdrop Dimming (Arena remains clearly visible)
+  ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(4, 7, 16, 0.40)' : 'rgba(235, 240, 248, 0.35)';
   ctx.fillRect(0, 0, w, h);
 
-  // 2. Simplified Centered Victory Results Panel (760x280)
-  // Single clean surface, restrained borders, zero nested boxes
-  const boxW = 760;
-  const boxH = 280;
+  // 2. Focused Victory Results Panel (740x216)
+  // Strictly focused: 1. Winner, 2. Final Scores, 3. Deciding Achievement. Zero redundant decoration.
+  const boxW = 740;
+  const boxH = 216;
   const boxX = (w - boxW) / 2;
-  const boxY = 700;
+  const boxY = 720;
 
   // Smooth pop-in scale
   const scale = 0.96 + 0.04 * Math.min(1.0, alpha * 1.5);
@@ -168,11 +149,11 @@ function drawCelebration(renderer, engine) {
 
   // Ambient Drop Shadow
   ctx.save();
-  ctx.shadowColor = renderer.theme === 'dark' ? 'rgba(0, 0, 0, 0.60)' : 'rgba(15, 23, 42, 0.15)';
-  ctx.shadowBlur = 24;
-  ctx.shadowOffsetY = 12;
+  ctx.shadowColor = renderer.theme === 'dark' ? 'rgba(0, 0, 0, 0.50)' : 'rgba(15, 23, 42, 0.12)';
+  ctx.shadowBlur = 20;
+  ctx.shadowOffsetY = 10;
   ctx.beginPath();
-  ctx.roundRect(boxX, boxY, boxW, boxH, 18);
+  ctx.roundRect(boxX, boxY, boxW, boxH, 16);
   ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(11, 16, 28, 0.97)' : 'rgba(255, 255, 255, 0.98)';
   ctx.fill();
   ctx.restore();
@@ -182,7 +163,7 @@ function drawCelebration(renderer, engine) {
     ? tok.scoreboard.statusActive
     : (isLeftWin ? tok.lanes.left.color : tok.celebration.gold);
   ctx.beginPath();
-  ctx.roundRect(boxX, boxY, boxW, boxH, 18);
+  ctx.roundRect(boxX, boxY, boxW, boxH, 16);
   ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(11, 16, 28, 0.97)' : 'rgba(255, 255, 255, 0.98)';
   ctx.fill();
   ctx.strokeStyle = borderColor;
@@ -190,7 +171,7 @@ function drawCelebration(renderer, engine) {
   ctx.stroke();
 
   // -------------------------------------------------------------
-  // HIERARCHY LEVEL 1: WINNER FIRST (boxY + 36)
+  // HIERARCHY LEVEL 1: WINNER FIRST (boxY + 32)
   // -------------------------------------------------------------
   ctx.save();
   ctx.textAlign = 'center';
@@ -208,19 +189,19 @@ function drawCelebration(renderer, engine) {
 
   ctx.font = '900 28px "Inter", "Segoe UI", sans-serif';
   ctx.fillStyle = titleColor;
-  ctx.fillText(titleText, w / 2, boxY + 36);
+  ctx.fillText(titleText, w / 2, boxY + 32);
   ctx.restore();
 
   // Subtle separator line below winner
   ctx.beginPath();
-  ctx.moveTo(boxX + 28, boxY + 62);
-  ctx.lineTo(boxX + boxW - 28, boxY + 62);
+  ctx.moveTo(boxX + 28, boxY + 54);
+  ctx.lineTo(boxX + boxW - 28, boxY + 54);
   ctx.strokeStyle = tok.celebration.divider;
   ctx.lineWidth = 1.0;
   ctx.stroke();
 
   // -------------------------------------------------------------
-  // HIERARCHY LEVEL 2: FINAL SCORES SECOND (boxY + 70 to boxY + 175)
+  // HIERARCHY LEVEL 2: FINAL SCORES SECOND (boxY + 60 to boxY + 155)
   // Clean side-by-side comparison on single panel surface
   // -------------------------------------------------------------
   const leftColX = boxX + boxW * 0.28;
@@ -234,29 +215,29 @@ function drawCelebration(renderer, engine) {
   // Team header & placement pill
   ctx.font = '800 13px "Inter", "Segoe UI", sans-serif';
   ctx.fillStyle = tok.lanes.left.color;
-  ctx.fillText('🟣 PURPLE', leftColX - 35, boxY + 84);
+  ctx.fillText('🟣 PURPLE', leftColX - 35, boxY + 76);
 
   const leftBadge = isDraw ? 'DRAW' : (isLeftWin ? '🏆 1st' : '2nd');
   const leftBadgeColor = isLeftWin ? tok.celebration.gold : tok.scoreboard.metaPillText;
   ctx.font = '800 11px "Inter", "Segoe UI", sans-serif';
   ctx.fillStyle = leftBadgeColor;
-  ctx.fillText(leftBadge, leftColX + 45, boxY + 84);
+  ctx.fillText(leftBadge, leftColX + 45, boxY + 76);
 
   // Big Score Numeral
-  ctx.font = '950 48px "Inter", "Segoe UI", sans-serif';
+  ctx.font = '950 46px "Inter", "Segoe UI", sans-serif';
   ctx.fillStyle = isLeftWin ? tok.celebration.statNumber : tok.scoreboard.numberColor;
-  ctx.fillText(leftBalls.toLocaleString(), leftColX, boxY + 124);
+  ctx.fillText(leftBalls.toLocaleString(), leftColX, boxY + 112);
 
   // Metric label
   ctx.font = '800 11px "Inter", "Segoe UI", sans-serif';
   ctx.fillStyle = tok.scoreboard.labelColor;
-  ctx.fillText('FINAL MARBLES', leftColX, boxY + 156);
+  ctx.fillText('FINAL MARBLES', leftColX, boxY + 142);
   ctx.restore();
 
   // Vertical Divider between teams
   ctx.beginPath();
-  ctx.moveTo(w / 2, boxY + 74);
-  ctx.lineTo(w / 2, boxY + 168);
+  ctx.moveTo(w / 2, boxY + 66);
+  ctx.lineTo(w / 2, boxY + 152);
   ctx.strokeStyle = tok.celebration.divider;
   ctx.lineWidth = 1.0;
   ctx.stroke();
@@ -269,27 +250,27 @@ function drawCelebration(renderer, engine) {
   // Team header & placement pill
   ctx.font = '800 13px "Inter", "Segoe UI", sans-serif';
   ctx.fillStyle = tok.lanes.right.color;
-  ctx.fillText('🟢 GREEN', rightColX - 35, boxY + 84);
+  ctx.fillText('🟢 GREEN', rightColX - 35, boxY + 76);
 
   const rightBadge = isDraw ? 'DRAW' : (isRightWin ? '🏆 1st' : '2nd');
   const rightBadgeColor = isRightWin ? tok.celebration.gold : tok.scoreboard.metaPillText;
   ctx.font = '800 11px "Inter", "Segoe UI", sans-serif';
   ctx.fillStyle = rightBadgeColor;
-  ctx.fillText(rightBadge, rightColX + 45, boxY + 84);
+  ctx.fillText(rightBadge, rightColX + 45, boxY + 76);
 
   // Big Score Numeral
-  ctx.font = '950 48px "Inter", "Segoe UI", sans-serif';
+  ctx.font = '950 46px "Inter", "Segoe UI", sans-serif';
   ctx.fillStyle = isRightWin ? tok.celebration.statNumber : tok.scoreboard.numberColor;
-  ctx.fillText(rightBalls.toLocaleString(), rightColX, boxY + 124);
+  ctx.fillText(rightBalls.toLocaleString(), rightColX, boxY + 112);
 
   // Metric label
   ctx.font = '800 11px "Inter", "Segoe UI", sans-serif';
   ctx.fillStyle = tok.scoreboard.labelColor;
-  ctx.fillText('FINAL MARBLES', rightColX, boxY + 156);
+  ctx.fillText('FINAL MARBLES', rightColX, boxY + 142);
   ctx.restore();
 
   // -------------------------------------------------------------
-  // HIERARCHY LEVEL 3: DECIDING ACHIEVEMENT THIRD (boxY + 184 to boxY + 220)
+  // HIERARCHY LEVEL 3: DECIDING ACHIEVEMENT THIRD (boxY + 166 to boxY + 196)
   // Clean pill clearly explaining the decisive condition
   // -------------------------------------------------------------
   let decidingReason = '';
@@ -302,12 +283,12 @@ function drawCelebration(renderer, engine) {
   }
 
   const pillW = 460;
-  const pillH = 30;
+  const pillH = 28;
   const pillX = (w - pillW) / 2;
-  const pillY = boxY + 184;
+  const pillY = boxY + 168;
 
   ctx.beginPath();
-  ctx.roundRect(pillX, pillY, pillW, pillH, 8);
+  ctx.roundRect(pillX, pillY, pillW, pillH, 7);
   ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.04)';
   ctx.fill();
   ctx.strokeStyle = tok.scoreboard.cardBorder;
@@ -320,28 +301,6 @@ function drawCelebration(renderer, engine) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(decidingReason, w / 2, pillY + pillH / 2);
-  ctx.restore();
-
-  // -------------------------------------------------------------
-  // FOOTER (boxY + 236 to boxY + 270)
-  // -------------------------------------------------------------
-  const footerY = boxY + 236;
-  ctx.beginPath();
-  ctx.moveTo(boxX + 28, footerY);
-  ctx.lineTo(boxX + boxW - 28, footerY);
-  ctx.strokeStyle = tok.celebration.divider;
-  ctx.lineWidth = 1.0;
-  ctx.stroke();
-
-  ctx.save();
-  ctx.font = '800 11px "Inter", "Segoe UI", sans-serif';
-  ctx.fillStyle = tok.celebration.statLabel;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('BURSTPOINT ARCADE', boxX + 28, footerY + 20);
-
-  ctx.textAlign = 'right';
-  ctx.fillText('REPLAY ↻', boxX + boxW - 28, footerY + 20);
   ctx.restore();
 
   ctx.restore(); // end scale

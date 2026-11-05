@@ -8,18 +8,19 @@ function drawObstaclesAndTiles(renderer, engine) {
   for (const side of ['left', 'right']) {
     const lane = engine.lanes[side];
 
-    // 1. Draw Pachinko Pegs (3D Chrome Arcade Pinball Bumpers)
+    // 1. Draw Pachinko Pegs (Active vs Inactive Chamber Hierarchy)
     for (const peg of lane.pegs) {
       ctx.save();
       const r = peg.radius;
+      const isChamberActive = (peg.chamber <= lane.currentTier);
 
       // Subtle contact shadow
       ctx.beginPath();
       ctx.arc(peg.x, peg.y + 2, r, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.fillStyle = isChamberActive ? 'rgba(0, 0, 0, 0.40)' : 'rgba(0, 0, 0, 0.20)';
       ctx.fill();
 
-      // 3D Metallic Chrome Peg
+      // Peg Shading (Subdued for lower inactive chambers, crisp chrome for active chamber)
       ctx.beginPath();
       ctx.arc(peg.x, peg.y, r, 0, Math.PI * 2);
       const pegGrad = ctx.createRadialGradient(peg.x - r * 0.35, peg.y - r * 0.35, 1, peg.x, peg.y, r);
@@ -27,18 +28,25 @@ function drawObstaclesAndTiles(renderer, engine) {
         pegGrad.addColorStop(0, '#ffffff');
         pegGrad.addColorStop(0.4, '#ffffff');
         pegGrad.addColorStop(1, lane.color);
-      } else {
+      } else if (isChamberActive) {
         pegGrad.addColorStop(0, '#ffffff');
         pegGrad.addColorStop(0.28, '#e2e8f0');
         pegGrad.addColorStop(0.70, '#94a3b8');
         pegGrad.addColorStop(1, '#475569');
+      } else {
+        // Inactive lower chamber pegs: quiet, dark nickel
+        pegGrad.addColorStop(0, '#64748b');
+        pegGrad.addColorStop(0.50, '#334155');
+        pegGrad.addColorStop(1, '#1e293b');
       }
       ctx.fillStyle = pegGrad;
       ctx.fill();
 
-      // Dark nickel outer rim with crisp chrome outline
-      ctx.strokeStyle = peg.glow > 0.05 ? '#ffffff' : 'rgba(255, 255, 255, 0.40)';
-      ctx.lineWidth = 1.2;
+      // Outer rim
+      ctx.strokeStyle = peg.glow > 0.05
+        ? '#ffffff'
+        : (isChamberActive ? 'rgba(255, 255, 255, 0.35)' : 'rgba(255, 255, 255, 0.08)');
+      ctx.lineWidth = isChamberActive ? 1.0 : 0.7;
       ctx.stroke();
 
       // Impact flash shockwave ring when hit
@@ -63,11 +71,11 @@ function drawObstaclesAndTiles(renderer, engine) {
       const isActive = (tile.index === lane.currentTier);
 
       if (tile.intact) {
-        // A. Metallic Anchor Pylons on Lane Walls (Visual Support Brackets)
+        // A. Metallic Anchor Pylons on Lane Walls (Subdued on inactive gates)
         const pylonW = 18;
-        ctx.fillStyle = '#181e2e';
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-        ctx.lineWidth = 1.2;
+        ctx.fillStyle = isActive ? '#181e2e' : '#0c101a';
+        ctx.strokeStyle = isActive ? 'rgba(255, 255, 255, 0.22)' : 'rgba(255, 255, 255, 0.06)';
+        ctx.lineWidth = isActive ? 1.2 : 0.8;
 
         // Left Pylon
         ctx.beginPath();
@@ -75,30 +83,34 @@ function drawObstaclesAndTiles(renderer, engine) {
         ctx.fill();
         ctx.stroke();
 
-        // Left pylon neon power conduit
-        ctx.beginPath();
-        ctx.moveTo(tileX + pylonW - 3, tileY + 2);
-        ctx.lineTo(tileX + pylonW - 3, tileY + tileH - 2);
-        ctx.strokeStyle = isActive ? lane.color : 'rgba(255, 255, 255, 0.08)';
-        ctx.lineWidth = isActive ? 2.0 : 1.0;
-        ctx.stroke();
+        if (isActive) {
+          // Left pylon neon power conduit (active only)
+          ctx.beginPath();
+          ctx.moveTo(tileX + pylonW - 3, tileY + 2);
+          ctx.lineTo(tileX + pylonW - 3, tileY + tileH - 2);
+          ctx.strokeStyle = lane.color;
+          ctx.lineWidth = 2.0;
+          ctx.stroke();
+        }
 
         // Right Pylon
         ctx.beginPath();
         ctx.roundRect(tileX + tileW - pylonW, tileY - 4, pylonW, tileH + 8, [2, 6, 6, 2]);
-        ctx.fillStyle = '#181e2e';
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-        ctx.lineWidth = 1.2;
+        ctx.fillStyle = isActive ? '#181e2e' : '#0c101a';
+        ctx.strokeStyle = isActive ? 'rgba(255, 255, 255, 0.22)' : 'rgba(255, 255, 255, 0.06)';
+        ctx.lineWidth = isActive ? 1.2 : 0.8;
         ctx.fill();
         ctx.stroke();
 
-        // Right pylon neon power conduit
-        ctx.beginPath();
-        ctx.moveTo(tileX + tileW - pylonW + 3, tileY + 2);
-        ctx.lineTo(tileX + tileW - pylonW + 3, tileY + tileH - 2);
-        ctx.strokeStyle = isActive ? lane.color : 'rgba(255, 255, 255, 0.08)';
-        ctx.lineWidth = isActive ? 2.0 : 1.0;
-        ctx.stroke();
+        if (isActive) {
+          // Right pylon neon power conduit (active only)
+          ctx.beginPath();
+          ctx.moveTo(tileX + tileW - pylonW + 3, tileY + 2);
+          ctx.lineTo(tileX + tileW - pylonW + 3, tileY + tileH - 2);
+          ctx.strokeStyle = lane.color;
+          ctx.lineWidth = 2.0;
+          ctx.stroke();
+        }
 
         // B. Unified Arcade Energy Barrier / Crystalline Gate
         const fieldX = tileX + pylonW + 2;
@@ -142,107 +154,109 @@ function drawObstaclesAndTiles(renderer, engine) {
           shieldGrad.addColorStop(0.5, `rgba(${lane.side === 'left' ? '245,154,255' : '178,255,138'}, ${shieldAlpha})`);
           shieldGrad.addColorStop(1, `rgba(${lane.side === 'left' ? '203,114,255' : '121,239,67'}, ${shieldAlpha * 0.6})`);
         } else {
-          shieldGrad.addColorStop(0, 'rgba(50, 65, 95, 0.15)');
-          shieldGrad.addColorStop(0.5, 'rgba(70, 90, 130, 0.25)');
-          shieldGrad.addColorStop(1, 'rgba(50, 65, 95, 0.15)');
+          // Inactive gate: very dark, non-intrusive background slot
+          shieldGrad.addColorStop(0, 'rgba(12, 17, 28, 0.35)');
+          shieldGrad.addColorStop(0.5, 'rgba(18, 25, 42, 0.35)');
+          shieldGrad.addColorStop(1, 'rgba(12, 17, 28, 0.35)');
         }
         ctx.fillStyle = shieldGrad;
         ctx.fillRect(fieldX + 2, tileY + 4, fieldW - 4, tileH - 8);
 
-        // Subtle horizontal energy scanlines
-        ctx.strokeStyle = isWarning
-          ? `rgba(255, 190, 0, ${0.12 * warningPulse})`
-          : (isActive ? `rgba(255, 255, 255, 0.08)` : 'rgba(255, 255, 255, 0.03)');
-        ctx.lineWidth = 1.0;
-        for (let ly = tileY + 8; ly < tileY + tileH - 8; ly += 5) {
-          ctx.beginPath();
-          ctx.moveTo(fieldX + 4, ly);
-          ctx.lineTo(fieldX + fieldW - 4, ly);
-          ctx.stroke();
-        }
-
-        // 3. Dynamic Internal Shield Energy Excitation & Stress Field (Zero Disconnected Slashes)
-        if (hpRatio < 0.85) {
-          const stressAmount = Math.max(0, 1.0 - hpRatio);
-          const stressAlpha = Math.min(0.85, stressAmount * 0.9);
-
-          ctx.save();
-          const stressGrad = ctx.createLinearGradient(fieldX, tileY, fieldX + fieldW, tileY);
-          if (isWarning) {
-            stressGrad.addColorStop(0, `rgba(255, 70, 0, ${stressAlpha * 0.35})`);
-            stressGrad.addColorStop(0.5, `rgba(255, 180, 0, ${stressAlpha * 0.65})`);
-            stressGrad.addColorStop(1, `rgba(255, 70, 0, ${stressAlpha * 0.35})`);
-          } else {
-            stressGrad.addColorStop(0, `rgba(${lane.side === 'left' ? '203,114,255' : '121,239,67'}, ${stressAlpha * 0.25})`);
-            stressGrad.addColorStop(0.5, `rgba(255, 255, 255, ${stressAlpha * 0.45})`);
-            stressGrad.addColorStop(1, `rgba(${lane.side === 'left' ? '203,114,255' : '121,239,67'}, ${stressAlpha * 0.25})`);
-          }
-          ctx.fillStyle = stressGrad;
-          ctx.fillRect(fieldX + 2, tileY + 4, fieldW - 4, tileH - 8);
-          ctx.restore();
-        }
-
-        ctx.restore(); // end clip
-
-        // 4. Sleek Internal Durability Gauge (High-Tech Arcade Power Rail)
-        const gaugePad = 16;
-        const gaugeX = fieldX + gaugePad;
-        const gaugeW = fieldW - (gaugePad * 2);
-        const gaugeH = 4;
-        const gaugeY = tileY + tileH - 8;
-
-        // Gauge Track Backing
-        ctx.fillStyle = 'rgba(4, 7, 14, 0.85)';
-        ctx.beginPath();
-        ctx.roundRect(gaugeX, gaugeY, gaugeW, gaugeH, 2);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
-        ctx.lineWidth = 0.8;
-        ctx.stroke();
-
-        // Luminous Gauge Fill
-        if (hpRatio > 0.01) {
-          const fillW = Math.max(3, gaugeW * hpRatio);
-          const fillGrad = ctx.createLinearGradient(gaugeX, gaugeY, gaugeX + fillW, gaugeY);
-          if (isWarning) {
-            fillGrad.addColorStop(0, '#ff3d00');
-            fillGrad.addColorStop(0.7, '#ff9100');
-            fillGrad.addColorStop(1, '#ffd700');
-          } else if (isActive) {
-            fillGrad.addColorStop(0, lane.color);
-            fillGrad.addColorStop(0.6, lane.accentColor);
-            fillGrad.addColorStop(1, '#ffffff');
-          } else {
-            fillGrad.addColorStop(0, 'rgba(80, 105, 145, 0.5)');
-            fillGrad.addColorStop(1, 'rgba(140, 165, 210, 0.7)');
-          }
-          ctx.fillStyle = fillGrad;
-          ctx.beginPath();
-          ctx.roundRect(gaugeX, gaugeY, fillW, gaugeH, 2);
-          ctx.fill();
-
-          // Leading Edge Energy Bead
-          if (isActive && hpRatio > 0.05) {
-            ctx.save();
+        if (isActive) {
+          // Subtle horizontal energy scanlines (active gate only)
+          ctx.strokeStyle = isWarning
+            ? `rgba(255, 190, 0, ${0.12 * warningPulse})`
+            : `rgba(255, 255, 255, 0.08)`;
+          ctx.lineWidth = 1.0;
+          for (let ly = tileY + 8; ly < tileY + tileH - 8; ly += 5) {
             ctx.beginPath();
-            ctx.arc(gaugeX + fillW, gaugeY + gaugeH / 2, 2.5, 0, Math.PI * 2);
-            ctx.fillStyle = '#ffffff';
-            ctx.shadowColor = isWarning ? '#ff9100' : lane.accentColor;
-            ctx.shadowBlur = 6;
-            ctx.fill();
+            ctx.moveTo(fieldX + 4, ly);
+            ctx.lineTo(fieldX + fieldW - 4, ly);
+            ctx.stroke();
+          }
+
+          // 3. Dynamic Internal Shield Energy Excitation & Stress Field
+          if (hpRatio < 0.85) {
+            const stressAmount = Math.max(0, 1.0 - hpRatio);
+            const stressAlpha = Math.min(0.85, stressAmount * 0.9);
+
+            ctx.save();
+            const stressGrad = ctx.createLinearGradient(fieldX, tileY, fieldX + fieldW, tileY);
+            if (isWarning) {
+              stressGrad.addColorStop(0, `rgba(255, 70, 0, ${stressAlpha * 0.35})`);
+              stressGrad.addColorStop(0.5, `rgba(255, 180, 0, ${stressAlpha * 0.65})`);
+              stressGrad.addColorStop(1, `rgba(255, 70, 0, ${stressAlpha * 0.35})`);
+            } else {
+              stressGrad.addColorStop(0, `rgba(${lane.side === 'left' ? '203,114,255' : '121,239,67'}, ${stressAlpha * 0.25})`);
+              stressGrad.addColorStop(0.5, `rgba(255, 255, 255, ${stressAlpha * 0.45})`);
+              stressGrad.addColorStop(1, `rgba(${lane.side === 'left' ? '203,114,255' : '121,239,67'}, ${stressAlpha * 0.25})`);
+            }
+            ctx.fillStyle = stressGrad;
+            ctx.fillRect(fieldX + 2, tileY + 4, fieldW - 4, tileH - 8);
             ctx.restore();
           }
         }
 
-        // Gauge Calibrated Tick Marks
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-        ctx.lineWidth = 1.0;
-        for (let t = 1; t <= 3; t++) {
-          const tx = gaugeX + (gaugeW / 4) * t;
+        ctx.restore(); // end clip
+
+        // 4. Sleek Internal Durability Gauge (Rendered ONLY on active gate to maintain clean hierarchy)
+        if (isActive) {
+          const gaugePad = 16;
+          const gaugeX = fieldX + gaugePad;
+          const gaugeW = fieldW - (gaugePad * 2);
+          const gaugeH = 4;
+          const gaugeY = tileY + tileH - 8;
+
+          // Gauge Track Backing
+          ctx.fillStyle = 'rgba(4, 7, 14, 0.85)';
           ctx.beginPath();
-          ctx.moveTo(tx, gaugeY - 1);
-          ctx.lineTo(tx, gaugeY + gaugeH + 1);
+          ctx.roundRect(gaugeX, gaugeY, gaugeW, gaugeH, 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+          ctx.lineWidth = 0.8;
           ctx.stroke();
+
+          // Luminous Gauge Fill
+          if (hpRatio > 0.01) {
+            const fillW = Math.max(3, gaugeW * hpRatio);
+            const fillGrad = ctx.createLinearGradient(gaugeX, gaugeY, gaugeX + fillW, gaugeY);
+            if (isWarning) {
+              fillGrad.addColorStop(0, '#ff3d00');
+              fillGrad.addColorStop(0.7, '#ff9100');
+              fillGrad.addColorStop(1, '#ffd700');
+            } else {
+              fillGrad.addColorStop(0, lane.color);
+              fillGrad.addColorStop(0.6, lane.accentColor);
+              fillGrad.addColorStop(1, '#ffffff');
+            }
+            ctx.fillStyle = fillGrad;
+            ctx.beginPath();
+            ctx.roundRect(gaugeX, gaugeY, fillW, gaugeH, 2);
+            ctx.fill();
+
+            // Leading Edge Energy Bead
+            if (hpRatio > 0.05) {
+              ctx.save();
+              ctx.beginPath();
+              ctx.arc(gaugeX + fillW, gaugeY + gaugeH / 2, 2.5, 0, Math.PI * 2);
+              ctx.fillStyle = '#ffffff';
+              ctx.shadowColor = isWarning ? '#ff9100' : lane.accentColor;
+              ctx.shadowBlur = 6;
+              ctx.fill();
+              ctx.restore();
+            }
+          }
+
+          // Gauge Calibrated Tick Marks
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+          ctx.lineWidth = 1.0;
+          for (let t = 1; t <= 3; t++) {
+            const tx = gaugeX + (gaugeW / 4) * t;
+            ctx.beginPath();
+            ctx.moveTo(tx, gaugeY - 1);
+            ctx.lineTo(tx, gaugeY + gaugeH + 1);
+            ctx.stroke();
+          }
         }
 
         // 5. Crystalline Outer Frame & Top-Edge Specular Highlight
@@ -323,15 +337,15 @@ function drawObstaclesAndTiles(renderer, engine) {
           displayLabel = Math.ceil(tile.currentHP).toLocaleString();
         }
 
-        ctx.font = '950 24px "Inter", "Segoe UI", sans-serif';
+        ctx.font = isActive ? '950 24px "Inter", "Segoe UI", sans-serif' : '800 20px "Inter", "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
 
         ctx.save();
         ctx.shadowColor = 'rgba(0, 0, 0, 0.95)';
-        ctx.shadowBlur = 6;
+        ctx.shadowBlur = isActive ? 8 : 4;
         ctx.shadowOffsetY = 1;
-        ctx.fillStyle = isActive ? '#ffffff' : 'rgba(255, 255, 255, 0.28)';
+        ctx.fillStyle = isActive ? '#ffffff' : 'rgba(255, 255, 255, 0.18)';
         ctx.fillText(displayLabel, tileX + tileW / 2, tile.y);
         ctx.restore();
 
