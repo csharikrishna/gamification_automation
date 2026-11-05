@@ -1,18 +1,17 @@
 {
-  "id": "math_showdown_n__vs_n_n",
+  "id": "purple_vs_green_mega_race",
   "gameType": "multi_race",
-  "isMathShowdown": true,
-  "title": "⚡ MATH SHOWDOWN: n! VS nⁿ ⚡",
-  "subtitle": "Both functions fight to shatter the same target barriers!",
+  "title": "⚡ PURPLE VS GREEN: WHO GROWS BIGGER? ⚡",
+  "subtitle": "Break all 6 gates to win! Who will fill the bucket first?",
   "durationSeconds": 16,
   "fps": 60,
   "hpTiers": [5, 15, 45, 120, 300, 750],
   "inflectionStep": 2,
   "lanes": {
     "left": {
-      "name": "FACTORIAL (n!)",
-      "formulaName": "f(n) = n!",
-      "ruleLabel": "n!",
+      "name": "PURPLE TEAM",
+      "formulaName": "PURPLE",
+      "ruleLabel": "PURPLE",
       "subtitle": "starts with 1 ball",
       "color": "#cb72ff",
       "accentColor": "#f59aff",
@@ -76,9 +75,9 @@
       ]
     },
     "right": {
-      "name": "HYPER-POWER (nⁿ)",
-      "formulaName": "g(n) = nⁿ",
-      "ruleLabel": "nⁿ",
+      "name": "GREEN TEAM",
+      "formulaName": "GREEN",
+      "ruleLabel": "GREEN",
       "subtitle": "starts with 1 ball",
       "color": "#00f0ff",
       "accentColor": "#8df9ff",
@@ -143,15 +142,14 @@
     }
   },
   "metadata": {
-    "youtubeTitle": "⚡ MATH SHOWDOWN: n! VS nⁿ ⚡ 😱 Same Target, Different Functions! #shorts #math",
-    "description": "⚡ MATH SHOWDOWN: n! VS nⁿ ⚡\n\nBoth functions fight against the exact same target barriers (5 -> 15 -> 45 -> 120 -> 300 -> 750)!\n\nWho breaks through into infinity first?\n\n#math #physics #simulation #oddlysatisfying #shorts",
-    "pinnedComment": "🧠 Math Challenge: Factorial (n!) vs Hyper-Power (n^n) racing on the same target obstacles! Which one broke through first?",
+    "youtubeTitle": "⚡ PURPLE VS GREEN: WHO GROWS BIGGER? ⚡ 😱 Epic Ball Race #shorts",
+    "description": "⚡ PURPLE VS GREEN: WHO GROWS BIGGER? ⚡\n\nCan Green's super multiplier break through all 6 gates before Purple?\n\nWatch till the end to see the winning swarm!\n\n#ballrace #satisfying #asmr #oddlysatisfying #shorts",
+    "pinnedComment": "🏆 Which team did you pick at the start? Purple 🟣 or Green 🟢? Drop your guess below!",
     "tags": [
-      "math showdown",
-      "factorial",
-      "exponential growth",
+      "ball race",
+      "marble run",
+      "satisfying",
       "physics simulation",
-      "math puzzle",
       "youtube shorts"
     ]
   }

@@ -250,8 +250,15 @@ function drawScoreCard(renderer, lane, centerX, centerY, isLeader = false, isWin
 
   // 1. Top row: Team Rule Pill (left) + Starting Baseline Headstart Pill (right)
   const teamName = lane.side === 'left' ? 'PURPLE' : 'GREEN';
-  const ruleLabel = lane.ruleLabel || (lane.side === 'left' ? '×2' : '+8');
-  const startCount = lane.initialBalls || (lane.side === 'left' ? 3 : 12);
+  const teamEmoji = lane.side === 'left' ? '🟣' : '🟢';
+  const ruleLabel = lane.ruleLabel || '';
+  const startCount = lane.initialBalls || (lane.side === 'left' ? 1 : 1);
+
+  // Clean pill text: If ruleLabel is empty, equals teamName, or has math equations, just show clean team name!
+  let pillText = `${teamEmoji} ${teamName} TEAM`;
+  if (ruleLabel && !ruleLabel.includes('n') && !ruleLabel.includes('=') && !ruleLabel.includes('!') && ruleLabel.toUpperCase() !== teamName.toUpperCase()) {
+    pillText = `${teamEmoji} ${teamName} · ${ruleLabel}`;
+  }
 
   // Team Pill
   ctx.beginPath();
@@ -266,7 +273,7 @@ function drawScoreCard(renderer, lane, centerX, centerY, isLeader = false, isWin
   ctx.fillStyle = laneTok.color;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(`${teamName} · ${ruleLabel}`, cardX + 12 + 70, cardY + 24);
+  ctx.fillText(pillText, cardX + 12 + 70, cardY + 24);
 
   // Start Pill (distinguishes baseline starting balls from current swarm)
   const startPillX = cardX + cardW - 12 - 96;

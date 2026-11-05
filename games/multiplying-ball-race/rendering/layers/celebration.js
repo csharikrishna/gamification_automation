@@ -1,6 +1,7 @@
 // Multiplying Ball Race - Celebration, Finish Line & Watermark Layer
 // Renders collector trays, finish line, race progress bar, winner spotlight/reservoir aura,
-// centered floating victory results rectangle box with AI match telemetry, and brand watermark.
+// centered floating victory results rectangle box with AI referee commentary, and brand watermark.
+// Designed for simple, clean, high-energy arcade entertainment for kids and general viewers!
 
 function drawFinishLineAndProgress(renderer, engine) {
   const ctx = renderer.ctx;
@@ -130,39 +131,25 @@ function drawArenaCelebrationGlow(renderer, engine) {
   ctx.restore();
 }
 
-// Generate dynamic contextual AI post-match analysis
+// Generate friendly, exciting AI referee commentary for kids & general viewers
 function generateAIMatchInsight(engine, winner, isDraw, isLeftWin) {
   const leftLane = engine.lanes.left;
   const rightLane = engine.lanes.right;
   const leftBalls = leftLane.balls ? leftLane.balls.length : (leftLane.exactScore || 0);
   const rightBalls = rightLane.balls ? rightLane.balls.length : (rightLane.exactScore || 0);
-  const isMath = !!engine.config.isMathShowdown;
 
   if (isDraw) {
-    if (winner.isTimeout) {
-      return 'AI TELEMETRY: Both algorithms demonstrated identical barrier throughput, reaching parity at match timeout.';
-    }
-    return 'AI TELEMETRY: Symmetrical momentum achieved. Both marble swarms breached final targets simultaneously.';
+    return "IT'S A TIE! Both ball teams smashed through all gates and reached the trophy bucket at the exact same second! What an epic race!";
   }
 
-  const winLane = isLeftWin ? leftLane : rightLane;
-  const loseLane = isLeftWin ? rightLane : leftLane;
   const winBalls = isLeftWin ? leftBalls : rightBalls;
-  const loseBalls = isLeftWin ? rightBalls : leftBalls;
+  const winTime = (typeof winner.finishTime === 'number') ? `${winner.finishTime.toFixed(1)}s` : 'record time';
 
-  if (isMath) {
-    const winFormula = winLane.formulaName || winLane.name || 'Function';
-    const loseFormula = loseLane.formulaName || loseLane.name || 'Opponent';
-    const winTime = (typeof winner.finishTime === 'number') ? `${winner.finishTime.toFixed(2)}s` : 'rapid time';
-    return `AI ANALYSIS: ${winFormula} reached exponential runaway at Tier 3, delivering ${winBalls} balls into the reservoir at ${winTime} while ${loseFormula} held at Tier ${Math.min(6, loseLane.currentTier + 1)}.`;
+  if (isLeftWin) {
+    return `PURPLE WINS! Purple unleashed a massive marble swarm, blasted open every barrier, and filled the trophy bucket in ${winTime}! Epic comeback!`;
+  } else {
+    return `GREEN WINS! The Green ball army went super swarm mode, crushed all 6 gates, and flooded the trophy bucket with ${winBalls} marbles in ${winTime}!`;
   }
-
-  // Underdog / Multiplier Challenge
-  if (winLane.initialBalls < loseLane.initialBalls) {
-    return `AI ANALYSIS: Underdog victory confirmed! Starting from ${winLane.initialBalls} vs ${loseLane.initialBalls} balls, compound multipliers generated ${winBalls} peak marbles to overwhelm the favorite.`;
-  }
-
-  return `AI ANALYSIS: Decisive swarm escalation observed. Dominant lane maintained +${Math.round(winBalls - loseBalls)} marble advantage through consecutive barrier thresholds.`;
 }
 
 function drawCelebration(renderer, engine) {
@@ -249,7 +236,7 @@ function drawCelebration(renderer, engine) {
   ctx.restore();
 
   // -------------------------------------------------------------
-  // Section A: Top Header & Championship Announcement (boxY + 24 to boxY + 80)
+  // Section A: Top Header & Victory Announcement (boxY + 24 to boxY + 80)
   // -------------------------------------------------------------
   ctx.save();
   ctx.textAlign = 'center';
@@ -258,46 +245,30 @@ function drawCelebration(renderer, engine) {
   let titleBadgeText;
   let titleBadgeColor;
   if (isDraw) {
-    titleBadgeText = '⚖️ OFFICIAL DRAW · MATCH TIED';
+    titleBadgeText = '⚖️ OFFICIAL DRAW · MATCH TIED!';
     titleBadgeColor = tok.scoreboard.statusActive;
   } else {
-    titleBadgeText = `👑 VICTORY · ${winnerTeamName} TEAM CHAMPION`;
+    titleBadgeText = `👑 ${winnerTeamName} TEAM WINS! 👑`;
     titleBadgeColor = tok.celebration.gold;
   }
 
-  ctx.font = '900 28px "Inter", "Segoe UI", sans-serif';
+  ctx.font = '900 32px "Inter", "Segoe UI", sans-serif';
   ctx.fillStyle = titleBadgeColor;
   ctx.shadowColor = titleBadgeColor;
   ctx.shadowBlur = 8;
   ctx.fillText(titleBadgeText, w / 2, boxY + 44);
   ctx.shadowBlur = 0;
 
-  // Deciding Condition Headline Pill
+  // Simple, Exciting Deciding Condition Headline Pill
   let decidingReason = '';
-  if (winner.decidingReason && typeof winner.decidingReason === 'string') {
-    decidingReason = winner.decidingReason.trim();
-  } else if (winner.condition && typeof winner.condition === 'string') {
-    decidingReason = winner.condition.trim();
-  } else if (engine.result && engine.result.decidingReason) {
-    decidingReason = String(engine.result.decidingReason).trim();
-  } else if (engine.config && engine.config.decidingReason) {
-    decidingReason = String(engine.config.decidingReason).trim();
+  if (isDraw) {
+    decidingReason = 'SIMULTANEOUS FINISH IN THE TROPHY BUCKET!';
+  } else if (typeof winner.finishTime === 'number' && !winner.isTimeout) {
+    decidingReason = `SMASHED ALL GATES & FILLED THE BUCKET! (${winner.finishTime.toFixed(1)}s)`;
+  } else {
+    decidingReason = 'MOST BALLS IN THE ARENA AT FINISH!';
   }
 
-  if (!decidingReason) {
-    const totalTiers = (leftLane.tiles && leftLane.tiles.length) || 6;
-    if (isDraw) {
-      decidingReason = winner.isTimeout ? 'EQUAL TIER PROGRESS AT TIMEOUT' : 'SIMULTANEOUS FINISH IN RESERVOIR';
-    } else if (typeof winner.finishTime === 'number' && !winner.isTimeout) {
-      decidingReason = `FIRST TO SHATTER ALL ${totalTiers} TARGETS (${winner.finishTime.toFixed(2)}s)`;
-    } else if (winner.isTimeout) {
-      decidingReason = 'DECIDED ON TIEBREAKER HP AT MATCH TIMEOUT';
-    } else {
-      decidingReason = 'TARGET BARRIERS CLEARED · RESERVOIR REACHED';
-    }
-  }
-
-  // Pill styling
   const decPillW = Math.min(boxW - 60, Math.max(340, ctx.measureText(decidingReason).width + 36));
   const decPillH = 28;
   const decPillX = w / 2 - decPillW / 2;
@@ -338,7 +309,7 @@ function drawCelebration(renderer, engine) {
   );
 
   // -------------------------------------------------------------
-  // Section C: AI Match Telemetry & Insight Console (boxY + 338 to boxY + 490)
+  // Section C: AI Referee Commentary Console (boxY + 338 to boxY + 490)
   // -------------------------------------------------------------
   const aiBoxX = boxX + 30;
   const aiBoxY = boxY + 338;
@@ -354,9 +325,9 @@ function drawCelebration(renderer, engine) {
   ctx.lineWidth = 1.2;
   ctx.stroke();
 
-  // AI Header Tag
+  // AI Referee Badge
   ctx.beginPath();
-  ctx.roundRect(aiBoxX + 16, aiBoxY + 14, 185, 22, 6);
+  ctx.roundRect(aiBoxX + 16, aiBoxY + 14, 150, 22, 6);
   ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(56, 189, 248, 0.15)' : 'rgba(2, 132, 199, 0.12)';
   ctx.fill();
 
@@ -364,24 +335,23 @@ function drawCelebration(renderer, engine) {
   ctx.fillStyle = renderer.theme === 'dark' ? '#38bdf8' : '#0284c7';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('🤖 AI MATCH TELEMETRY', aiBoxX + 16 + 92, aiBoxY + 25);
+  ctx.fillText('🤖 AI REFEREE', aiBoxX + 16 + 75, aiBoxY + 25);
 
-  // AI Insight Text
+  // Friendly AI Commentary Text
   const aiInsight = generateAIMatchInsight(engine, winner, isDraw, isLeftWin);
-  ctx.font = '600 14px "Inter", "Segoe UI", sans-serif';
-  ctx.fillStyle = renderer.theme === 'dark' ? '#e2e8f0' : '#1e293b';
+  ctx.font = '700 15px "Inter", "Segoe UI", sans-serif';
+  ctx.fillStyle = renderer.theme === 'dark' ? '#f1f5f9' : '#0f172a';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
 
-  // Multi-line wrap inside the AI box
-  wrapText(ctx, aiInsight, aiBoxX + 20, aiBoxY + 48, aiBoxW - 40, 22);
+  wrapText(ctx, aiInsight, aiBoxX + 20, aiBoxY + 48, aiBoxW - 40, 24);
 
-  // Micro telemetry tags at bottom of AI box
-  const tDuration = (typeof winner.finishTime === 'number' ? winner.finishTime : engine.simTime).toFixed(2);
-  const totalEvents = engine.events ? engine.events.length : 0;
-  ctx.font = '700 11px "Inter", "Segoe UI", sans-serif';
-  ctx.fillStyle = renderer.theme === 'dark' ? '#94a3b8' : '#64748b';
-  ctx.fillText(`ELAPSED: ${tDuration}s   ·   AUDIO-PHYSICS EVENTS: ${totalEvents}   ·   60 FPS SYNCHRONIZED`, aiBoxX + 20, aiBoxY + aiBoxH - 22);
+  // Exciting highlights at bottom of AI box
+  const tDuration = (typeof winner.finishTime === 'number' ? winner.finishTime : engine.simTime).toFixed(1);
+  const winBalls = isLeftWin ? leftBalls : rightBalls;
+  ctx.font = '800 11px "Inter", "Segoe UI", sans-serif';
+  ctx.fillStyle = renderer.theme === 'dark' ? '#38bdf8' : '#0284c7';
+  ctx.fillText(`⚡ ${winBalls} MARBLES SPAWNED   ·   6 GATES BROKEN   ·   FINISHED IN ${tDuration}s!`, aiBoxX + 20, aiBoxY + aiBoxH - 22);
   ctx.restore();
 
   // -------------------------------------------------------------
@@ -455,8 +425,10 @@ function drawTeamResultCard(ctx, renderer, lane, x, y, w, h, teamName, ballCount
   ctx.stroke();
   ctx.shadowBlur = 0;
 
-  // 1. Top Row: Team Name & Formula Pill (left) + Placement Badge (right)
-  const ruleName = lane.ruleLabel || lane.formulaName || (lane.side === 'left' ? '×2' : '+8');
+  // 1. Top Row: Team Name Pill (left) + Placement Badge (right)
+  const teamIcon = teamName === 'PURPLE' ? '🟣' : '🟢';
+  const displayTeamTitle = `${teamIcon} ${teamName} TEAM`;
+
   ctx.beginPath();
   ctx.roundRect(x + 14, y + 14, 150, 24, 12);
   ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)';
@@ -469,7 +441,7 @@ function drawTeamResultCard(ctx, renderer, lane, x, y, w, h, teamName, ballCount
   ctx.fillStyle = laneTok.color;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(`${teamName} · ${ruleName}`, x + 14 + 75, y + 26);
+  ctx.fillText(displayTeamTitle, x + 14 + 75, y + 26);
 
   // Placement Badge
   let badgeText = '';
@@ -511,23 +483,19 @@ function drawTeamResultCard(ctx, renderer, lane, x, y, w, h, teamName, ballCount
   ctx.fillText(ballCount.toLocaleString(), x + 20, y + 92);
   ctx.shadowBlur = 0;
 
-  ctx.font = '700 11px "Inter", "Segoe UI", sans-serif';
+  ctx.font = '800 12px "Inter", "Segoe UI", sans-serif';
   ctx.fillStyle = tok.scoreboard.labelColor;
-  ctx.fillText('FINAL MARBLES IN ARENA', x + 22, y + 128);
+  ctx.fillText('BALLS IN ARENA', x + 22, y + 128);
 
-  // 3. Bottom Row: Tiers Cleared + Initial Balls
+  // 3. Bottom Row: Gates Broken
   const totalTiers = (lane.tiles && lane.tiles.length) || 6;
   const currentTier = Math.min(totalTiers, (lane.currentTier || 0) + (lane.reachedBottom ? 0 : 1));
-  const startCount = lane.initialBalls || 1;
+  const isAllCleared = lane.reachedBottom || currentTier >= totalTiers;
 
   ctx.font = '800 12px "Inter", "Segoe UI", sans-serif';
   ctx.fillStyle = isWinner ? tok.celebration.gold : tok.scoreboard.metaPillText;
-  ctx.fillText(`TIERS: ${currentTier} / ${totalTiers} CLEARED`, x + 20, y + 168);
-
-  ctx.font = '700 11px "Inter", "Segoe UI", sans-serif';
-  ctx.fillStyle = tok.scoreboard.metaPillText;
-  ctx.textAlign = 'right';
-  ctx.fillText(`START: ${startCount}`, x + w - 20, y + 168);
+  const gatesText = isAllCleared ? 'SMASHED ALL 6 GATES! 💥' : `BROKE ${currentTier} OF ${totalTiers} GATES`;
+  ctx.fillText(gatesText, x + 20, y + 168);
 
   ctx.restore();
 }
