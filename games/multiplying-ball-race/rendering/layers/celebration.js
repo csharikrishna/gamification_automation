@@ -7,19 +7,26 @@ function drawFinishLineAndProgress(renderer, engine) {
   const bottomY = engine.bottomY;
   const tok = renderer.getThemeTokens();
 
-  // Collector trays at bottom (compact, preserving full 180-ball capacity)
+  // Collector basins at bottom (grounded vertical composition, full capacity)
   for (const side of ['left', 'right']) {
     const lane = engine.lanes[side];
     ctx.save();
 
-    // Primary ball catching tray (Y=1665 to 1735)
+    // Primary ball catching basin (Y=1665 to 1775)
     ctx.beginPath();
-    ctx.roundRect(lane.minX + 8, bottomY - 55, lane.width - 16, 70, 12);
+    ctx.roundRect(lane.minX + 8, bottomY - 55, lane.width - 16, 110, 14);
     ctx.fillStyle = tok.reservoir.trayBg;
     ctx.fill();
     ctx.strokeStyle = tok.reservoir.trayBorder;
-    ctx.lineWidth = 1.4;
+    ctx.lineWidth = 1.2;
     ctx.stroke();
+
+    // Subtle reservoir floor support rim
+    ctx.beginPath();
+    ctx.roundRect(lane.minX + 16, bottomY + 35, lane.width - 32, 16, 8);
+    ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.03)' : 'rgba(0, 0, 0, 0.03)';
+    ctx.fill();
+
     ctx.restore();
   }
 

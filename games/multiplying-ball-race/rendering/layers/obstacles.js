@@ -8,19 +8,20 @@ function drawObstaclesAndTiles(renderer, engine) {
   for (const side of ['left', 'right']) {
     const lane = engine.lanes[side];
 
-    // 1. Draw Pachinko Pegs (Active vs Inactive Chamber Hierarchy)
+    // 1. Draw Pachinko Pegs (Active vs Completed vs Upcoming Hierarchy)
     for (const peg of lane.pegs) {
       ctx.save();
       const r = peg.radius;
-      const isChamberActive = (peg.chamber <= lane.currentTier);
+      const isCurrentChamber = (peg.chamber === lane.currentTier);
+      const isClearedChamber = (peg.chamber < lane.currentTier);
 
       // Subtle contact shadow
       ctx.beginPath();
       ctx.arc(peg.x, peg.y + 2, r, 0, Math.PI * 2);
-      ctx.fillStyle = isChamberActive ? 'rgba(0, 0, 0, 0.40)' : 'rgba(0, 0, 0, 0.20)';
+      ctx.fillStyle = isCurrentChamber ? 'rgba(0, 0, 0, 0.40)' : 'rgba(0, 0, 0, 0.18)';
       ctx.fill();
 
-      // Peg Shading (Subdued for lower inactive chambers, crisp chrome for active chamber)
+      // Peg Shading (Crisp chrome for active chamber, subdued for cleared, quiet dark for upcoming)
       ctx.beginPath();
       ctx.arc(peg.x, peg.y, r, 0, Math.PI * 2);
       const pegGrad = ctx.createRadialGradient(peg.x - r * 0.35, peg.y - r * 0.35, 1, peg.x, peg.y, r);
@@ -28,16 +29,21 @@ function drawObstaclesAndTiles(renderer, engine) {
         pegGrad.addColorStop(0, '#ffffff');
         pegGrad.addColorStop(0.4, '#ffffff');
         pegGrad.addColorStop(1, lane.color);
-      } else if (isChamberActive) {
+      } else if (isCurrentChamber) {
         pegGrad.addColorStop(0, '#ffffff');
         pegGrad.addColorStop(0.28, '#e2e8f0');
         pegGrad.addColorStop(0.70, '#94a3b8');
         pegGrad.addColorStop(1, '#475569');
-      } else {
-        // Inactive lower chamber pegs: quiet, dark nickel
-        pegGrad.addColorStop(0, '#64748b');
-        pegGrad.addColorStop(0.50, '#334155');
+      } else if (isClearedChamber) {
+        // Cleared chamber: subtle smooth gunmetal
+        pegGrad.addColorStop(0, '#94a3b8');
+        pegGrad.addColorStop(0.40, '#475569');
         pegGrad.addColorStop(1, '#1e293b');
+      } else {
+        // Inactive upcoming chamber pegs: quiet, dark nickel
+        pegGrad.addColorStop(0, '#475569');
+        pegGrad.addColorStop(0.50, '#334155');
+        pegGrad.addColorStop(1, '#0f172a');
       }
       ctx.fillStyle = pegGrad;
       ctx.fill();
@@ -45,8 +51,8 @@ function drawObstaclesAndTiles(renderer, engine) {
       // Outer rim
       ctx.strokeStyle = peg.glow > 0.05
         ? '#ffffff'
-        : (isChamberActive ? 'rgba(255, 255, 255, 0.35)' : 'rgba(255, 255, 255, 0.08)');
-      ctx.lineWidth = isChamberActive ? 1.0 : 0.7;
+        : (isCurrentChamber ? 'rgba(255, 255, 255, 0.35)' : 'rgba(255, 255, 255, 0.08)');
+      ctx.lineWidth = isCurrentChamber ? 1.0 : 0.6;
       ctx.stroke();
 
       // Impact flash shockwave ring when hit
@@ -460,9 +466,9 @@ function drawObstaclesAndTiles(renderer, engine) {
           ctx.restore();
         }
 
-        // Open threshold with clean dotted energy line
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
-        ctx.lineWidth = 1.5;
+        // Open threshold with clean dotted energy line and cleared portal notches
+        ctx.strokeStyle = `rgba(${teamRgb}, 0.22)`;
+        ctx.lineWidth = 1.4;
         ctx.setLineDash([4, 6]);
         ctx.beginPath();
         ctx.moveTo(tileX + 16, tile.y);
@@ -470,14 +476,14 @@ function drawObstaclesAndTiles(renderer, engine) {
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Gateway mounting pylons with persistent team illumination
+        // Cleared gateway mounting pylons with persistent team illumination
         ctx.strokeStyle = lane.color;
         ctx.lineWidth = 2.0;
         ctx.beginPath();
-        ctx.moveTo(tileX, tileY + 4); ctx.lineTo(tileX + 12, tileY + 4);
-        ctx.moveTo(tileX, tileY + tileH - 4); ctx.lineTo(tileX + 12, tileY + tileH - 4);
-        ctx.moveTo(tileX + tileW, tileY + 4); ctx.lineTo(tileX + tileW - 12, tileY + 4);
-        ctx.moveTo(tileX + tileW, tileY + tileH - 4); ctx.lineTo(tileX + tileW - 12, tileY + tileH - 4);
+        ctx.moveTo(tileX, tileY + 4); ctx.lineTo(tileX + 14, tileY + 4);
+        ctx.moveTo(tileX, tileY + tileH - 4); ctx.lineTo(tileX + 14, tileY + tileH - 4);
+        ctx.moveTo(tileX + tileW, tileY + 4); ctx.lineTo(tileX + tileW - 14, tileY + 4);
+        ctx.moveTo(tileX + tileW, tileY + tileH - 4); ctx.lineTo(tileX + tileW - 14, tileY + tileH - 4);
         ctx.stroke();
       }
 

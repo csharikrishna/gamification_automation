@@ -18,11 +18,11 @@ function drawTracks(renderer, engine) {
 
     ctx.save();
 
-    const visualTopY = 225;
-    const visualBottomY = 1746;
+    const visualTopY = 196;
+    const visualBottomY = 1785;
     const visualTrackH = visualBottomY - visualTopY;
 
-    // Solid tournament arena chassis (trimmed reservoir space, maximum marble capacity)
+    // Solid tournament arena chassis (balanced vertical framing, grounded reservoir)
     ctx.beginPath();
     ctx.roundRect(lane.minX, visualTopY, lane.width, visualTrackH, 18);
     ctx.fillStyle = isLeader ? laneTok.trackBgLeader : laneTok.trackBg;
@@ -36,21 +36,21 @@ function drawTracks(renderer, engine) {
     ctx.fillStyle = hopperGrad;
     ctx.fillRect(lane.minX + 4, visualTopY, lane.width - 8, topY - visualTopY);
 
-    // Subtle intake funnel angle guides
-    ctx.strokeStyle = renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.09)' : 'rgba(0, 0, 0, 0.06)';
-    ctx.lineWidth = 1.0;
+    // Intake funnel guides with immediate team identity
+    ctx.strokeStyle = laneTok.color;
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.moveTo(lane.minX + 18, visualTopY + 10);
-    ctx.lineTo(lane.minX + 44, topY - 10);
-    ctx.moveTo(lane.maxX - 18, visualTopY + 10);
-    ctx.lineTo(lane.maxX - 44, topY - 10);
+    ctx.moveTo(lane.minX + 18, visualTopY + 12);
+    ctx.lineTo(lane.minX + 44, topY - 8);
+    ctx.moveTo(lane.maxX - 18, visualTopY + 12);
+    ctx.lineTo(lane.maxX - 44, topY - 8);
     ctx.stroke();
 
-    // Dynamic Opening Release Shutter (t < 0.65s): Visual launch payoff at frame 0
+    // Dynamic Opening Release (t < 0.35s): High-speed shutter launch
     const simT = engine.simTime;
-    if (simT < 0.65) {
-      const openRatio = Math.min(1.0, simT / 0.45);
-      const gateSlideW = (lane.width * 0.42) * openRatio;
+    if (simT < 0.35) {
+      const openRatio = Math.min(1.0, simT / 0.25);
+      const gateSlideW = (lane.width * 0.45) * openRatio;
       const gateY = topY + 12;
 
       // Sliding release gates
@@ -71,8 +71,8 @@ function drawTracks(renderer, engine) {
       }
 
       // Initial release energy flash
-      if (simT < 0.30) {
-        const flashAlpha = 1.0 - (simT / 0.30);
+      if (simT < 0.20) {
+        const flashAlpha = 1.0 - (simT / 0.20);
         ctx.strokeStyle = `rgba(255, 255, 255, ${flashAlpha * 0.75})`;
         ctx.lineWidth = 1.8;
         ctx.beginPath();
@@ -91,8 +91,8 @@ function drawTracks(renderer, engine) {
       const chamberY = activeTileY - stageHeight;
       const spotlightGrad = ctx.createLinearGradient(lane.minX, chamberY, lane.minX, activeTileY);
       spotlightGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-      spotlightGrad.addColorStop(0.5, isLeader ? laneTok.glowColor : (renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.02)' : 'rgba(0, 0, 0, 0.015)'));
-      spotlightGrad.addColorStop(1, isLeader ? laneTok.glowColor : (renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.04)' : 'rgba(0, 0, 0, 0.03)'));
+      spotlightGrad.addColorStop(0.5, isLeader ? (renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.04)' : 'rgba(0, 0, 0, 0.025)') : (renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.02)' : 'rgba(0, 0, 0, 0.015)'));
+      spotlightGrad.addColorStop(1, isLeader ? (renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.04)') : (renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.03)' : 'rgba(0, 0, 0, 0.02)'));
       ctx.fillStyle = spotlightGrad;
       ctx.fillRect(lane.minX + 4, chamberY, lane.width - 8, stageHeight);
     }

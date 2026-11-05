@@ -177,13 +177,13 @@ class CanvasRenderer {
     // 5. Brand watermark
     this.drawWatermark();
 
-    // 6. Intentional ending fade-out over the final 0.45s (decisive, clean finish)
+    // 6. Clean deliberate ending transition (keeps victory card readable without black screen)
     const totalDuration = engine.durationSeconds || 12.5;
     const timeRemaining = totalDuration - engine.simTime;
-    if (timeRemaining < 0.45 && timeRemaining >= 0) {
-      const fadeRatio = 1.0 - Math.max(0, timeRemaining / 0.45);
+    if (timeRemaining < 0.15 && timeRemaining >= 0) {
+      const fadeRatio = 1.0 - Math.max(0, timeRemaining / 0.15);
       ctx.save();
-      ctx.fillStyle = `rgba(5, 8, 16, ${fadeRatio * 0.95})`;
+      ctx.fillStyle = `rgba(5, 8, 16, ${fadeRatio * 0.25})`;
       ctx.fillRect(0, 0, w, h);
       ctx.restore();
     }

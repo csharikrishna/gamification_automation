@@ -12,13 +12,8 @@ class VideoDirector {
     const t = engine.simTime;
     const dur = engine.durationSeconds || 20;
 
-    // Phase detection & camera targeting: Bring first collision into focus sooner
-    if (t < 0.25) {
-      // 0–0.25s: Instant hook framing match title & release gate
-      this.camera.targetZoom = 1.0;
-      this.camera.targetPanY = 0;
-      this.camera.targetPanX = 0;
-    } else if (!engine.winner && t < dur - 2.8) {
+    // Phase detection & camera targeting: Immediate opening hook tracking first collision
+    if (!engine.winner && t < dur - 2.8) {
       // Active Gameplay Action Tracking:
       // Focus on active gameplay zone (leading action Y)
       const leftBalls = engine.lanes.left.balls;
@@ -36,12 +31,13 @@ class VideoDirector {
         if (rightBalls[i].y > maxBallY) maxBallY = rightBalls[i].y;
       }
 
+      // Track falling marble and active gate directly from frame 0
       const focusY = maxBallY > 0 ? (maxBallY * 0.70 + activeTileY * 0.30) : activeTileY;
-      const clampedFocusY = Math.max(engine.topY + 120, Math.min(engine.bottomY - 140, focusY));
+      const clampedFocusY = Math.max(engine.topY + 80, Math.min(engine.bottomY - 140, focusY));
 
-      // Dynamic action tracking: smoothly brings first gate into focus sooner
-      const panProgress = Math.max(0, Math.min(1.0, (clampedFocusY - (engine.topY + 120)) / (engine.trackHeight - 260)));
-      this.camera.targetPanY = -panProgress * 36;
+      // Dynamic action tracking: brings first gate and collisions into immediate focus
+      const panProgress = Math.max(0, Math.min(1.0, (clampedFocusY - (engine.topY + 80)) / (engine.trackHeight - 220)));
+      this.camera.targetPanY = -panProgress * 38;
 
       // Dynamic horizontal emphasis: gently guide attention toward active/leading lane
       const leftLead = engine.lanes.left.currentTier > engine.lanes.right.currentTier || engine.lanes.left.scoreScale > 1.1;
@@ -54,9 +50,9 @@ class VideoDirector {
         this.camera.targetPanX = 0;
       }
 
-      // Dynamic tension zoom
+      // Dynamic tension zoom (immediate 1.04 baseline engagement)
       const escalationProgress = Math.sin((t / dur) * Math.PI);
-      this.camera.targetZoom = 1.03 + escalationProgress * 0.05;
+      this.camera.targetZoom = 1.04 + escalationProgress * 0.05;
     } else {
       // Winner Celebration: Clean, stable framing of reservoir and victory card
       this.camera.targetZoom = 1.0;

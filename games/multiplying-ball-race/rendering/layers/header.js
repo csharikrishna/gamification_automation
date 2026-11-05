@@ -110,7 +110,7 @@ function drawUnifiedProgress(renderer, engine, centerX, centerY) {
   const leadingTier = Math.max(left.currentTier || 0, right.currentTier || 0);
   const currentGate = Math.min(6, leadingTier + 1);
 
-  ctx.font = '800 12px "Inter", "Segoe UI", sans-serif';
+  ctx.font = '850 13px "Inter", "Segoe UI", sans-serif';
   ctx.fillStyle = tok.header.titleColor;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -179,7 +179,7 @@ function drawUnifiedProgress(renderer, engine, centerX, centerY) {
     duelColor = tok.lanes.left.color;
   }
 
-  ctx.font = '800 11px "Inter", "Segoe UI", sans-serif';
+  ctx.font = '850 13px "Inter", "Segoe UI", sans-serif';
   ctx.fillStyle = duelColor;
   ctx.fillText(duelText, centerX, panelY + 68);
 
@@ -228,6 +228,12 @@ function drawScoreCard(renderer, lane, centerX, centerY, isLeader = false, isWin
   ctx.fillStyle = isWinner ? tok.scoreboard.cardBgWinner : tok.scoreboard.cardBg;
   ctx.fill();
 
+  // Top accent bar in team color (establishes identity immediately)
+  ctx.beginPath();
+  ctx.roundRect(cardX + 2, cardY + 2, cardW - 4, 3.5, [12, 12, 0, 0]);
+  ctx.fillStyle = isWinner ? tok.celebration.gold : laneTok.color;
+  ctx.fill();
+
   ctx.strokeStyle = isWinner ? tok.celebration.gold : (isLeader ? laneTok.color : tok.scoreboard.cardBorder);
   ctx.lineWidth = (isWinner || isLeader) ? 2.0 : 1.0;
   if (isWinner) {
@@ -241,11 +247,11 @@ function drawScoreCard(renderer, lane, centerX, centerY, isLeader = false, isWin
   const teamName = lane.side === 'left' ? 'PURPLE' : 'GREEN';
   const teamIcon = lane.side === 'left' ? '🟣' : '🟢';
 
-  ctx.font = '800 13px "Inter", "Segoe UI", sans-serif';
+  ctx.font = '850 14px "Inter", "Segoe UI", sans-serif';
   ctx.fillStyle = laneTok.color;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(`${teamIcon} ${teamName}`, cardX + 16, cardY + 20);
+  ctx.fillText(`${teamIcon} ${teamName}`, cardX + 16, cardY + 22);
 
   // Status Badge
   let badgeText = '';
@@ -271,7 +277,7 @@ function drawScoreCard(renderer, lane, centerX, centerY, isLeader = false, isWin
     const bW = ctx.measureText(badgeText).width + 16;
     const bX = cardX + cardW - 14 - bW;
     ctx.beginPath();
-    ctx.roundRect(bX, cardY + 9, bW, 22, 11);
+    ctx.roundRect(bX, cardY + 11, bW, 22, 11);
     ctx.fillStyle = badgeBg;
     ctx.fill();
     ctx.strokeStyle = isWinner ? tok.celebration.gold : (isLeader ? laneTok.color : tok.scoreboard.cardBorder);
@@ -280,12 +286,12 @@ function drawScoreCard(renderer, lane, centerX, centerY, isLeader = false, isWin
 
     ctx.fillStyle = badgeColor;
     ctx.textAlign = 'center';
-    ctx.fillText(badgeText, bX + bW / 2, cardY + 20);
+    ctx.fillText(badgeText, bX + bW / 2, cardY + 22);
   }
 
   // 2. Middle: Large, Crisp Physical Marble Population (Consistent metric!)
   const actualMarbles = lane.balls ? lane.balls.length : 0;
-  ctx.font = '950 42px "Inter", "Segoe UI", sans-serif';
+  ctx.font = '950 44px "Inter", "Segoe UI", sans-serif';
   ctx.fillStyle = tok.scoreboard.numberColor;
   if (isWinner) {
     ctx.shadowColor = laneTok.color;
@@ -293,13 +299,13 @@ function drawScoreCard(renderer, lane, centerX, centerY, isLeader = false, isWin
   }
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(actualMarbles.toLocaleString(), centerX, cardY + 60);
+  ctx.fillText(actualMarbles.toLocaleString(), centerX, cardY + 62);
   ctx.shadowBlur = 0;
 
   // Defined metric label (no duplicate gate text!)
-  ctx.font = '800 11px "Inter", "Segoe UI", sans-serif';
-  ctx.fillStyle = tok.scoreboard.labelColor;
-  ctx.fillText('MARBLES', centerX, cardY + 92);
+  ctx.font = '850 12px "Inter", "Segoe UI", sans-serif';
+  ctx.fillStyle = renderer.theme === 'dark' ? '#cbd5e1' : '#475569';
+  ctx.fillText('MARBLES', centerX, cardY + 93);
 
   ctx.restore();
 }
