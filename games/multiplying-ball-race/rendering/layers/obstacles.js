@@ -2,18 +2,98 @@
 // Renders 3D metallic chrome pachinko pegs, crystal energy gates, anchor pylons,
 // durability rails, multiplier rule capsules, kinetic impact starbursts, and gateway threshold lines.
 
+function getPegSprite(renderer, state, r, isDark) {
+  if (!renderer._pegSpriteCache) {
+    renderer._pegSpriteCache = new Map();
+  }
+  const key = `${state}_${r.toFixed(1)}_${isDark ? 'dark' : 'light'}`;
+  let cached = renderer._pegSpriteCache.get(key);
+  if (cached) return cached;
+
+  const pad = 4;
+  const cx = Math.ceil(r + pad);
+  const cy = Math.ceil(r + pad);
+  const size = cx * 2;
+
+  let spriteCanvas = null;
+  if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
+    spriteCanvas = document.createElement('canvas');
+  } else if (typeof OffscreenCanvas !== 'undefined') {
+    spriteCanvas = new OffscreenCanvas(size, size);
+  }
+
+  if (!spriteCanvas) return null;
+
+  spriteCanvas.width = size;
+  spriteCanvas.height = size;
+  const pCtx = spriteCanvas.getContext('2d');
+
+  const isCurrentChamber = (state === 'current');
+  const isClearedChamber = (state === 'cleared');
+
+  // Contact shadow
+  pCtx.beginPath();
+  pCtx.arc(cx, cy + 2, r, 0, Math.PI * 2);
+  pCtx.fillStyle = isCurrentChamber ? 'rgba(0, 0, 0, 0.40)' : 'rgba(0, 0, 0, 0.18)';
+  pCtx.fill();
+
+  // Peg Shading
+  pCtx.beginPath();
+  pCtx.arc(cx, cy, r, 0, Math.PI * 2);
+  const pegGrad = pCtx.createRadialGradient(cx - r * 0.35, cy - r * 0.35, 1, cx, cy, r);
+  if (isCurrentChamber) {
+    pegGrad.addColorStop(0, '#ffffff');
+    pegGrad.addColorStop(0.28, '#e2e8f0');
+    pegGrad.addColorStop(0.70, '#94a3b8');
+    pegGrad.addColorStop(1, '#475569');
+  } else if (isClearedChamber) {
+    pegGrad.addColorStop(0, '#94a3b8');
+    pegGrad.addColorStop(0.40, '#475569');
+    pegGrad.addColorStop(1, '#1e293b');
+  } else {
+    pegGrad.addColorStop(0, '#475569');
+    pegGrad.addColorStop(0.50, '#334155');
+    pegGrad.addColorStop(1, '#0f172a');
+  }
+  pCtx.fillStyle = pegGrad;
+  pCtx.fill();
+
+  // Outer rim
+  pCtx.strokeStyle = isCurrentChamber
+    ? (isDark ? 'rgba(255, 255, 255, 0.35)' : 'rgba(0, 0, 0, 0.25)')
+    : (isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.08)');
+  pCtx.lineWidth = isCurrentChamber ? 1.0 : 0.6;
+  pCtx.stroke();
+
+  cached = { canvas: spriteCanvas, cx, cy };
+  renderer._pegSpriteCache.set(key, cached);
+  return cached;
+}
+
 function drawObstaclesAndTiles(renderer, engine) {
   const ctx = renderer.ctx;
+  const isDark = renderer.isDark ?? true;
 
   for (const side of ['left', 'right']) {
     const lane = engine.lanes[side];
 
     // 1. Draw Pachinko Pegs (Active vs Completed vs Upcoming Hierarchy)
     for (const peg of lane.pegs) {
-      ctx.save();
       const r = peg.radius;
       const isCurrentChamber = (peg.chamber === lane.currentTier);
       const isClearedChamber = (peg.chamber < lane.currentTier);
+
+      // Fast-path: quiescent pegs use cached offscreen sprites
+      if (peg.glow <= 0.05) {
+        const state = isCurrentChamber ? 'current' : (isClearedChamber ? 'cleared' : 'upcoming');
+        const sprite = getPegSprite(renderer, state, r, isDark);
+        if (sprite) {
+          ctx.drawImage(sprite.canvas, peg.x - sprite.cx, peg.y - sprite.cy);
+          continue;
+        }
+      }
+
+      ctx.save();
 
       // Subtle contact shadow
       ctx.beginPath();
@@ -35,12 +115,10 @@ function drawObstaclesAndTiles(renderer, engine) {
         pegGrad.addColorStop(0.70, '#94a3b8');
         pegGrad.addColorStop(1, '#475569');
       } else if (isClearedChamber) {
-        // Cleared chamber: subtle smooth gunmetal
         pegGrad.addColorStop(0, '#94a3b8');
         pegGrad.addColorStop(0.40, '#475569');
         pegGrad.addColorStop(1, '#1e293b');
       } else {
-        // Inactive upcoming chamber pegs: quiet, dark nickel
         pegGrad.addColorStop(0, '#475569');
         pegGrad.addColorStop(0.50, '#334155');
         pegGrad.addColorStop(1, '#0f172a');
@@ -49,7 +127,6 @@ function drawObstaclesAndTiles(renderer, engine) {
       ctx.fill();
 
       // Outer rim
-      const isDark = renderer.isDark ?? true;
       ctx.strokeStyle = peg.glow > 0.05
         ? '#ffffff'
         : (isCurrentChamber

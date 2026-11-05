@@ -1,0 +1,48 @@
+{
+  "id": "scenario_standard_photofinish",
+  "title": "3 BALLS VS 12 BALLS",
+  "subtitle": "PHOTO FINISH THRILLER",
+  "gameType": "multi_race",
+  "durationProfile": "STANDARD",
+  "durationSeconds": 20.0,
+  "fps": 60,
+  "seed": 11,
+  "theme": "dark_arcade",
+  "maxSimulatedBalls": 200,
+  "lanes": {
+    "left": {
+      "name": "MULTIPLY",
+      "ruleLabel": "×2 MULTIPLY",
+      "color": "#cb72ff",
+      "accentColor": "#f59aff",
+      "glowColor": "rgba(203,114,255,0.40)",
+      "startBalls": 3,
+      "hpTiers": [16, 30, 56, 105, 180, 100],
+      "stages": [
+        { "type": "multiply", "value": 2, "targetNumber": 16, "maxHP": 16, "label": "16" },
+        { "type": "multiply", "value": 2, "targetNumber": 30, "maxHP": 30, "label": "30" },
+        { "type": "multiply", "value": 2, "targetNumber": 56, "maxHP": 56, "label": "56" },
+        { "type": "multiply", "value": 2, "targetNumber": 105, "maxHP": 105, "label": "105" },
+        { "type": "multiply", "value": 2, "targetNumber": 180, "maxHP": 180, "label": "180" },
+        { "type": "multiply", "value": 2, "targetNumber": 100, "maxHP": 100, "label": "100" }
+      ]
+    },
+    "right": {
+      "name": "ADD",
+      "ruleLabel": "+8 ADD",
+      "color": "#79ef43",
+      "accentColor": "#b2ff8a",
+      "glowColor": "rgba(121,239,67,0.40)",
+      "startBalls": 12,
+      "hpTiers": [24, 55, 110, 220, 390, 360],
+      "stages": [
+        { "type": "add", "value": 8, "targetNumber": 24, "maxHP": 24, "label": "24" },
+        { "type": "add", "value": 8, "targetNumber": 55, "maxHP": 55, "label": "55" },
+        { "type": "add", "value": 10, "targetNumber": 110, "maxHP": 110, "label": "110" },
+        { "type": "add", "value": 12, "targetNumber": 220, "maxHP": 220, "label": "220" },
+        { "type": "add", "value": 16, "targetNumber": 390, "maxHP": 390, "label": "390" },
+        { "type": "add", "value": 20, "targetNumber": 360, "maxHP": 360, "label": "360" }
+      ]
+    }
+  }
+}

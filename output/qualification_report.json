@@ -1,17 +1,17 @@
 {
-  "generatedAt": "2026-11-05T16:24:20.673Z",
+  "generatedAt": "2026-11-05T17:45:54.306Z",
   "verdict": "100% CERTIFIED FOR PRODUCTION",
   "passedChecks": 12,
   "totalChecks": 12,
   "profiling": {
-    "maxFrameTimeMs": "5.93",
-    "avgFrameTimeMs": "0.94",
-    "peakMemoryMb": "11.80",
-    "growthPerFrameBytes": 53.48,
-    "continuous3000PeakHeapMb": 11.8,
+    "maxFrameTimeMs": "4.23",
+    "avgFrameTimeMs": "0.90",
+    "peakMemoryMb": "11.62",
+    "growthPerFrameBytes": 53.06,
+    "continuous3000PeakHeapMb": 11.62,
     "multiCycleRepeatedRunsCount": 10,
-    "multiCycleStartHeapMb": 11.83,
-    "multiCycleEndHeapMb": 11.87,
+    "multiCycleStartHeapMb": 11.65,
+    "multiCycleEndHeapMb": 11.69,
     "multiCycleHeapGrowthMb": 0.05
   },
   "visualInspection": {

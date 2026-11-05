@@ -1229,7 +1229,7 @@
     "attempts": 0,
     "lastError": null,
     "failedAt": null,
-    "updatedAt": "2026-11-05T11:38:23.817Z"
+    "updatedAt": "2026-11-05T17:42:49.685Z"
   },
   {
     "queueId": "queue_test_clip_02_approval_check",
@@ -1255,6 +1255,6 @@
     "attempts": 0,
     "lastError": null,
     "failedAt": null,
-    "updatedAt": "2026-11-05T11:38:23.823Z"
+    "updatedAt": "2026-11-05T17:42:49.702Z"
   }
 ]

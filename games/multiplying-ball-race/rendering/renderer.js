@@ -17,34 +17,60 @@ let _drawCelebration = typeof drawCelebration !== 'undefined' ? drawCelebration 
 let _drawWinnerBanner = typeof drawWinnerBanner !== 'undefined' ? drawWinnerBanner : null;
 let _drawWatermark = typeof drawWatermark !== 'undefined' ? drawWatermark : null;
 
-if (typeof require !== 'undefined') {
+function loadModule(name, loader) {
   try {
-    if (!_VideoDirector) _VideoDirector = require('./director').VideoDirector;
-    if (!_THEMES) _THEMES = require('./themes').THEMES;
-    if (!_drawBackground) _drawBackground = require('./layers/background').drawBackground;
-    if (!_drawHeader) {
-      const h = require('./layers/header');
-      _drawHeader = h.drawHeader;
-      _drawScoreCard = h.drawScoreCard;
-      _checkRaceLeader = h.checkRaceLeader;
-    }
-    if (!_drawTracks) _drawTracks = require('./layers/tracks').drawTracks;
-    if (!_drawObstaclesAndTiles) _drawObstaclesAndTiles = require('./layers/obstacles').drawObstaclesAndTiles;
-    if (!_drawBalls) _drawBalls = require('./layers/balls').drawBalls;
-    if (!_drawParticlesAndTexts) _drawParticlesAndTexts = require('./layers/particles').drawParticlesAndTexts;
-    if (!_drawCelebration) {
-      const c = require('./layers/celebration');
-      _drawFinishLineAndProgress = c.drawFinishLineAndProgress;
-      _drawArenaCelebrationGlow = c.drawArenaCelebrationGlow;
-      _drawCelebration = c.drawCelebration;
-      _drawWinnerBanner = c.drawWinnerBanner;
-      _drawWatermark = c.drawWatermark;
-    }
-  } catch (e) {}
+    return loader();
+  } catch (err) {
+    throw new Error(`[CanvasRenderer] Failed to load rendering module "${name}": ${err.message}`);
+  }
+}
+
+if (typeof require !== 'undefined') {
+  if (!_VideoDirector) _VideoDirector = loadModule('./director', () => require('./director').VideoDirector);
+  if (!_THEMES) _THEMES = loadModule('./themes', () => require('./themes').THEMES);
+  if (!_drawBackground) _drawBackground = loadModule('./layers/background', () => require('./layers/background').drawBackground);
+  if (!_drawHeader) {
+    const h = loadModule('./layers/header', () => require('./layers/header'));
+    _drawHeader = h.drawHeader;
+    _drawScoreCard = h.drawScoreCard;
+    _checkRaceLeader = h.checkRaceLeader;
+  }
+  if (!_drawTracks) _drawTracks = loadModule('./layers/tracks', () => require('./layers/tracks').drawTracks);
+  if (!_drawObstaclesAndTiles) _drawObstaclesAndTiles = loadModule('./layers/obstacles', () => require('./layers/obstacles').drawObstaclesAndTiles);
+  if (!_drawBalls) _drawBalls = loadModule('./layers/balls', () => require('./layers/balls').drawBalls);
+  if (!_drawParticlesAndTexts) _drawParticlesAndTexts = loadModule('./layers/particles', () => require('./layers/particles').drawParticlesAndTexts);
+  if (!_drawCelebration) {
+    const c = loadModule('./layers/celebration', () => require('./layers/celebration'));
+    _drawFinishLineAndProgress = c.drawFinishLineAndProgress;
+    _drawArenaCelebrationGlow = c.drawArenaCelebrationGlow;
+    _drawCelebration = c.drawCelebration;
+    _drawWinnerBanner = c.drawWinnerBanner;
+    _drawWatermark = c.drawWatermark;
+  }
 }
 
 class CanvasRenderer {
+  static ensureDependencies() {
+    const deps = [
+      ['_VideoDirector', _VideoDirector],
+      ['_THEMES', _THEMES],
+      ['_drawBackground', _drawBackground],
+      ['_drawHeader', _drawHeader],
+      ['_drawTracks', _drawTracks],
+      ['_drawObstaclesAndTiles', _drawObstaclesAndTiles],
+      ['_drawBalls', _drawBalls],
+      ['_drawParticlesAndTexts', _drawParticlesAndTexts],
+      ['_drawCelebration', _drawCelebration]
+    ];
+    for (const [name, val] of deps) {
+      if (!val) {
+        throw new Error(`[CanvasRenderer] Missing required rendering dependency "${name}". Ensure the script or module is properly loaded.`);
+      }
+    }
+  }
+
   constructor(canvas) {
+    CanvasRenderer.ensureDependencies();
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.width = canvas.width || 1080;
@@ -58,13 +84,26 @@ class CanvasRenderer {
     return this.theme === 'dark' || this.theme === 'dark_arcade' || !this.theme.includes('light');
   }
 
+  clearCache() {
+    this._bgCanvas = null;
+    this._bgCacheTheme = null;
+    this._bgCacheW = null;
+    this._bgCacheH = null;
+    if (this._ballSpriteCache) this._ballSpriteCache.clear();
+    if (this._pegSpriteCache) this._pegSpriteCache.clear();
+  }
+
   setTheme(themeName) {
+    const prev = this.theme;
     if (themeName === 'light' || themeName === 'light_clean') {
       this.theme = 'light_clean';
       this.hasExplicitTheme = true;
     } else if (themeName === 'dark' || themeName === 'dark_arcade') {
       this.theme = 'dark_arcade';
       this.hasExplicitTheme = true;
+    }
+    if (prev !== this.theme) {
+      this.clearCache();
     }
   }
 

@@ -2,6 +2,96 @@
 // Renders 3D spherical shaded balls, high-density silhouette contrast rim,
 // tactile glass depth, specular reflections, Fresnel rims, and multiplication emergence flashes.
 
+function darkenHex(hex, factor = 0.35) {
+  if (!hex || typeof hex !== 'string' || !hex.startsWith('#')) return '#0f172a';
+  const clean = hex.slice(1);
+  const num = parseInt(clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean, 16);
+  if (isNaN(num)) return '#0f172a';
+  const r = Math.floor(((num >> 16) & 255) * factor);
+  const g = Math.floor(((num >> 8) & 255) * factor);
+  const b = Math.floor((num & 255) * factor);
+  return `rgb(${r},${g},${b})`;
+}
+
+function isDefaultThemeColor(color) {
+  if (!color) return true;
+  const c = color.toLowerCase();
+  return c === '#cb72ff' || c === '#c084fc' || c === '#79ef43' || c === '#4ade80';
+}
+
+function getBallSprite(renderer, side, radius, laneTok, tok) {
+  if (!renderer._ballSpriteCache) {
+    renderer._ballSpriteCache = new Map();
+  }
+  const key = `${side}_${laneTok.color}_${laneTok.accentColor}_${radius.toFixed(1)}_${renderer.theme}`;
+  let cached = renderer._ballSpriteCache.get(key);
+  if (cached) return cached;
+
+  const pad = 6;
+  const cx = Math.ceil(radius + pad);
+  const cy = Math.ceil(radius + pad);
+  const size = cx * 2;
+
+  let spriteCanvas = null;
+  if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
+    spriteCanvas = document.createElement('canvas');
+  } else if (typeof OffscreenCanvas !== 'undefined') {
+    spriteCanvas = new OffscreenCanvas(size, size);
+  }
+
+  if (!spriteCanvas) return null;
+
+  spriteCanvas.width = size;
+  spriteCanvas.height = size;
+  const sCtx = spriteCanvas.getContext('2d');
+
+  // 1. Contact shadow under ball
+  sCtx.beginPath();
+  sCtx.arc(cx + 1.5, cy + 2, radius, 0, Math.PI * 2);
+  sCtx.fillStyle = tok.balls.shadow;
+  sCtx.fill();
+
+  // 2. High-Density Silhouette Contrast Rim
+  sCtx.beginPath();
+  sCtx.arc(cx, cy, radius + 0.9, 0, Math.PI * 2);
+  sCtx.fillStyle = tok.balls.contour;
+  sCtx.fill();
+
+  // 3. 3D Spherical Shading with Tactile Glass Depth
+  sCtx.beginPath();
+  sCtx.arc(cx, cy, radius, 0, Math.PI * 2);
+  const ballGrad = sCtx.createRadialGradient(
+    cx - radius * 0.35,
+    cy - radius * 0.35,
+    Math.max(0.5, radius * 0.08),
+    cx,
+    cy,
+    radius * 1.05
+  );
+  ballGrad.addColorStop(0, '#ffffff');
+  ballGrad.addColorStop(0.24, laneTok.accentColor);
+  ballGrad.addColorStop(0.72, laneTok.color);
+  ballGrad.addColorStop(1, laneTok.darkBase);
+  sCtx.fillStyle = ballGrad;
+  sCtx.fill();
+
+  // 4. Primary razor-sharp specular reflection
+  sCtx.beginPath();
+  sCtx.arc(cx - radius * 0.33, cy - radius * 0.33, Math.max(1, radius * 0.24), 0, Math.PI * 2);
+  sCtx.fillStyle = tok.balls.specular;
+  sCtx.fill();
+
+  // 5. Secondary soft Fresnel rim reflection
+  sCtx.beginPath();
+  sCtx.arc(cx + radius * 0.28, cy + radius * 0.28, Math.max(0.8, radius * 0.18), 0, Math.PI * 2);
+  sCtx.fillStyle = tok.balls.fresnel;
+  sCtx.fill();
+
+  cached = { canvas: spriteCanvas, cx, cy };
+  renderer._ballSpriteCache.set(key, cached);
+  return cached;
+}
+
 function drawBalls(renderer, engine) {
   const ctx = renderer.ctx;
   const t = engine.simTime;
@@ -9,13 +99,18 @@ function drawBalls(renderer, engine) {
 
   for (const side of ['left', 'right']) {
     const lane = engine.lanes[side];
-    const laneTok = tok.lanes[side] || tok.lanes.left;
+    const baseTok = tok.lanes[side] || tok.lanes.left;
+    const isCustom = !isDefaultThemeColor(lane.color);
+    const laneTok = {
+      ...baseTok,
+      color: isCustom ? lane.color : baseTok.color,
+      accentColor: isCustom ? (lane.accentColor || lane.color) : baseTok.accentColor,
+      darkBase: isCustom ? (lane.darkBase || darkenHex(lane.color, 0.25)) : baseTok.darkBase
+    };
 
     for (let i = 0; i < lane.balls.length; i++) {
       const b = lane.balls[i];
       if (!b || b._dead) continue;
-
-      ctx.save();
 
       // Emergence scaling & multiplier energy ionization wake
       let scale = 1.0;
@@ -29,6 +124,16 @@ function drawBalls(renderer, engine) {
         }
       }
 
+      // Fast-path: pre-rendered cached marble sprite for standard quiescent balls
+      if (emergenceFlash <= 0.05 && Math.abs(scale - 1.0) < 0.01) {
+        const sprite = getBallSprite(renderer, side, b.radius, laneTok, tok);
+        if (sprite) {
+          ctx.drawImage(sprite.canvas, b.x - sprite.cx, b.y - sprite.cy);
+          continue;
+        }
+      }
+
+      ctx.save();
       const r = b.radius * scale;
 
       // 1. Contact shadow under each ball
@@ -38,7 +143,6 @@ function drawBalls(renderer, engine) {
       ctx.fill();
 
       // 2. High-Density Silhouette Contrast Rim
-      // Guarantees each individual marble remains sharply separated in dense swarms
       ctx.beginPath();
       ctx.arc(b.x, b.y, r + 0.9, 0, Math.PI * 2);
       ctx.fillStyle = tok.balls.contour;
@@ -57,7 +161,6 @@ function drawBalls(renderer, engine) {
       );
 
       if (emergenceFlash > 0.05) {
-        // Radiant energy gleam when newly multiplied by gate
         ballGrad.addColorStop(0, '#ffffff');
         ballGrad.addColorStop(0.35, '#ffffff');
         ballGrad.addColorStop(0.80, laneTok.accentColor);

@@ -155,7 +155,7 @@ try {
 
   // 4.3 Boundary Precision Tests (Bitwise Permutations across 0..64 bit range)
   // Distance 0..4 bits must be classified as duplicate (DUPLICATE_VISUAL_HASH)
-  const baseHash = '0b33610520454500';
+  const baseHash = realPHash || '0b33610520454500';
   for (let flipBits = 1; flipBits <= 4; flipBits++) {
     // Flip flipBits in the base hash
     let flippedHex = parseInt(baseHash[0], 16) ^ ((1 << flipBits) - 1);

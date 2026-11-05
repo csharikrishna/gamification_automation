@@ -1,6 +1,12 @@
 // Multiplying Ball Race - Track & Chamber Rendering Layer
 // Renders arena lane chassis, dynamic leadership spotlight, active chamber highlights, and borders.
 
+function isDefaultThemeColor(color) {
+  if (!color) return true;
+  const c = color.toLowerCase();
+  return c === '#cb72ff' || c === '#c084fc' || c === '#79ef43' || c === '#4ade80';
+}
+
 function drawTracks(renderer, engine) {
   const ctx = renderer.ctx;
   const topY = engine.topY;
@@ -12,7 +18,15 @@ function drawTracks(renderer, engine) {
     const lane = engine.lanes[side];
     const otherSide = side === 'left' ? 'right' : 'left';
     const otherLane = engine.lanes[otherSide];
-    const laneTok = tok.lanes[side] || tok.lanes.left;
+    const baseTok = tok.lanes[side] || tok.lanes.left;
+    const isCustom = !isDefaultThemeColor(lane.color);
+    const laneTok = {
+      ...baseTok,
+      color: isCustom ? lane.color : baseTok.color,
+      accentColor: isCustom ? (lane.accentColor || lane.color) : baseTok.accentColor,
+      borderColor: isCustom ? `${lane.color}59` : baseTok.borderColor,
+      glowColor: isCustom ? (lane.glowColor || `${lane.color}40`) : baseTok.glowColor
+    };
     const isLeader = renderer.checkRaceLeader(lane, otherLane);
     const isWinner = engine.winner && engine.winner.side === side;
 
