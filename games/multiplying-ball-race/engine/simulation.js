@@ -112,6 +112,14 @@ class SimulationEngine {
       const stage = stages[i];
       const tileY = this.topY + (i + 1) * stageHeight;
       const tierMaxHP = stage.maxHP || hpTiers[i] || (12 * Math.pow(2.8, i));
+      const targetNumber = stage.targetNumber || stage.maxHP || tierMaxHP;
+
+      let cleanLabel = stage.label;
+      if (!cleanLabel || (this.config.isMathShowdown && (cleanLabel.includes('=') || cleanLabel.includes('^')))) {
+        cleanLabel = Number(targetNumber).toLocaleString();
+      } else if (!cleanLabel) {
+        cleanLabel = stage.type === 'multiply' ? `×${stage.value}` : (stage.type === 'subtract' ? `-${stage.value}` : `+${stage.value}`);
+      }
 
       tiles.push({
         index: i,
@@ -123,8 +131,9 @@ class SimulationEngine {
         type: stage.type || 'multiply',
         value: stage.value !== undefined ? stage.value : 2,
         exactValue: stage.exactValue,
+        targetNumber: targetNumber,
         stageNum: stage.stageNum || (i + 1),
-        label: stage.label || (stage.type === 'multiply' ? `×${stage.value}` : (stage.type === 'subtract' ? `-${stage.value}` : `+${stage.value}`)),
+        label: cleanLabel,
         intact: true,
         maxHP: tierMaxHP,
         currentHP: tierMaxHP,
@@ -634,7 +643,10 @@ class SimulationEngine {
 
     // 3. Floating Score Tag
     let tagText = tile.label;
-    if (!tagText) {
+    if (!tagText || tagText.includes('=') || tagText.includes('^')) {
+      const cleanNum = Number(tile.targetNumber || tile.value || 1).toLocaleString();
+      tagText = `+${cleanNum}`;
+    } else if (!tagText) {
       if (tile.type === 'multiply') tagText = `×${tile.value}!`;
       else if (tile.type === 'add') tagText = `+${tile.value}!`;
       else if (tile.type === 'subtract') tagText = `-${tile.value}!`;

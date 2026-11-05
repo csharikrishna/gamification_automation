@@ -3,16 +3,16 @@
   "gameType": "multi_race",
   "isMathShowdown": true,
   "title": "⚡ MATH SHOWDOWN: n! VS nⁿ ⚡",
-  "subtitle": "Which function explodes faster into infinity?",
+  "subtitle": "Both functions fight to shatter the same target barriers!",
   "durationSeconds": 16,
   "fps": 60,
-  "hpTiers": [3, 10, 28, 75, 180, 360],
+  "hpTiers": [5, 15, 45, 120, 300, 750],
   "inflectionStep": 2,
   "lanes": {
     "left": {
       "name": "FACTORIAL (n!)",
       "formulaName": "f(n) = n!",
-      "ruleLabel": "f(n) = n!",
+      "ruleLabel": "n!",
       "subtitle": "starts with 1 ball",
       "color": "#cb72ff",
       "accentColor": "#f59aff",
@@ -24,49 +24,61 @@
           "type": "multiply",
           "value": 2,
           "exactValue": 2,
-          "label": "2! = 2"
+          "targetNumber": 5,
+          "maxHP": 5,
+          "label": "5"
         },
         {
           "stageNum": 3,
           "type": "multiply",
           "value": 3,
           "exactValue": 6,
-          "label": "3! = 6"
+          "targetNumber": 15,
+          "maxHP": 15,
+          "label": "15"
         },
         {
           "stageNum": 4,
           "type": "multiply",
           "value": 4,
           "exactValue": 24,
-          "label": "4! = 24"
+          "targetNumber": 45,
+          "maxHP": 45,
+          "label": "45"
         },
         {
           "stageNum": 5,
           "type": "multiply",
           "value": 5,
           "exactValue": 120,
-          "label": "5! = 120"
+          "targetNumber": 120,
+          "maxHP": 120,
+          "label": "120"
         },
         {
           "stageNum": 6,
           "type": "multiply",
           "value": 6,
           "exactValue": 720,
-          "label": "6! = 720"
+          "targetNumber": 300,
+          "maxHP": 300,
+          "label": "300"
         },
         {
           "stageNum": 7,
           "type": "multiply",
           "value": 7,
           "exactValue": 5040,
-          "label": "7! = 5,040"
+          "targetNumber": 750,
+          "maxHP": 750,
+          "label": "750"
         }
       ]
     },
     "right": {
       "name": "HYPER-POWER (nⁿ)",
       "formulaName": "g(n) = nⁿ",
-      "ruleLabel": "g(n) = nⁿ",
+      "ruleLabel": "nⁿ",
       "subtitle": "starts with 1 ball",
       "color": "#00f0ff",
       "accentColor": "#8df9ff",
@@ -78,50 +90,62 @@
           "type": "multiply",
           "value": 4,
           "exactValue": 4,
-          "label": "2^2 = 4"
+          "targetNumber": 5,
+          "maxHP": 5,
+          "label": "5"
         },
         {
           "stageNum": 3,
           "type": "multiply",
           "value": 7,
           "exactValue": 27,
-          "label": "3^3 = 27"
+          "targetNumber": 15,
+          "maxHP": 15,
+          "label": "15"
         },
         {
           "stageNum": 4,
           "type": "multiply",
           "value": 9,
           "exactValue": 256,
-          "label": "4^4 = 256"
+          "targetNumber": 45,
+          "maxHP": 45,
+          "label": "45"
         },
         {
           "stageNum": 5,
           "type": "multiply",
           "value": 12,
           "exactValue": 3125,
-          "label": "5^5 = 3,125"
+          "targetNumber": 120,
+          "maxHP": 120,
+          "label": "120"
         },
         {
           "stageNum": 6,
           "type": "multiply",
           "value": 15,
           "exactValue": 46656,
-          "label": "6^6 = 46,656"
+          "targetNumber": 300,
+          "maxHP": 300,
+          "label": "300"
         },
         {
           "stageNum": 7,
           "type": "multiply",
           "value": 18,
           "exactValue": 823543,
-          "label": "7^7 = 823,543"
+          "targetNumber": 750,
+          "maxHP": 750,
+          "label": "750"
         }
       ]
     }
   },
   "metadata": {
-    "youtubeTitle": "⚡ MATH SHOWDOWN: n! VS nⁿ ⚡ 😱 Which Function Wins? #shorts #math",
-    "description": "⚡ MATH SHOWDOWN: n! VS nⁿ ⚡\n\nAt n=1 they tie. By n=6, one of them reaches 46,656. Who wins?\n\nComment your prediction before stage n=4!\n\n#math #physics #simulation #calculus #oddlysatisfying #shorts",
-    "pinnedComment": "🧠 Math Challenge: At n=1 they tie. By n=6, one of them reaches 46,656. Who wins? Drop your proof below!",
+    "youtubeTitle": "⚡ MATH SHOWDOWN: n! VS nⁿ ⚡ 😱 Same Target, Different Functions! #shorts #math",
+    "description": "⚡ MATH SHOWDOWN: n! VS nⁿ ⚡\n\nBoth functions fight against the exact same target barriers (5 -> 15 -> 45 -> 120 -> 300 -> 750)!\n\nWho breaks through into infinity first?\n\n#math #physics #simulation #oddlysatisfying #shorts",
+    "pinnedComment": "🧠 Math Challenge: Factorial (n!) vs Hyper-Power (n^n) racing on the same target obstacles! Which one broke through first?",
     "tags": [
       "math showdown",
       "factorial",

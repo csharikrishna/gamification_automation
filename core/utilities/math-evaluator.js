@@ -325,6 +325,7 @@ class MathEvaluator {
 
     const leftStages = [];
     const rightStages = [];
+    const hpTiers = [5, 15, 45, 120, 300, 750];
 
     let prevLeftVal = preset.left.eval(1);
     let prevRightVal = preset.right.eval(1);
@@ -336,22 +337,17 @@ class MathEvaluator {
       const leftMult = currLeftVal / Math.max(1, prevLeftVal);
       const rightMult = currRightVal / Math.max(1, prevRightVal);
 
-      let leftLabel = `n=${n} [×${Number.isInteger(leftMult) ? leftMult : leftMult.toFixed(1)}]`;
-      let rightLabel = `n=${n} [×${Number.isInteger(rightMult) ? rightMult : rightMult.toFixed(1)}]`;
-
-      if (preset.left.type === 'factorial') leftLabel = `${n}! = ${currLeftVal.toLocaleString()}`;
-      else if (preset.left.type === '2_pow_n') leftLabel = `2^${n} = ${currLeftVal.toLocaleString()}`;
-
-      if (preset.right.type === 'n_pow_n') rightLabel = `${n}^${n} = ${currRightVal.toLocaleString()}`;
-      else if (preset.right.type === 'n_cubed') rightLabel = `${n}^3 = ${currRightVal.toLocaleString()}`;
-      else if (preset.right.type === '2_pow_n') rightLabel = `2^${n} = ${currRightVal.toLocaleString()}`;
+      const targetNumber = hpTiers[n - 2] || Math.round(10 * Math.pow(2.8, n - 2));
+      const cleanLabel = targetNumber.toLocaleString();
 
       leftStages.push({
         stageNum: n,
         type: 'multiply',
         value: Math.max(1, Math.round(leftMult)),
         exactValue: currLeftVal,
-        label: leftLabel
+        targetNumber: targetNumber,
+        maxHP: targetNumber,
+        label: cleanLabel
       });
 
       rightStages.push({
@@ -359,7 +355,9 @@ class MathEvaluator {
         type: 'multiply',
         value: Math.max(1, Math.round(rightMult)),
         exactValue: currRightVal,
-        label: rightLabel
+        targetNumber: targetNumber,
+        maxHP: targetNumber,
+        label: cleanLabel
       });
 
       prevLeftVal = currLeftVal;
@@ -374,7 +372,7 @@ class MathEvaluator {
       subtitle: preset.subtitle,
       durationSeconds: 16,
       fps: 60,
-      hpTiers: [3, 10, 28, 75, 180, 360],
+      hpTiers: hpTiers,
       inflectionStep: preset.inflectionStep,
       lanes: {
         left: {

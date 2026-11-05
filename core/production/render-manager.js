@@ -244,8 +244,8 @@ async function renderVideo(options = {}) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          events: game.events || (typeof game.getEvents === 'function' ? game.getEvents() : []),
-          winner: game.winner || (typeof game.getResult === 'function' ? game.getResult()?.winner : null)
+          events: (typeof game.getEvents === 'function' ? game.getEvents() : (game.events || (game.engine && game.engine.events) || [])),
+          winner: (typeof game.getResult === 'function' ? game.getResult()?.winner : game.winner) || null
         })
       });
     }, config, options.quality || 0.82, clipStartTime, clipDuration, options.theme || config.theme || 'dark');

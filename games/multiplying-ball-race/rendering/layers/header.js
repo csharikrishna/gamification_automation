@@ -133,6 +133,92 @@ function drawHeader(renderer, engine) {
     ctx.fillStyle = p < currentN ? tok.header.pipActive : tok.header.pipInactive;
     ctx.fill();
   }
+
+  // 4. Live AI Win Probability Duel Meter
+  const meterW = 190;
+  const meterH = 26;
+  const meterX = w / 2 - meterW / 2;
+  const meterY = 266;
+
+  // Real-time Win Probability Calculation
+  let leftTier = left.currentTier || 0;
+  let rightTier = right.currentTier || 0;
+  let leftBallsCount = (left.balls ? left.balls.length : 0);
+  let rightBallsCount = (right.balls ? right.balls.length : 0);
+
+  let leftTile = left.tiles && left.tiles[leftTier];
+  let rightTile = right.tiles && right.tiles[rightTier];
+  let leftDmgRatio = (leftTile && leftTile.maxHP > 0) ? (1 - leftTile.currentHP / leftTile.maxHP) : 0;
+  let rightDmgRatio = (rightTile && rightTile.maxHP > 0) ? (1 - rightTile.currentHP / rightTile.maxHP) : 0;
+
+  let leftStrength = (leftTier * 120) + (leftDmgRatio * 60) + Math.min(100, leftBallsCount * 1.8);
+  let rightStrength = (rightTier * 120) + (rightDmgRatio * 60) + Math.min(100, rightBallsCount * 1.8);
+  let totalStrength = Math.max(1, leftStrength + rightStrength);
+
+  let leftPct = Math.round((leftStrength / totalStrength) * 100);
+  leftPct = Math.max(8, Math.min(92, leftPct));
+  let rightPct = 100 - leftPct;
+
+  if (engine.winner) {
+    if (engine.winner.isDraw || engine.winner.side === 'draw') {
+      leftPct = 50; rightPct = 50;
+    } else if (engine.winner.side === 'left') {
+      leftPct = 100; rightPct = 0;
+    } else {
+      leftPct = 0; rightPct = 100;
+    }
+  }
+
+  // Pill Backing
+  ctx.beginPath();
+  ctx.roundRect(meterX, meterY, meterW, meterH, 13);
+  ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(8, 14, 26, 0.88)' : 'rgba(241, 245, 249, 0.95)';
+  ctx.fill();
+  ctx.strokeStyle = renderer.theme === 'dark' ? 'rgba(56, 189, 248, 0.35)' : 'rgba(2, 132, 199, 0.28)';
+  ctx.lineWidth = 1.0;
+  ctx.stroke();
+
+  // Left Odds
+  ctx.font = '900 11px "Inter", "Segoe UI", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = tok.lanes.left.color;
+  ctx.fillText(`${leftPct}%`, meterX + 10, meterY + 11);
+
+  // Center "AI WIN" Tag
+  ctx.font = '800 10px "Inter", "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = renderer.theme === 'dark' ? '#38bdf8' : '#0284c7';
+  ctx.fillText('🤖 AI WIN', w / 2, meterY + 11);
+
+  // Right Odds
+  ctx.font = '900 11px "Inter", "Segoe UI", sans-serif';
+  ctx.textAlign = 'right';
+  ctx.fillStyle = tok.lanes.right.color;
+  ctx.fillText(`${rightPct}%`, meterX + meterW - 10, meterY + 11);
+
+  // Micro Duel Bar underneath text
+  const barPad = 12;
+  const barTrackW = meterW - (barPad * 2);
+  const barTrackY = meterY + meterH - 5;
+  const barTrackH = 3;
+
+  ctx.beginPath();
+  ctx.roundRect(meterX + barPad, barTrackY, barTrackW, barTrackH, 1.5);
+  ctx.fillStyle = renderer.theme === 'dark' ? 'rgba(255, 255, 255, 0.10)' : 'rgba(0, 0, 0, 0.08)';
+  ctx.fill();
+
+  const leftBarW = (barTrackW * leftPct) / 100;
+  ctx.beginPath();
+  ctx.roundRect(meterX + barPad, barTrackY, leftBarW, barTrackH, 1.5);
+  ctx.fillStyle = tok.lanes.left.color;
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.roundRect(meterX + barPad + leftBarW, barTrackY, barTrackW - leftBarW, barTrackH, 1.5);
+  ctx.fillStyle = tok.lanes.right.color;
+  ctx.fill();
+
   ctx.restore();
 }
 

@@ -311,7 +311,14 @@ function drawObstaclesAndTiles(renderer, engine) {
         ctx.shadowBlur = 0;
 
         // Crisp Multiplier Rule Label with dark backdrop contrast
-        ctx.font = '950 25px "Inter", "Segoe UI", sans-serif';
+        let displayLabel = tile.label;
+        if (engine.config.isMathShowdown || tile.targetNumber !== undefined) {
+          displayLabel = Math.ceil(tile.currentHP).toLocaleString();
+        } else if (displayLabel && (displayLabel.includes('=') || displayLabel.includes('^'))) {
+          displayLabel = Math.ceil(tile.currentHP).toLocaleString();
+        }
+
+        ctx.font = '950 24px "Inter", "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
 
@@ -320,7 +327,7 @@ function drawObstaclesAndTiles(renderer, engine) {
         ctx.shadowBlur = 6;
         ctx.shadowOffsetY = 1;
         ctx.fillStyle = isActive ? '#ffffff' : 'rgba(255, 255, 255, 0.70)';
-        ctx.fillText(tile.label, tileX + tileW / 2, tile.y);
+        ctx.fillText(displayLabel, tileX + tileW / 2, tile.y);
         ctx.restore();
 
         // D. Attached Collision Kinetic Feedback

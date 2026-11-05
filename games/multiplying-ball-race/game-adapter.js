@@ -36,6 +36,7 @@
         ...config,
         seed: this.seed
       });
+      this.events = this.engine.events;
       this.renderer = null;
     }
 
