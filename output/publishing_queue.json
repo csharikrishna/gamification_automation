@@ -1208,8 +1208,8 @@
   {
     "queueId": "queue_test_clip_01_approval_check",
     "clipId": "test_clip_01_approval_check",
-    "scheduledDate": "2026-11-05",
-    "scheduledTime": "2026-11-05T17:00:00.000Z",
+    "scheduledDate": "2026-11-06",
+    "scheduledTime": "2026-11-06T17:00:00.000Z",
     "status": "READY_TO_PUBLISH",
     "videoPath": "C:\\Users\\cshar\\Downloads\\Gamification\\output\\underdog_slow_composed.mp4",
     "durationSeconds": 20,
@@ -1229,13 +1229,13 @@
     "attempts": 0,
     "lastError": null,
     "failedAt": null,
-    "updatedAt": "2026-11-05T17:42:49.685Z"
+    "updatedAt": "2026-11-06T05:39:52.652Z"
   },
   {
     "queueId": "queue_test_clip_02_approval_check",
     "clipId": "test_clip_02_approval_check",
-    "scheduledDate": "2026-11-07",
-    "scheduledTime": "2026-11-07T17:00:00.000Z",
+    "scheduledDate": "2026-11-08",
+    "scheduledTime": "2026-11-08T17:00:00.000Z",
     "status": "READY_TO_PUBLISH",
     "videoPath": "C:\\Users\\cshar\\Downloads\\Gamification\\output\\underdog_slow_composed.mp4",
     "durationSeconds": 20,
@@ -1255,6 +1255,6 @@
     "attempts": 0,
     "lastError": null,
     "failedAt": null,
-    "updatedAt": "2026-11-05T17:42:49.702Z"
+    "updatedAt": "2026-11-06T05:39:52.666Z"
   }
 ]

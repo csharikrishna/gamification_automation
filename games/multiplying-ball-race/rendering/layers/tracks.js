@@ -7,6 +7,16 @@ function isDefaultThemeColor(color) {
   return c === '#cb72ff' || c === '#c084fc' || c === '#79ef43' || c === '#4ade80' || c === '#7e22ce' || c === '#15803d' || c === '#7c3aed' || c === '#059669';
 }
 
+function hexToRgba(hex, alpha = 1.0) {
+  if (!hex || typeof hex !== 'string') return `rgba(255, 255, 255, ${alpha})`;
+  if (hex.startsWith('rgba') || hex.startsWith('rgb')) return hex;
+  const c = hex.replace('#', '').trim();
+  const r = parseInt(c.slice(0, 2), 16) || 0;
+  const g = parseInt(c.slice(2, 4), 16) || 0;
+  const b = parseInt(c.slice(4, 6), 16) || 0;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 function drawTracks(renderer, engine) {
   const ctx = renderer.ctx;
   const topY = engine.topY;
@@ -25,8 +35,8 @@ function drawTracks(renderer, engine) {
       ...baseTok,
       color: isCustom ? lane.color : baseTok.color,
       accentColor: isCustom ? (lane.accentColor || lane.color) : baseTok.accentColor,
-      borderColor: isCustom ? `${lane.color}59` : baseTok.borderColor,
-      glowColor: isCustom ? (lane.glowColor || `${lane.color}40`) : baseTok.glowColor,
+      borderColor: isCustom ? hexToRgba(lane.color, 0.35) : baseTok.borderColor,
+      glowColor: isCustom ? (lane.glowColor || hexToRgba(lane.color, 0.25)) : baseTok.glowColor,
       subtleBg: baseTok.subtleBg || (isDark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(15, 23, 42, 0.03)')
     };
     const isLeader = renderer.checkRaceLeader(lane, otherLane);

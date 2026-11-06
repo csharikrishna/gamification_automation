@@ -67,6 +67,27 @@ const THEMES = {
       }
     },
     pegs: {
+      active: {
+        fillLight: '#ffffff',
+        fillMid: '#94a3b8',
+        fillDark: '#475569',
+        shadow: 'rgba(0, 0, 0, 0.40)',
+        rim: 'rgba(255, 255, 255, 0.35)'
+      },
+      upcoming: {
+        fillLight: '#475569',
+        fillMid: '#334155',
+        fillDark: '#0f172a',
+        shadow: 'rgba(0, 0, 0, 0.18)',
+        rim: 'rgba(255, 255, 255, 0.08)'
+      },
+      cleared: {
+        fillLight: '#94a3b8',
+        fillMid: '#475569',
+        fillDark: '#1e293b',
+        shadow: 'rgba(0, 0, 0, 0.18)',
+        rim: 'rgba(255, 255, 255, 0.08)'
+      },
       fillLight: '#ffffff',
       fillMid: '#94a3b8',
       fillDark: '#475569',
@@ -74,6 +95,31 @@ const THEMES = {
       rim: 'rgba(255, 255, 255, 0.40)'
     },
     tiles: {
+      active: {
+        pylonBg: '#181e2e',
+        pylonBorder: 'rgba(255, 255, 255, 0.22)',
+        bodyGrad: ['#0c111e', '#131b2e', '#090d18'],
+        coreGrad: ['#161d30', '#0e1322', '#070a12'],
+        coreGradCritical: ['#222b44', '#141c2e', '#0b0f1a'],
+        border: 'rgba(255, 255, 255, 0.45)',
+        labelColor: '#ffffff',
+        gaugeTrack: 'rgba(4, 7, 14, 0.85)',
+        gaugeBorder: 'rgba(255, 255, 255, 0.12)'
+      },
+      upcoming: {
+        pylonBg: '#0c101a',
+        pylonBorder: 'rgba(255, 255, 255, 0.06)',
+        bodyGrad: ['#0a0e18', '#0e1422', '#070a12'],
+        coreGrad: ['#0c101a', '#080c14', '#05070d'],
+        border: 'rgba(255, 255, 255, 0.08)',
+        labelColor: 'rgba(255, 255, 255, 0.22)',
+        gaugeTrack: 'rgba(4, 7, 14, 0.40)',
+        gaugeBorder: 'rgba(255, 255, 255, 0.05)'
+      },
+      cleared: {
+        thresholdLine: 'rgba(255, 255, 255, 0.20)',
+        pylonAccent: 'rgba(255, 255, 255, 0.35)'
+      },
       pylonBg: '#151b2b',
       pylonBorder: 'rgba(255, 255, 255, 0.20)',
       bodyGrad: ['#0b101c', '#121828', '#090d16'],
@@ -82,6 +128,21 @@ const THEMES = {
       labelColor: '#ffffff',
       labelShadow: 'rgba(0, 0, 0, 0.95)',
       borderDefault: 'rgba(255, 255, 255, 0.25)'
+    },
+    matchupCard: {
+      bg: 'rgba(11, 16, 28, 0.96)',
+      border: 'rgba(255, 255, 255, 0.16)',
+      shadow: 'rgba(0, 0, 0, 0.70)',
+      title: '#ffffff',
+      subtitle: '#ffd700',
+      teamBoxBg: 'rgba(14, 19, 32, 0.92)',
+      teamBoxBorder: 'rgba(255, 255, 255, 0.12)',
+      objectiveBg: 'rgba(255, 255, 255, 0.06)',
+      objectiveBorder: 'rgba(255, 255, 255, 0.10)',
+      objectiveText: 'rgba(255, 255, 255, 0.88)',
+      pillBg: 'rgba(255, 215, 0, 0.14)',
+      pillBorder: 'rgba(255, 215, 0, 0.45)',
+      pillText: '#ffd700'
     },
     balls: {
       shadow: 'rgba(0, 0, 0, 0.45)',
@@ -203,6 +264,31 @@ const THEMES = {
       rim: 'rgba(15, 23, 42, 0.28)'
     },
     tiles: {
+      active: {
+        pylonBg: '#e2e8f0',
+        pylonBorder: 'rgba(15, 23, 42, 0.20)',
+        bodyGrad: ['#ffffff', '#f8fafc', '#f1f5f9'],
+        coreGrad: ['#1e293b', '#0f172a', '#020617'],
+        coreGradCritical: ['#0f172a', '#020617', '#000000'],
+        border: 'rgba(15, 23, 42, 0.25)',
+        labelColor: '#ffffff',
+        gaugeTrack: 'rgba(15, 23, 42, 0.08)',
+        gaugeBorder: 'rgba(15, 23, 42, 0.12)'
+      },
+      upcoming: {
+        pylonBg: '#f8fafc',
+        pylonBorder: 'rgba(15, 23, 42, 0.08)',
+        bodyGrad: ['#f8fafc', '#f1f5f9', '#edf2f7'],
+        coreGrad: ['#f1f5f9', '#e2e8f0', '#cbd5e1'],
+        border: 'rgba(15, 23, 42, 0.08)',
+        labelColor: '#64748b',
+        gaugeTrack: 'rgba(15, 23, 42, 0.04)',
+        gaugeBorder: 'rgba(15, 23, 42, 0.06)'
+      },
+      cleared: {
+        thresholdLine: 'rgba(15, 23, 42, 0.18)',
+        pylonAccent: 'rgba(15, 23, 42, 0.30)'
+      },
       pylonBg: '#f1f5f9',
       pylonBorder: 'rgba(15, 23, 42, 0.12)',
       bodyGrad: ['#f8fafc', '#f1f5f9', '#edf2f7'],
@@ -216,11 +302,26 @@ const THEMES = {
       labelShadow: 'rgba(0, 0, 0, 0.95)',
       borderDefault: 'rgba(15, 23, 42, 0.12)'
     },
+    matchupCard: {
+      bg: '#ffffff',
+      border: 'rgba(15, 23, 42, 0.14)',
+      shadow: 'rgba(15, 23, 42, 0.10)',
+      title: '#0f172a',
+      subtitle: '#b45309',
+      teamBoxBg: '#f8fafc',
+      teamBoxBorder: 'rgba(15, 23, 42, 0.10)',
+      objectiveBg: 'rgba(15, 23, 42, 0.04)',
+      objectiveBorder: 'rgba(15, 23, 42, 0.08)',
+      objectiveText: '#334155',
+      pillBg: 'rgba(217, 119, 6, 0.10)',
+      pillBorder: 'rgba(217, 119, 6, 0.35)',
+      pillText: '#b45309'
+    },
     balls: {
-      shadow: 'rgba(15, 23, 42, 0.35)',
-      contour: 'rgba(15, 23, 42, 0.85)',
+      shadow: 'rgba(15, 23, 42, 0.40)',
+      contour: 'rgba(15, 23, 42, 0.92)',
       specular: 'rgba(255, 255, 255, 0.98)',
-      fresnel: 'rgba(255, 255, 255, 0.40)'
+      fresnel: 'rgba(255, 255, 255, 0.45)'
     },
     reservoir: {
       trayBg: 'rgba(15, 23, 42, 0.03)',

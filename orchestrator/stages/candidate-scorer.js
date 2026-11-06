@@ -12,16 +12,19 @@ function calcLuminance(r, g, b) {
   return a[0] * 0.2126 + a[1] * 0.7152 + a[2] * 0.0722;
 }
 
+function calcContrastRatio(rgbFg, rgbBg) {
+  const lumFg = calcLuminance(rgbFg[0], rgbFg[1], rgbFg[2]);
+  const lumBg = calcLuminance(rgbBg[0], rgbBg[1], rgbBg[2]);
+  const brighter = Math.max(lumFg, lumBg);
+  const darker = Math.min(lumFg, lumBg);
+  return Number(((brighter + 0.05) / (darker + 0.05)).toFixed(2));
+}
+
 function scoreCandidates(simulations, options = {}) {
   const targetDuration = options.targetDuration || 20.0;
   const fps = options.fps || 60;
   const unattendedApproval = options.unattendedApproval || false;
   const scored = [];
-
-  const lumBg = calcLuminance(9, 12, 21); // #090c15 arena background
-  const lumText = calcLuminance(255, 255, 255); // #ffffff primary text
-  const measuredRatio = Number(((lumText + 0.05) / (lumBg + 0.05)).toFixed(2));
-  const contrastPass = measuredRatio >= 7.0; // WCAG AAA requirement
 
   for (const sim of simulations) {
     const totalEvents = (sim.events || []).length;
@@ -79,15 +82,15 @@ function scoreCandidates(simulations, options = {}) {
     const finishDecidedStatus = (sim.winner && sim.winner !== 'DRAW') ? 'PASS' : 'FAIL';
 
     // 4. Winner Ground-Truth Enforcement
-    const expectedWinner = sim.config.expectedWinner;
+    const expectedWinner = sim.config?.expectedWinner;
     const winnerGroundTruth = (!expectedWinner || sim.winner === expectedWinner) ? 'PASS' : 'FAIL';
 
     // 5. Narrative Role Ground-Truth Enforcement
     let narrativeRoleTruth = 'PASS';
     let narrativeRoleReason = null;
     if (sim.narrativeRole === 'UNDERDOG_EXPONENTIAL_WIN') {
-      const leftStart = sim.config.lanes.left.startBalls;
-      const rightStart = sim.config.lanes.right.startBalls;
+      const leftStart = sim.config?.lanes?.left?.startBalls ?? 1;
+      const rightStart = sim.config?.lanes?.right?.startBalls ?? 12;
       const winnerStart = sim.winner === 'MULTIPLY' ? leftStart : rightStart;
       const loserStart = sim.winner === 'MULTIPLY' ? rightStart : leftStart;
       const winnerEarlyDeficit = sim.winner === 'MULTIPLY' ? sim.maxEarlyLeftDeficit : sim.maxEarlyRightDeficit;
@@ -142,16 +145,58 @@ function scoreCandidates(simulations, options = {}) {
     const reconciledSum = Number((hookDur + gameplayDur + celebrationDur).toFixed(2));
     const timingReconciled = (reconciledSum === targetDuration) ? 'PASS' : 'FAIL';
 
-    // 7. Visual Readability & Contrast
+    // 7. Visual Readability & Theme-Specific Contrast
+    const simTheme = options.theme || sim.config?.theme || 'dark_arcade';
+    const isLight = (simTheme === 'light' || simTheme === 'light_clean');
+
+    // Measure relevant actual theme-specific foreground/background combinations
+    // 1. Primary text on arena background
+    // 2. Scorecard numeral on scorecard background
+    // 3. Header title on header bar chassis
+    // 4. Secondary meta label on card surface
+    const contrastPairs = isLight
+      ? [
+          { element: 'primary_text_on_card', fg: [15, 23, 42], bg: [255, 255, 255], fgHex: '#0f172a', bgHex: '#ffffff' },
+          { element: 'header_title_on_bar', fg: [15, 23, 42], bg: [241, 245, 249], fgHex: '#0f172a', bgHex: '#f1f5f9' },
+          { element: 'score_numeral_on_card', fg: [15, 23, 42], bg: [255, 255, 255], fgHex: '#0f172a', bgHex: '#ffffff' },
+          { element: 'secondary_label_on_card', fg: [71, 85, 105], bg: [255, 255, 255], fgHex: '#475569', bgHex: '#ffffff' }
+        ]
+      : [
+          { element: 'primary_text_on_bg', fg: [255, 255, 255], bg: [9, 12, 21], fgHex: '#ffffff', bgHex: '#090c15' },
+          { element: 'header_title_on_bar', fg: [255, 255, 255], bg: [12, 16, 29], fgHex: '#ffffff', bgHex: '#0c101d' },
+          { element: 'score_numeral_on_card', fg: [255, 255, 255], bg: [14, 19, 34], fgHex: '#ffffff', bgHex: '#0e1322' },
+          { element: 'secondary_label_on_card', fg: [226, 232, 240], bg: [14, 19, 34], fgHex: '#e2e8f0', bgHex: '#0e1322' }
+        ];
+
+    const evaluatedPairs = contrastPairs.map(p => {
+      const ratio = calcContrastRatio(p.fg, p.bg);
+      return {
+        element: p.element,
+        foreground: p.fgHex,
+        background: p.bgHex,
+        ratio,
+        meetsAAA: ratio >= 7.0
+      };
+    });
+
+    const minRatio = Math.min(...evaluatedPairs.map(p => p.ratio));
+    const contrastPass = evaluatedPairs.every(p => p.meetsAAA);
+
     const contrastRatio = {
-      measuredRatio,
+      theme: isLight ? 'light_clean' : 'dark_arcade',
+      measuredRatio: minRatio,
       thresholdAAA: 7.0,
       standard: 'WCAG_2.1_AAA',
-      status: contrastPass ? 'PASS' : 'FAIL'
+      status: contrastPass ? 'PASS' : 'FAIL',
+      evaluatedPairs
     };
     const fontLegibility = {
       status: 'NOT_CHECKED',
       note: 'Requires human visual evaluation / OCR rather than automated Boolean assumption'
+    };
+    const subjectiveAesthetics = {
+      status: 'NOT_CHECKED',
+      note: 'Aesthetic appeal, visual pacing, and artistic quality reserved for human creative review'
     };
 
     // 8. Vault uniqueness check
@@ -207,8 +252,11 @@ function scoreCandidates(simulations, options = {}) {
       visualReadability: {
         resolution: '1080x1920',
         fps: fps,
+        theme: isLight ? 'light_clean' : 'dark_arcade',
         contrastRatio,
-        fontLegibility
+        fontLegibility,
+        subjectiveAesthetics,
+        certificationScope: 'AUTOMATED_CONTRAST_ONLY (A contrast check does not claim complete visual certification)'
       },
       narrativeStructure: {
         format: 'FULL_MATCH',
@@ -238,7 +286,7 @@ function scoreCandidates(simulations, options = {}) {
       endTime: targetDuration,
       targetDuration,
       title: sim.title,
-      hookText: sim.config.hookText,
+      hookText: sim.config?.hookText || '',
       config: sim.config,
       simOutcome: sim,
       evaluation,

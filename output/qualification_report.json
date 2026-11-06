@@ -1,17 +1,17 @@
 {
-  "generatedAt": "2026-11-05T17:45:54.306Z",
+  "generatedAt": "2026-11-06T05:57:57.692Z",
   "verdict": "100% CERTIFIED FOR PRODUCTION",
   "passedChecks": 12,
   "totalChecks": 12,
   "profiling": {
-    "maxFrameTimeMs": "4.23",
-    "avgFrameTimeMs": "0.90",
+    "maxFrameTimeMs": "3.99",
+    "avgFrameTimeMs": "0.97",
     "peakMemoryMb": "11.62",
     "growthPerFrameBytes": 53.06,
     "continuous3000PeakHeapMb": 11.62,
     "multiCycleRepeatedRunsCount": 10,
     "multiCycleStartHeapMb": 11.65,
-    "multiCycleEndHeapMb": 11.69,
+    "multiCycleEndHeapMb": 11.7,
     "multiCycleHeapGrowthMb": 0.05
   },
   "visualInspection": {
