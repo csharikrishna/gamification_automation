@@ -1,0 +1,31 @@
+{
+  "id": "knife_boss_reversal",
+  "title": "🍎 14 KNIVES BOSS STAGE · REVERSING ROTATION",
+  "subtitle": "Direction flips every 4 seconds · 3 juicy apples on the perimeter!",
+  "gameType": "knife_hit",
+  "theme": "light_clean",
+  "durationProfile": "STANDARD",
+  "durationSeconds": 20.0,
+  "fps": 60,
+  "seed": 777,
+  "targetKnives": 14,
+  "hazardKnives": 0,
+  "spinProfile": "reversal",
+  "baseSpinSpeed": 1.9,
+  "gameSpecific": {
+    "targetKnives": 14,
+    "hazardKnives": 0,
+    "appleCount": 3,
+    "spinProfile": "reversal",
+    "baseSpinSpeed": 1.9,
+    "reversalInterval": 3.8,
+    "throwCadence": 1.15,
+    "knifeSpeed": 2800,
+    "safetyMargin": 0.20
+  },
+  "metadata": {
+    "youtubeTitle": "Insane Reversing Target + 3 Apple Slices! 🍎🎯 #shorts #knifehit",
+    "description": "The boss target reverses direction mid-spin! Watch the satisfying precision knife throws and juicy apple slices! #asmr #oddlysatisfying #knifehit #shorts",
+    "tags": ["knife hit", "apple slice", "satisfying", "boss stage", "shorts"]
+  }
+}

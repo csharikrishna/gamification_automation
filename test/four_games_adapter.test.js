@@ -85,6 +85,17 @@ const gamesToTest = [
       targetScore: 200,
       handicapFruits: 4
     }
+  },
+  {
+    type: 'knife_hit',
+    name: 'Knife Hit Trick Shot',
+    config: {
+      gameType: 'knife_hit',
+      durationSeconds: 3,
+      fps: 60,
+      targetKnives: 8,
+      hazardKnives: 2
+    }
   }
 ];
 

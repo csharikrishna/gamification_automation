@@ -1,0 +1,32 @@
+{
+  "id": "knife_hazard_panic",
+  "title": "⚡ HAZARD SPIKE SURVIVAL · 4 EMBEDDED OBSTACLES",
+  "subtitle": "Narrow clearances · High-stakes needle threading · Zero margin for error",
+  "gameType": "knife_hit",
+  "theme": "dark_arcade",
+  "durationProfile": "STANDARD",
+  "durationSeconds": 20.0,
+  "fps": 60,
+  "seed": 9090,
+  "targetKnives": 12,
+  "hazardKnives": 4,
+  "spinProfile": "wave",
+  "baseSpinSpeed": 1.75,
+  "gameSpecific": {
+    "targetKnives": 12,
+    "hazardKnives": 4,
+    "appleCount": 2,
+    "spinProfile": "wave",
+    "baseSpinSpeed": 1.75,
+    "spinAmp": 0.9,
+    "spinFreq": 0.5,
+    "throwCadence": 1.25,
+    "knifeSpeed": 2800,
+    "safetyMargin": 0.19
+  },
+  "metadata": {
+    "youtubeTitle": "Threading Needles Between Hazard Spikes! 😱 High Tension #shorts #knifehit",
+    "description": "4 pre-seeded hazard blades already on the wood! Can the trick shot AI thread every single blade into micro-gaps? #satisfying #asmr #knifehit #shorts",
+    "tags": ["knife hit", "precision gaming", "hazard spikes", "tension", "shorts"]
+  }
+}

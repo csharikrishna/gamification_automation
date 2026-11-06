@@ -1,0 +1,32 @@
+{
+  "id": "knife_target_sprint",
+  "title": "🎯 10 KNIVES SPEED TRICK SHOT · WOODEN BOSS",
+  "subtitle": "High-velocity wave spin · Precision gap threading · Can we stick all 10 blades?",
+  "gameType": "knife_hit",
+  "theme": "dark_arcade",
+  "durationProfile": "QUICK",
+  "durationSeconds": 14.0,
+  "fps": 60,
+  "seed": 2026,
+  "targetKnives": 10,
+  "hazardKnives": 0,
+  "spinProfile": "wave",
+  "baseSpinSpeed": 2.2,
+  "gameSpecific": {
+    "targetKnives": 10,
+    "hazardKnives": 0,
+    "appleCount": 2,
+    "spinProfile": "wave",
+    "baseSpinSpeed": 2.2,
+    "spinAmp": 0.8,
+    "spinFreq": 0.65,
+    "throwCadence": 1.1,
+    "knifeSpeed": 2800,
+    "safetyMargin": 0.22
+  },
+  "metadata": {
+    "youtubeTitle": "Satisfying 10-Knife Trick Shot Challenge! 🎯 ASMR #shorts #knifehit",
+    "description": "Can our precision trick shot AI embed all 10 blades into the rotating target without clashing? Oddly satisfying blade thuds! #asmr #knifehit #satisfying #shorts",
+    "tags": ["knife hit", "asmr", "satisfying", "trick shot", "gaming", "shorts"]
+  }
+}

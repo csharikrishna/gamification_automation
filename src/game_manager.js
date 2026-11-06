@@ -18,6 +18,7 @@
   let _MarbleRunGame = typeof MarbleRunGame !== 'undefined' ? MarbleRunGame : null;
   let _TetrisGame = typeof TetrisBurstGame !== 'undefined' ? (TetrisBurstGame.TetrisBurstGame || TetrisBurstGame) : null;
   let _SuikaGame = typeof SuikaBurstGame !== 'undefined' ? (SuikaBurstGame.SuikaBurstGame || SuikaBurstGame) : null;
+  let _KnifeHitGame = typeof KnifeHitBurstGame !== 'undefined' ? (KnifeHitBurstGame.KnifeHitBurstGame || KnifeHitBurstGame) : null;
 
   if (typeof require !== 'undefined') {
     try {
@@ -30,12 +31,13 @@
       if (!_MarbleRunGame) _MarbleRunGame = require('./games/marble_run').MarbleRunGame;
       if (!_TetrisGame) _TetrisGame = require('../games/canvas-arcade/game-adapter').TetrisBurstGame;
       if (!_SuikaGame) _SuikaGame = require('../games/suika-game/game-adapter').SuikaBurstGame;
+      if (!_KnifeHitGame) _KnifeHitGame = require('../games/knife-hit/game-adapter').KnifeHitBurstGame;
     } catch (e) {}
   }
 
   class GameManager {
     static getSupportedGames() {
-      return ['multi_race', 'mega_plinko', 'sumo_arena', 'brick_breaker', 'marble_run', 'canvas_tetris'];
+      return ['multi_race', 'mega_plinko', 'sumo_arena', 'brick_breaker', 'marble_run', 'canvas_tetris', 'suika_game', 'knife_hit'];
     }
 
     static createGame(config) {
@@ -47,6 +49,7 @@
       let gameType = rawType;
       if (rawType === 'tetris' || rawType === 'tetris_burst' || rawType === 'canvas_tetris') gameType = 'canvas_tetris';
       if (rawType === 'suika' || rawType === 'suika_game' || rawType === 'fruits_maker' || rawType === 'fruit_merge') gameType = 'suika_game';
+      if (rawType === 'knife' || rawType === 'knife_hit' || rawType === 'knifehit') gameType = 'knife_hit';
       const seed = config.seed ?? 1337;
 
       if (gameType === 'mega_plinko' && _MegaPlinkoGame) {
@@ -61,6 +64,8 @@
         return new _TetrisGame(config, seed);
       } else if (gameType === 'suika_game' && _SuikaGame) {
         return new _SuikaGame(config, seed);
+      } else if (gameType === 'knife_hit' && _KnifeHitGame) {
+        return new _KnifeHitGame(config, seed);
       } else if (gameType === 'multi_race') {
         if (_MultiRaceAdapter) return new _MultiRaceAdapter(config, seed);
         if (_SimulationEngine) {
