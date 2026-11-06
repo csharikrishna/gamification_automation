@@ -103,13 +103,15 @@ class ConfigValidator {
 
     // 4. Game Type Validation
     const gameType = config.gameType || config.type || 'multi_race';
-    const supportedTypes = ['multi_race', 'mega_plinko', 'sumo_arena', 'brick_breaker', 'marble_run'];
+    const supportedTypes = ['multi_race', 'mega_plinko', 'sumo_arena', 'brick_breaker', 'marble_run', 'canvas_tetris'];
     if (!supportedTypes.includes(gameType)) {
       errors.push(`Unsupported gameType "${gameType}". Supported: ${supportedTypes.join(', ')}.`);
     }
 
     if (gameType === 'multi_race') {
       this._validateMultiRace(config, errors, warnings);
+    } else if (gameType === 'canvas_tetris') {
+      this._validateTetris(config, errors, warnings);
     }
 
     // 5. Physics Profile Validation (Optional Overrides)
@@ -204,6 +206,29 @@ class ConfigValidator {
             errors.push(`Invalid hpTier at index ${idx}: ${hp}. Must be positive number.`);
           }
         });
+      }
+    }
+  }
+
+  static _validateTetris(config, errors, warnings) {
+    if (config.targetLines !== undefined) {
+      if (typeof config.targetLines !== 'number' || config.targetLines < 1 || config.targetLines > 100) {
+        errors.push(`Invalid targetLines (${config.targetLines}). Must be an integer between 1 and 100.`);
+      }
+    }
+    if (config.startingLevel !== undefined) {
+      if (typeof config.startingLevel !== 'number' || config.startingLevel < 1 || config.startingLevel > 15) {
+        errors.push(`Invalid startingLevel (${config.startingLevel}). Must be an integer between 1 and 15.`);
+      }
+    }
+    if (config.garbageRows !== undefined) {
+      if (typeof config.garbageRows !== 'number' || config.garbageRows < 0 || config.garbageRows > 12) {
+        errors.push(`Invalid garbageRows (${config.garbageRows}). Must be an integer between 0 and 12.`);
+      }
+    }
+    if (config.pace !== undefined) {
+      if (typeof config.pace !== 'number' || config.pace < 1 || config.pace > 10) {
+        errors.push(`Invalid pace (${config.pace}). Must be an integer between 1 and 10.`);
       }
     }
   }

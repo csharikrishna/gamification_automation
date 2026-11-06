@@ -6,6 +6,7 @@ let _MegaPlinkoGame = null;
 let _SumoArenaGame = null;
 let _BrickBreakerGame = null;
 let _MarbleRunGame = null;
+let _TetrisGame = null;
 
 try {
   _MultiRaceAdapter = require('../games/multiplying-ball-race/game-adapter').MultiRaceAdapter;
@@ -13,6 +14,7 @@ try {
   _SumoArenaGame = require('../games/sumo-battle-royale/game-adapter').SumoArenaGame;
   _BrickBreakerGame = require('../games/neon-brick-breaker/game-adapter').BrickBreakerGame;
   _MarbleRunGame = require('../games/marble-run/game-adapter').MarbleRunGame;
+  _TetrisGame = require('../games/canvas-arcade/game-adapter').TetrisBurstGame;
 } catch (err) {
   // Graceful fallback for browser/studio contexts
 }
@@ -24,7 +26,8 @@ class GameRegistry {
       { id: 'mega_plinko', name: 'Mega Plinko', alias: 'mega-plinko', status: 'ADAPTED' },
       { id: 'sumo_arena', name: 'Sumo Battle Royale', alias: 'sumo-battle-royale', status: 'ADAPTED' },
       { id: 'brick_breaker', name: 'Neon Brick Breaker', alias: 'neon-brick-breaker', status: 'ADAPTED' },
-      { id: 'marble_run', name: 'Rube Goldberg Marble Run', alias: 'marble-run', status: 'ADAPTED' }
+      { id: 'marble_run', name: 'Rube Goldberg Marble Run', alias: 'marble-run', status: 'ADAPTED' },
+      { id: 'canvas_tetris', name: 'Canvas Arcade Tetris', alias: 'canvas-arcade-tetris', status: 'ADAPTED' }
     ];
   }
 
@@ -36,6 +39,7 @@ class GameRegistry {
     if (clean === 'sumo_battle_royale' || clean === 'sumo_arena' || clean === 'sumo') return 'sumo_arena';
     if (clean === 'neon_brick_breaker' || clean === 'brick_breaker' || clean === 'bricks') return 'brick_breaker';
     if (clean === 'marble_run' || clean === 'marble' || clean === 'marblerun') return 'marble_run';
+    if (clean === 'canvas_tetris' || clean === 'tetris' || clean === 'tetris_burst' || clean === 'tetris_arcade') return 'canvas_tetris';
     return clean;
   }
 
@@ -64,6 +68,10 @@ class GameRegistry {
       case 'marble_run':
         if (!_MarbleRunGame) _MarbleRunGame = require('../games/marble-run/game-adapter').MarbleRunGame;
         return new _MarbleRunGame(config, seed);
+
+      case 'canvas_tetris':
+        if (!_TetrisGame) _TetrisGame = require('../games/canvas-arcade/game-adapter').TetrisBurstGame;
+        return new _TetrisGame(config, seed);
 
       default:
         throw new Error(`GameRegistry: Unsupported or unadapted game type "${rawType}".`);

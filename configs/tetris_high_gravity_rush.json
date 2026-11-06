@@ -1,0 +1,21 @@
+{
+  "id": "tetris_high_gravity_rush",
+  "gameType": "canvas_tetris",
+  "title": "🔥 LEVEL 6 GRAVITY RUSH · LIGHTNING DROP 🔥",
+  "subtitle": "Max drop velocity! Autopilot reflex showdown · Target 12 lines",
+  "durationSeconds": 20,
+  "durationProfile": "STANDARD",
+  "fps": 60,
+  "theme": "dark_arcade",
+  "seed": 303,
+  "targetLines": 12,
+  "startingLevel": 6,
+  "garbageRows": 0,
+  "pace": 2,
+  "metadata": {
+    "youtubeTitle": "Level 6 Instant Gravity Tetris! Can AI Survive? ⚡ #shorts #tetris #insane",
+    "description": "Pieces fall in fractions of a second at Level 6! Watch the algorithm calculate wall kicks and instant locks! #tetris #insane #speedrun #shorts",
+    "pinnedComment": "What level can you survive in Tetris? Drop your high score below! 🏆",
+    "tags": ["tetris", "insane speed", "gaming", "ai", "high gravity", "shorts"]
+  }
+}

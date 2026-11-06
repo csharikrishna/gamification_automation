@@ -16,6 +16,7 @@
   let _SumoArenaGame = typeof SumoArenaGame !== 'undefined' ? SumoArenaGame : null;
   let _BrickBreakerGame = typeof BrickBreakerGame !== 'undefined' ? BrickBreakerGame : null;
   let _MarbleRunGame = typeof MarbleRunGame !== 'undefined' ? MarbleRunGame : null;
+  let _TetrisGame = typeof TetrisBurstGame !== 'undefined' ? (TetrisBurstGame.TetrisBurstGame || TetrisBurstGame) : null;
 
   if (typeof require !== 'undefined') {
     try {
@@ -26,12 +27,13 @@
       if (!_SumoArenaGame) _SumoArenaGame = require('./games/sumo_arena').SumoArenaGame;
       if (!_BrickBreakerGame) _BrickBreakerGame = require('./games/brick_breaker').BrickBreakerGame;
       if (!_MarbleRunGame) _MarbleRunGame = require('./games/marble_run').MarbleRunGame;
+      if (!_TetrisGame) _TetrisGame = require('../games/canvas-arcade/game-adapter').TetrisBurstGame;
     } catch (e) {}
   }
 
   class GameManager {
     static getSupportedGames() {
-      return ['multi_race', 'mega_plinko', 'sumo_arena', 'brick_breaker', 'marble_run'];
+      return ['multi_race', 'mega_plinko', 'sumo_arena', 'brick_breaker', 'marble_run', 'canvas_tetris'];
     }
 
     static createGame(config) {
@@ -39,7 +41,8 @@
         return _GameRegistry.createGame(config);
       }
 
-      const gameType = config.gameType || config.type || 'multi_race';
+      const rawType = config.gameType || config.type || 'multi_race';
+      const gameType = (rawType === 'tetris' || rawType === 'tetris_burst' || rawType === 'canvas_tetris') ? 'canvas_tetris' : rawType;
       const seed = config.seed ?? 1337;
 
       if (gameType === 'mega_plinko' && _MegaPlinkoGame) {
@@ -50,6 +53,8 @@
         return new _BrickBreakerGame(config, seed);
       } else if (gameType === 'marble_run' && _MarbleRunGame) {
         return new _MarbleRunGame(config, seed);
+      } else if (gameType === 'canvas_tetris' && _TetrisGame) {
+        return new _TetrisGame(config, seed);
       } else if (gameType === 'multi_race') {
         if (_MultiRaceAdapter) return new _MultiRaceAdapter(config, seed);
         if (_SimulationEngine) {

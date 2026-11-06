@@ -62,6 +62,17 @@ const gamesToTest = [
       fps: 60,
       marbleCount: 6
     }
+  },
+  {
+    type: 'canvas_tetris',
+    name: 'Canvas Arcade Tetris',
+    config: {
+      gameType: 'canvas_tetris',
+      durationSeconds: 3,
+      fps: 60,
+      targetLines: 8,
+      startingLevel: 1
+    }
   }
 ];
 
