@@ -1,21 +1,21 @@
 {
   "id": "tetris_sprint_10lines",
   "gameType": "canvas_tetris",
-  "title": "🐢 SLOW & STEADY SPRINT · TARGET: 3 LINES 🐢",
-  "subtitle": "Can slow and steady win this race? Watch the master at work!",
+  "title": "⚡ SLOW & STEADY SPRINT · 2 LINE ESCAPE ⚡",
+  "subtitle": "Relaxing ASMR piece placement · Can AI clear 2 lines?",
   "durationSeconds": 14,
   "durationProfile": "QUICK",
   "fps": 60,
   "theme": "dark_arcade",
   "seed": 101,
-  "targetLines": 3,
+  "targetLines": 2,
   "startingLevel": 1,
-  "garbageRows": 0,
+  "garbageRows": 2,
   "pace": 2,
   "metadata": {
-    "youtubeTitle": "Slow & Steady Wins The Race! 🐢 Autonomous Tetris #shorts #tetris #gaming",
-    "description": "Watch the methodical Pierre Dellacherie heuristic AI place every tetromino with calm precision! #tetris #speedrun #ai #shorts",
-    "pinnedComment": "Do you prefer fast and reckless or slow and steady? Let us know! 👇",
-    "tags": ["tetris", "slow and steady", "gaming", "ai", "autopilot", "shorts"]
+    "youtubeTitle": "Oddly Satisfying Tetris AI: 2 Line Escape! 🧩 #shorts #satisfying #tetris",
+    "description": "Watch the algorithm calmly solve the puzzle row by row! No panic, just pure precision. #tetris #oddlysatisfying #gaming #shorts",
+    "pinnedComment": "Which piece placement was your favorite? 👇",
+    "tags": ["tetris", "satisfying", "asmr", "puzzle", "oddlysatisfying", "shorts"]
   }
 }

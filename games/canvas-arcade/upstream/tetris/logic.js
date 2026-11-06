@@ -16,7 +16,7 @@
   const MAX_LOCK_RESETS = 15;
   const DAS = 10; // steps before a held direction auto-repeats
   const ARR = 2; // steps between repeats
-  const SOFT_DROP_INTERVAL = 2;
+  const DEFAULT_SOFT_DROP_INTERVAL = 6;
   const LINE_POINTS = [0, 100, 300, 500, 800];
   const SPAWN_X = 3;
   const SPAWN_Y = 1;
@@ -218,6 +218,7 @@
       queue: [],
       lines: 0,
       level: options.startingLevel || 1,
+      softDropInterval: options.softDropInterval !== undefined ? options.softDropInterval : DEFAULT_SOFT_DROP_INTERVAL,
       gravityCounter: 0,
       lockCounter: 0,
       lockResets: 0,
@@ -366,8 +367,9 @@
     }
 
     const softDrop = input.held && input.held.has('down');
+    const softInterval = s.softDropInterval !== undefined ? s.softDropInterval : DEFAULT_SOFT_DROP_INTERVAL;
     const interval = softDrop
-      ? Math.min(SOFT_DROP_INTERVAL, gravityInterval(s.level))
+      ? Math.min(softInterval, gravityInterval(s.level))
       : gravityInterval(s.level);
     s.gravityCounter += 1;
     if (s.gravityCounter >= interval) {

@@ -8,7 +8,7 @@
   "fps": 60,
   "theme": "light_clean",
   "seed": 202,
-  "targetLines": 6,
+  "targetLines": 4,
   "startingLevel": 2,
   "garbageRows": 4,
   "pace": 2,

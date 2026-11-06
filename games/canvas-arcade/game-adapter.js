@@ -123,12 +123,25 @@
       const reqTheme = config.theme === 'light' || config.theme === 'light_clean' ? 'light_clean' : 'dark_arcade';
       this.theme = reqTheme;
 
+      // Pacing configuration based on pace setting (1: Hypnotic/Relaxing, 2: Standard Slow & Steady, 3+: Brisk)
+      const softDropInterval = this.pace === 1 ? 8 : (this.pace === 2 ? 6 : 4);
+      const thinkDelay = this.pace === 1 ? 18 : (this.pace === 2 ? 14 : 8);
+      const moveDelay = this.pace === 1 ? 10 : (this.pace === 2 ? 8 : 4);
+      const groundDelay = this.pace === 1 ? 16 : (this.pace === 2 ? 12 : 6);
+
       // Instantiate upstream Tetris state & autopilot
       this.state = createTetris(this.rng, {
         startingLevel: this.startingLevel,
-        garbageRows: this.garbageRows
+        garbageRows: this.garbageRows,
+        softDropInterval
       });
-      this.pilot = tetrisPilot({ pace: this.pace, mode: 'steady' });
+      this.pilot = tetrisPilot({
+        pace: this.pace,
+        mode: 'steady',
+        thinkDelay,
+        moveDelay,
+        groundDelay
+      });
       this.targetAchieved = false;
       this.targetClearedTime = null;
 

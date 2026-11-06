@@ -78,11 +78,16 @@
     let plan = null;
     let delay = 0;
     const mode = (config && config.mode) || 'steady';
+    const thinkDelay = (config && config.thinkDelay) !== undefined ? config.thinkDelay : 14;
+    const moveDelay = (config && config.moveDelay) !== undefined ? config.moveDelay : 8;
+    const groundDelay = (config && config.groundDelay) !== undefined ? config.groundDelay : 12;
+    let groundedFrames = 0;
 
     return function(s) {
       if (plan === null || (s.events && s.events.includes('lock'))) {
         plan = bestPlan(s);
-        delay = mode === 'steady' ? 4 : 1;
+        delay = mode === 'steady' ? thinkDelay : 1;
+        groundedFrames = 0;
       }
 
       if (delay > 0) {
@@ -92,13 +97,13 @@
 
       // 1. Rotate to planned orientation
       if (s.piece.rot !== plan.rot) {
-        delay = mode === 'steady' ? 3 : 1;
+        delay = mode === 'steady' ? moveDelay : 1;
         return pilotFrame(['up']);
       }
 
       // 2. Slide horizontally to planned column
       if (s.piece.x !== plan.x) {
-        delay = mode === 'steady' ? 3 : 1;
+        delay = mode === 'steady' ? moveDelay : 1;
         return pilotFrame([s.piece.x < plan.x ? 'right' : 'left']);
       }
 
@@ -106,9 +111,14 @@
       if (mode === 'steady') {
         const onGround = !fits(s.board, { ...s.piece, y: s.piece.y + 1 });
         if (onGround) {
-          plan = null;
-          return pilotFrame(['action']); // lock once landed on ground
+          groundedFrames++;
+          if (groundedFrames >= groundDelay) {
+            plan = null;
+            return pilotFrame(['action']); // lock after resting on ground
+          }
+          return pilotFrame(); // rest in socket visibly before locking
         }
+        groundedFrames = 0;
         return pilotFrame([], ['down']); // smooth, steady soft drop
       }
 
