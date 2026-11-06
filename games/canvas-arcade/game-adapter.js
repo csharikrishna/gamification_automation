@@ -128,7 +128,9 @@
         startingLevel: this.startingLevel,
         garbageRows: this.garbageRows
       });
-      this.pilot = tetrisPilot(this.pace);
+      this.pilot = tetrisPilot({ pace: this.pace, mode: 'steady' });
+      this.targetAchieved = false;
+      this.targetClearedTime = null;
 
       // Tracking metrics
       this.tetrisCount = 0;
@@ -145,6 +147,9 @@
     }
 
     step(deltaTime = 1 / 60) {
+      const victoryHoldDuration = 2.8;
+      const matchClimaxTime = Math.max(3.0, this.durationSeconds - victoryHoldDuration);
+
       if (this.finished) {
         this.simTime += deltaTime;
         this.frameIndex++;
@@ -205,21 +210,21 @@
         }
       }
 
-      // Check Target Lines Win Condition
-      if (!this.finished && this.state.lines >= this.targetLines) {
-        this.finished = true;
-        this.finishReason = 'TARGET_LINES_REACHED';
-        this.finishTime = this.simTime;
+      // Check Target Lines Milestone during active match
+      if (!this.targetAchieved && this.state.lines >= this.targetLines) {
+        this.targetAchieved = true;
+        this.targetClearedTime = this.simTime;
         this.actionFeed.unshift({ text: '🏆 TARGET CLEARED! VICTORY!', color: '#ffd700', time: this.simTime });
         this._logAudioEvent('celebration', 987.77, 0.6, 1.0);
       }
 
-      // Check Duration Limit
-      if (!this.finished && this.simTime >= this.durationSeconds) {
+      // Match Climax: continuous active gameplay until final 2.8s
+      if (!this.finished && this.simTime >= matchClimaxTime) {
         this.finished = true;
-        this.finishReason = 'TIME_LIMIT_REACHED';
         this.finishTime = this.simTime;
-        this._logAudioEvent('timeout_draw', 160, 0.4, 0.7);
+        this.finishReason = (this.targetAchieved || this.state.lines >= this.targetLines)
+          ? 'TARGET_LINES_REACHED'
+          : 'TIME_LIMIT_REACHED';
       }
 
       // Trim action feed
@@ -615,12 +620,13 @@
       ctx.fillStyle = pal.textPrimary;
       ctx.font = '900 26px Inter, system-ui, sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText('TETRIS AUTONOMOUS SPRINT', cardX + 34, top + 46);
+      ctx.fillText('SLOW & STEADY TETRIS SPRINT', cardX + 34, top + 46);
 
-      ctx.fillStyle = pal.accentCyan;
+      ctx.fillStyle = this.targetAchieved ? pal.accentGold : pal.accentCyan;
       ctx.font = '800 18px Inter, system-ui, sans-serif';
       ctx.textAlign = 'right';
-      ctx.fillText(`TARGET: CLEAR ${this.targetLines} LINES`, cardX + cardW - 34, top + 46);
+      const rightText = this.targetAchieved ? '🏆 TARGET REACHED! BONUS RUN 🏆' : `TARGET: CLEAR ${this.targetLines} LINES`;
+      ctx.fillText(rightText, cardX + cardW - 34, top + 46);
 
       // Progress Bar towards target lines
       const pbX = cardX + 34;
@@ -834,19 +840,19 @@
       ctx.restore();
 
       // Card Header
-      const isVictory = this.finishReason === 'TARGET_LINES_REACHED';
+      const isVictory = this.finishReason === 'TARGET_LINES_REACHED' || this.targetAchieved;
       ctx.fillStyle = isVictory ? pal.accentGold : pal.accentMagenta;
       ctx.font = '950 42px Inter, system-ui, sans-serif';
       ctx.textAlign = 'center';
-      const mainTitle = isVictory ? '🏆 CHALLENGE COMPLETED! 🏆' : (this.finishReason === 'TOPPED_OUT' ? '⚠️ MATRIX LOCKOUT' : '⏱️ TIME LIMIT REACHED');
+      const mainTitle = isVictory ? '🏆 SLOW & STEADY WINS! 🏆' : (this.finishReason === 'TOPPED_OUT' ? '⚠️ MATRIX LOCKOUT' : '⏱️ TIME LIMIT REACHED');
       ctx.fillText(mainTitle, 540, my + 80);
 
       // Deciding Reason
       ctx.fillStyle = pal.textPrimary;
       ctx.font = '900 24px Inter, system-ui, sans-serif';
       const reasonText = isVictory
-        ? `CLEARED ALL ${this.targetLines} LINES IN ${this.finishTime?.toFixed(2)}s!`
-        : `CLEARED ${this.state.lines} / ${this.targetLines} LINES`;
+        ? `METHODICAL AI CLEARED TARGET WITH ${this.state.lines} LINES!`
+        : `CLEARED ${this.state.lines} / ${this.targetLines} LINES BEFORE TIMEOUT`;
       ctx.fillText(reasonText, 540, my + 130);
 
       // Comparable Final Stats Grid

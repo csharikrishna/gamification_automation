@@ -4,14 +4,14 @@
 (function(root, factory) {
   if (typeof module === 'object' && module.exports) {
     const { pilotFrame } = require('../pilot');
-    const { COLS, ROWS, cellsOf, fits, gravityInterval } = require('./logic');
-    module.exports = factory(pilotFrame, COLS, ROWS, cellsOf, fits, gravityInterval);
+    const { COLS, ROWS, cellsOf, fits, gravityInterval, dropDistance } = require('./logic');
+    module.exports = factory(pilotFrame, COLS, ROWS, cellsOf, fits, gravityInterval, dropDistance);
   } else {
     const pilotFrame = root.CanvasArcadePilot ? root.CanvasArcadePilot.pilotFrame : function(p) { return { pressed: new Set(p), order: p.slice(), held: new Set(), pointerX: null }; };
     const L = root.CanvasArcadeTetrisLogic;
-    root.CanvasArcadeTetrisAutopilot = factory(pilotFrame, L.COLS, L.ROWS, L.cellsOf, L.fits, L.gravityInterval);
+    root.CanvasArcadeTetrisAutopilot = factory(pilotFrame, L.COLS, L.ROWS, L.cellsOf, L.fits, L.gravityInterval, L.dropDistance);
   }
-})(typeof self !== 'undefined' ? self : this, function(pilotFrame, COLS, ROWS, cellsOf, fits, gravityInterval) {
+})(typeof self !== 'undefined' ? self : this, function(pilotFrame, COLS, ROWS, cellsOf, fits, gravityInterval, dropDistance) {
   /** Steps between pilot inputs — slow enough to watch, but never slower than gravity allows. */
   const DEFAULT_PACE = 3;
 
@@ -73,21 +73,46 @@
     return best ? best.plan : { rot: s.piece.rot, x: s.piece.x };
   }
 
-  /** Demo-mode player: pick the best landing spot, rotate, slide, hard-drop. */
-  function tetrisPilot(customPace) {
+  /** Demo-mode player: pick the best landing spot, rotate, slide, drop smoothly and steadily. */
+  function tetrisPilot(config) {
     let plan = null;
-    let steps = 0;
-    const basePace = customPace || DEFAULT_PACE;
+    let delay = 0;
+    const mode = (config && config.mode) || 'steady';
 
     return function(s) {
-      steps += 1;
       if (plan === null || (s.events && s.events.includes('lock'))) {
         plan = bestPlan(s);
+        delay = mode === 'steady' ? 4 : 1;
       }
-      const pace = gravityInterval(s.level) > 12 ? basePace : 1;
-      if (steps % pace !== 0) return pilotFrame();
-      if (s.piece.rot !== plan.rot) return pilotFrame(['up']);
-      if (s.piece.x !== plan.x) return pilotFrame([s.piece.x < plan.x ? 'right' : 'left']);
+
+      if (delay > 0) {
+        delay--;
+        return pilotFrame();
+      }
+
+      // 1. Rotate to planned orientation
+      if (s.piece.rot !== plan.rot) {
+        delay = mode === 'steady' ? 3 : 1;
+        return pilotFrame(['up']);
+      }
+
+      // 2. Slide horizontally to planned column
+      if (s.piece.x !== plan.x) {
+        delay = mode === 'steady' ? 3 : 1;
+        return pilotFrame([s.piece.x < plan.x ? 'right' : 'left']);
+      }
+
+      // 3. Steady descent down matrix
+      if (mode === 'steady') {
+        const onGround = !fits(s.board, { ...s.piece, y: s.piece.y + 1 });
+        if (onGround) {
+          plan = null;
+          return pilotFrame(['action']); // lock once landed on ground
+        }
+        return pilotFrame([], ['down']); // smooth, steady soft drop
+      }
+
+      // Instant mode fallback
       plan = null;
       return pilotFrame(['action']);
     };

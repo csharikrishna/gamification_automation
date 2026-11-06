@@ -49,9 +49,9 @@ console.log('  ✓ PASSED: Invalid bounds strictly rejected by ConfigValidator.'
 console.log('\n▶ TEST 2: Autonomous Gameplay & Target Lines Victory...');
 const game = GameRegistry.createGame({
   gameType: 'canvas_tetris',
-  targetLines: 4,
-  startingLevel: 1,
-  durationSeconds: 10,
+  targetLines: 2,
+  startingLevel: 2,
+  durationSeconds: 12,
   seed: 999
 });
 
@@ -64,7 +64,7 @@ while (!game.isFinished() && steps < 1200) {
 assert.strictEqual(game.isFinished(), true, 'Game should reach finished state');
 const res = game.getResult();
 assert.strictEqual(res.finishReason, 'TARGET_LINES_REACHED', 'Should achieve target lines victory');
-assert(res.lines >= 4, 'Lines cleared must meet or exceed target lines');
+assert(res.lines >= 2, 'Lines cleared must meet or exceed target lines');
 assert.strictEqual(res.winner, 'AI AUTOPILOT', 'Winner should be AI AUTOPILOT');
 console.log(`  ✓ PASSED: Victory achieved in ${res.finishTime.toFixed(2)}s with ${res.lines} lines cleared.`);
 

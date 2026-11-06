@@ -1,21 +1,21 @@
 {
   "id": "tetris_sprint_10lines",
   "gameType": "canvas_tetris",
-  "title": "⚡ TETRIS SPRINT · 10 LINES UNDER 14 SECONDS ⚡",
-  "subtitle": "Can Pierre Dellacherie autopilot achieve a sub-14s clear?",
+  "title": "🐢 SLOW & STEADY SPRINT · TARGET: 3 LINES 🐢",
+  "subtitle": "Can slow and steady win this race? Watch the master at work!",
   "durationSeconds": 14,
   "durationProfile": "QUICK",
   "fps": 60,
   "theme": "dark_arcade",
   "seed": 101,
-  "targetLines": 10,
+  "targetLines": 3,
   "startingLevel": 1,
   "garbageRows": 0,
   "pace": 2,
   "metadata": {
-    "youtubeTitle": "AI Plays Tetris at Superhuman Speed! ⚡ 10 Lines Sprint #shorts #tetris #gaming",
-    "description": "Watch the Pierre Dellacherie heuristic AI autopilot sprint through 10 lines in under 14 seconds! #tetris #speedrun #ai #shorts",
-    "pinnedComment": "Could you place tetrominoes this fast? Tell us in the comments! 👇",
-    "tags": ["tetris", "speedrun", "gaming", "ai", "autopilot", "shorts"]
+    "youtubeTitle": "Slow & Steady Wins The Race! 🐢 Autonomous Tetris #shorts #tetris #gaming",
+    "description": "Watch the methodical Pierre Dellacherie heuristic AI place every tetromino with calm precision! #tetris #speedrun #ai #shorts",
+    "pinnedComment": "Do you prefer fast and reckless or slow and steady? Let us know! 👇",
+    "tags": ["tetris", "slow and steady", "gaming", "ai", "autopilot", "shorts"]
   }
 }
