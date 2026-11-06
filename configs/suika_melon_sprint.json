@@ -1,0 +1,21 @@
+{
+  "id": "suika_melon_sprint",
+  "gameType": "suika_game",
+  "title": "🍉 SUIKA SPRINT: PINEAPPLE FUSION 🍍",
+  "subtitle": "Can the AI merge identical fruits into a massive Pineapple?",
+  "durationSeconds": 14,
+  "durationProfile": "QUICK",
+  "fps": 60,
+  "theme": "dark_arcade",
+  "seed": 505,
+  "targetTier": "pineapple",
+  "targetScore": 250,
+  "handicapFruits": 4,
+  "pace": 2,
+  "metadata": {
+    "youtubeTitle": "Oddly Satisfying Fruit Merge: Can AI Hit Pineapple? 🍍 #shorts #suika #satisfying",
+    "description": "Watch the algorithm strategically drop cherries, strawberries, and apples to trigger chain reaction merges! #suika #watermelon #satisfying #gaming #shorts",
+    "pinnedComment": "Which fruit merge sound was your favorite? 🍉👇",
+    "tags": ["suika game", "fruit merge", "watermelon", "oddly satisfying", "asmr", "shorts"]
+  }
+}

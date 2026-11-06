@@ -1,0 +1,21 @@
+{
+  "id": "suika_danger_panic",
+  "gameType": "suika_game",
+  "title": "🚨 SUIKA DANGER LINE PANIC 🚨",
+  "subtitle": "Container is nearly full! Can AI trigger merges before overflow?",
+  "durationSeconds": 20,
+  "durationProfile": "STANDARD",
+  "fps": 60,
+  "theme": "dark_arcade",
+  "seed": 919,
+  "targetTier": "peach",
+  "targetScore": 400,
+  "handicapFruits": 8,
+  "pace": 2,
+  "metadata": {
+    "youtubeTitle": "Danger Line Panic! 😱 Last Second Fruit Merge! #shorts #suika #viral",
+    "description": "8 pre-seeded fruits in a nearly overflowing jar! Watch the AI calculate precision drops to trigger collapse merges! #suika #physics #gaming #shorts",
+    "pinnedComment": "Could your nerves handle this danger line? 🏆",
+    "tags": ["suika game", "fruit merge", "panic", "satisfying", "shorts"]
+  }
+}

@@ -102,16 +102,19 @@ class ConfigValidator {
     }
 
     // 4. Game Type Validation
-    const gameType = config.gameType || config.type || 'multi_race';
-    const supportedTypes = ['multi_race', 'mega_plinko', 'sumo_arena', 'brick_breaker', 'marble_run', 'canvas_tetris'];
+    const rawType = config.gameType || config.type || 'multi_race';
+    const gameType = (rawType === 'suika' || rawType === 'fruits_maker' || rawType === 'fruit_merge' || rawType === 'watermelon') ? 'suika_game' : rawType;
+    const supportedTypes = ['multi_race', 'mega_plinko', 'sumo_arena', 'brick_breaker', 'marble_run', 'canvas_tetris', 'suika_game'];
     if (!supportedTypes.includes(gameType)) {
-      errors.push(`Unsupported gameType "${gameType}". Supported: ${supportedTypes.join(', ')}.`);
+      errors.push(`Unsupported gameType "${rawType}". Supported: ${supportedTypes.join(', ')}.`);
     }
 
     if (gameType === 'multi_race') {
       this._validateMultiRace(config, errors, warnings);
     } else if (gameType === 'canvas_tetris') {
       this._validateTetris(config, errors, warnings);
+    } else if (gameType === 'suika_game') {
+      this._validateSuika(config, errors, warnings);
     }
 
     // 5. Physics Profile Validation (Optional Overrides)
@@ -229,6 +232,41 @@ class ConfigValidator {
     if (config.pace !== undefined) {
       if (typeof config.pace !== 'number' || config.pace < 1 || config.pace > 10) {
         errors.push(`Invalid pace (${config.pace}). Must be an integer between 1 and 10.`);
+      }
+    }
+  }
+
+  static _validateSuika(config, errors, warnings) {
+    if (config.targetTier !== undefined) {
+      const validTiers = ['cherry', 'strawberry', 'grape', 'orange', 'lemon', 'apple', 'pear', 'peach', 'pineapple', 'melon', 'watermelon'];
+      if (typeof config.targetTier === 'number') {
+        if (config.targetTier < 0 || config.targetTier > 10) {
+          errors.push(`Invalid targetTier (${config.targetTier}). Must be an integer between 0 and 10.`);
+        }
+      } else if (typeof config.targetTier === 'string') {
+        if (!validTiers.includes(config.targetTier.toLowerCase())) {
+          errors.push(`Invalid targetTier ("${config.targetTier}"). Must be one of: ${validTiers.join(', ')}.`);
+        }
+      } else {
+        errors.push('config.targetTier must be a number or string identifier.');
+      }
+    }
+
+    if (config.targetScore !== undefined) {
+      if (typeof config.targetScore !== 'number' || config.targetScore <= 0) {
+        errors.push(`Invalid targetScore (${config.targetScore}). Must be a positive number.`);
+      }
+    }
+
+    if (config.handicapFruits !== undefined) {
+      if (typeof config.handicapFruits !== 'number' || config.handicapFruits < 0 || config.handicapFruits > 20) {
+        errors.push(`Invalid handicapFruits (${config.handicapFruits}). Must be between 0 and 20.`);
+      }
+    }
+
+    if (config.pace !== undefined) {
+      if (typeof config.pace !== 'number' || config.pace < 1 || config.pace > 10) {
+        errors.push(`Invalid pace (${config.pace}). Must be between 1 and 10.`);
       }
     }
   }

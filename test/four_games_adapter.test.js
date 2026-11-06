@@ -73,6 +73,18 @@ const gamesToTest = [
       targetLines: 8,
       startingLevel: 1
     }
+  },
+  {
+    type: 'suika_game',
+    name: 'Suika Fruit Merge',
+    config: {
+      gameType: 'suika_game',
+      durationSeconds: 3,
+      fps: 60,
+      targetTier: 'peach',
+      targetScore: 200,
+      handicapFruits: 4
+    }
   }
 ];
 

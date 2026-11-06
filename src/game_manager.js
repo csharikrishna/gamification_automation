@@ -17,6 +17,7 @@
   let _BrickBreakerGame = typeof BrickBreakerGame !== 'undefined' ? BrickBreakerGame : null;
   let _MarbleRunGame = typeof MarbleRunGame !== 'undefined' ? MarbleRunGame : null;
   let _TetrisGame = typeof TetrisBurstGame !== 'undefined' ? (TetrisBurstGame.TetrisBurstGame || TetrisBurstGame) : null;
+  let _SuikaGame = typeof SuikaBurstGame !== 'undefined' ? (SuikaBurstGame.SuikaBurstGame || SuikaBurstGame) : null;
 
   if (typeof require !== 'undefined') {
     try {
@@ -28,6 +29,7 @@
       if (!_BrickBreakerGame) _BrickBreakerGame = require('./games/brick_breaker').BrickBreakerGame;
       if (!_MarbleRunGame) _MarbleRunGame = require('./games/marble_run').MarbleRunGame;
       if (!_TetrisGame) _TetrisGame = require('../games/canvas-arcade/game-adapter').TetrisBurstGame;
+      if (!_SuikaGame) _SuikaGame = require('../games/suika-game/game-adapter').SuikaBurstGame;
     } catch (e) {}
   }
 
@@ -42,7 +44,9 @@
       }
 
       const rawType = config.gameType || config.type || 'multi_race';
-      const gameType = (rawType === 'tetris' || rawType === 'tetris_burst' || rawType === 'canvas_tetris') ? 'canvas_tetris' : rawType;
+      let gameType = rawType;
+      if (rawType === 'tetris' || rawType === 'tetris_burst' || rawType === 'canvas_tetris') gameType = 'canvas_tetris';
+      if (rawType === 'suika' || rawType === 'suika_game' || rawType === 'fruits_maker' || rawType === 'fruit_merge') gameType = 'suika_game';
       const seed = config.seed ?? 1337;
 
       if (gameType === 'mega_plinko' && _MegaPlinkoGame) {
@@ -55,6 +59,8 @@
         return new _MarbleRunGame(config, seed);
       } else if (gameType === 'canvas_tetris' && _TetrisGame) {
         return new _TetrisGame(config, seed);
+      } else if (gameType === 'suika_game' && _SuikaGame) {
+        return new _SuikaGame(config, seed);
       } else if (gameType === 'multi_race') {
         if (_MultiRaceAdapter) return new _MultiRaceAdapter(config, seed);
         if (_SimulationEngine) {
