@@ -999,6 +999,11 @@
       ctx.beginPath();
       ctx.roundRect(this.trackX, this.trackTopY, this.trackW, this.trackH, 28);
       ctx.fill();
+      if (!pal.dark) {
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.08)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
 
       // 3D Glass Tube Rails (Left and Right)
       const railW = 14;
@@ -1050,8 +1055,8 @@
           ctx.stroke();
 
           // Gate Text Badge
-          ctx.fillStyle = '#ffffff';
-          ctx.font = '950 28px Inter, system-ui, sans-serif';
+          ctx.fillStyle = pal.dark ? '#ffffff' : (gate.isBad ? '#dc2626' : '#0284c7');
+          ctx.font = '950 30px Inter, system-ui, sans-serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(`${gate.op}${gate.val}`, 0, 0);

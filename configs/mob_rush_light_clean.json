@@ -1,0 +1,28 @@
+{
+  "id": "mob_rush_light_clean",
+  "title": "🚀 MOB MULTIPLIER RUSH · LIGHT CLEAN EDITION",
+  "subtitle": "Apple-style frosted glass track · Can our glowing swarm demolish the 400 HP Vault?",
+  "gameType": "mob_multiplier_rush",
+  "theme": "light_clean",
+  "durationProfile": "QUICK",
+  "durationSeconds": 15.0,
+  "fps": 60,
+  "seed": 1010,
+  "vaultHp": 400,
+  "gameSpecific": {
+    "vaultHp": 400,
+    "fireInterval": 0.09,
+    "ballSpeed": 920,
+    "enemySpawnInterval": 1.2,
+    "gateRows": [
+      { "y": 1320, "left": { "op": "+", "val": 20 }, "right": { "op": "×", "val": 3 } },
+      { "y": 980,  "left": { "op": "×", "val": 4 }, "right": { "op": "−", "val": 15 } },
+      { "y": 640,  "left": { "op": "+", "val": 40 }, "right": { "op": "×", "val": 5 } }
+    ]
+  },
+  "metadata": {
+    "youtubeTitle": "Ultra-Clean Mob Multiplier Swarm vs 400 HP Vault! 🚀 #shorts #satisfying",
+    "description": "Light clean edition of Mob Multiplier Rush! Watch the glowing 3D spheres multiply through frosted glass gates and crush the boss vault! #asmr #oddlysatisfying #gaming #shorts",
+    "tags": ["mob control", "multiplier runner", "light theme", "satisfying", "asmr", "shorts"]
+  }
+}
