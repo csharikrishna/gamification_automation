@@ -1398,35 +1398,35 @@
       const cardY = 215;
       ctx.textAlign = 'center';
 
-      // Giant Counter with spring bounce
+      // Giant Counter with spring bounce (Clean Minimalist 68px Typography)
       ctx.fillStyle = accentColor;
       ctx.shadowColor = accentColor;
-      ctx.shadowBlur = 18;
-      ctx.font = '950 48px Inter, system-ui, sans-serif';
-      ctx.fillText(track.displayCount.toLocaleString(), track.x + track.w * 0.5, cardY + 40);
+      ctx.shadowBlur = 24;
+      ctx.font = '900 68px Inter, system-ui, sans-serif';
+      ctx.fillText(track.displayCount.toLocaleString(), track.x + track.w * 0.5, cardY + 36);
       ctx.shadowBlur = 0;
 
       // Subtitle: "BALLS · FLOOR X/10"
-      ctx.fillStyle = pal.dark ? '#ffffff' : '#0f172a';
-      ctx.font = '800 16px Inter, sans-serif';
-      ctx.fillText(`BALLS · FLOOR ${track.currentFloor}/${this.floorCount}`, track.x + track.w * 0.5, cardY + 65);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+      ctx.font = '700 16px Inter, sans-serif';
+      ctx.fillText(`BALLS · FLOOR ${track.currentFloor}/${this.floorCount}`, track.x + track.w * 0.5, cardY + 62);
 
-      // Rule Pill
+      // Rule Text
       ctx.fillStyle = accentColor;
-      ctx.font = '850 15px Inter, sans-serif';
-      ctx.fillText(track.rule, track.x + track.w * 0.5, cardY + 88);
+      ctx.font = '800 16px Inter, sans-serif';
+      ctx.fillText(track.rule, track.x + track.w * 0.5, cardY + 85);
 
       // Glass Tube Bed
-      ctx.fillStyle = pal.dark ? 'rgba(10, 16, 32, 0.72)' : 'rgba(255, 255, 255, 0.88)';
+      ctx.fillStyle = pal.dark ? 'rgba(6, 10, 22, 0.75)' : 'rgba(255, 255, 255, 0.88)';
       ctx.beginPath();
       ctx.roundRect(track.x, track.y, track.w, track.h, 24);
       ctx.fill();
 
       // Outer Glowing Rail
       ctx.strokeStyle = accentColor;
-      ctx.lineWidth = 3.5;
+      ctx.lineWidth = 2.5;
       ctx.shadowColor = accentColor;
-      ctx.shadowBlur = 20;
+      ctx.shadowBlur = 18;
       ctx.stroke();
       ctx.shadowBlur = 0;
 
@@ -1440,31 +1440,31 @@
         ctx.scale(scale, scale);
 
         // Floor divider line
-        ctx.strokeStyle = pal.dark ? 'rgba(255, 255, 255, 0.22)' : 'rgba(0, 0, 0, 0.15)';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = pal.dark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(0, 0, 0, 0.12)';
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(-track.w * 0.46, 0);
         ctx.lineTo(track.w * 0.46, 0);
         ctx.stroke();
 
         // Floor label (F1, F2...)
-        ctx.fillStyle = pal.dark ? 'rgba(255, 255, 255, 0.55)' : 'rgba(0, 0, 0, 0.45)';
+        ctx.fillStyle = pal.dark ? 'rgba(255, 255, 255, 0.50)' : 'rgba(0, 0, 0, 0.40)';
         ctx.font = '800 13px Inter, sans-serif';
         ctx.textAlign = 'left';
         ctx.fillText(`F${i + 1}`, -track.w * 0.46 + 6, -6);
 
         // Center Milestone Pill Badge
-        const pillW = 100, pillH = 26;
-        ctx.fillStyle = pal.dark ? 'rgba(5, 10, 22, 0.90)' : 'rgba(240, 245, 255, 0.92)';
+        const pillW = 96, pillH = 24;
+        ctx.fillStyle = pal.dark ? 'rgba(4, 7, 16, 0.92)' : 'rgba(240, 245, 255, 0.92)';
         ctx.strokeStyle = accentColor;
-        ctx.lineWidth = 1.8;
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.roundRect(-pillW * 0.5, -pillH * 0.5, pillW, pillH, 8);
+        ctx.roundRect(-pillW * 0.5, -pillH * 0.5, pillW, pillH, 7);
         ctx.fill();
         ctx.stroke();
 
         ctx.fillStyle = accentColor;
-        ctx.font = '900 14px Inter, sans-serif';
+        ctx.font = '900 13px Inter, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(milestones[i].toLocaleString(), 0, 0);
@@ -1476,34 +1476,13 @@
     }
 
     _renderVsCenterEmblem(ctx, pal) {
+      // Minimalist authentic social-native 'vs' label
       ctx.save();
-      const cx = 540;
-      const cy = 960;
-
-      // Pulsing Neon Glow Ring
-      const pulse = 1.0 + Math.sin(this.simTime * 5) * 0.08;
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.scale(pulse, pulse);
-
-      ctx.fillStyle = pal.dark ? '#0a0f1d' : '#ffffff';
-      ctx.strokeStyle = pal.dark ? 'rgba(255, 255, 255, 0.35)' : 'rgba(0, 0, 0, 0.15)';
-      ctx.lineWidth = 3;
-      ctx.shadowColor = '#ff2a85';
-      ctx.shadowBlur = 18;
-
-      ctx.beginPath();
-      ctx.arc(0, 0, 36, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '950 26px Inter, sans-serif';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.font = '800 24px Inter, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('VS', 0, 1);
-
-      ctx.restore();
+      ctx.fillText('vs', 540, 960);
       ctx.restore();
     }
 
@@ -1531,14 +1510,16 @@
       ctx.fillStyle = grad;
       ctx.fillRect(track.x + 10, topY, track.w - 20, waveY - topY);
 
-      // Stippled particle dots for granular sand/mob texture
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+      // Stippled particle dots with micro-jitter for fizzy liquid sand/mob texture
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.48)';
       const stepX = 14, stepY = 12;
       for (let y = topY + 10; y < waveY - 8; y += stepY) {
         const offset = (Math.floor(y / stepY) % 2) * 7;
         for (let x = track.x + 20 + offset; x < track.x + track.w - 20; x += stepX) {
+          const jx = Math.sin(y * 0.08 + this.simTime * 24 + x) * 1.6;
+          const jy = Math.cos(x * 0.08 + this.simTime * 24 + y) * 1.6;
           ctx.beginPath();
-          ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+          ctx.arc(x + jx, y + jy, 2.0, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -1578,14 +1559,16 @@
         ctx.fillStyle = grad;
         ctx.fillRect(track.x + 10, topY, track.w - 20, waveY - topY);
 
-        // Stippled cyan particles
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        // Stippled cyan particles with micro-jitter
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.58)';
         const stepX = 12, stepY = 10;
         for (let y = topY + 10; y < waveY - 8; y += stepY) {
           const offset = (Math.floor(y / stepY) % 2) * 6;
           for (let x = track.x + 20 + offset; x < track.x + track.w - 20; x += stepX) {
+            const jx = Math.sin(y * 0.08 + this.simTime * 24 + x) * 1.6;
+            const jy = Math.cos(x * 0.08 + this.simTime * 24 + y) * 1.6;
             ctx.beginPath();
-            ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+            ctx.arc(x + jx, y + jy, 2.0, 0, Math.PI * 2);
             ctx.fill();
           }
         }
@@ -1626,15 +1609,15 @@
         const badgeY = this.leftLeadY;
         const countStr = this.leftTrack.displayCount.toLocaleString();
 
-        ctx.fillStyle = 'rgba(5, 12, 28, 0.94)';
+        ctx.fillStyle = 'rgba(3, 6, 14, 0.94)';
         ctx.strokeStyle = '#00f0ff';
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = 1.8;
         ctx.shadowColor = '#00f0ff';
-        ctx.shadowBlur = 16;
+        ctx.shadowBlur = 12;
 
         const w = Math.max(90, countStr.length * 16 + 24);
         ctx.beginPath();
-        ctx.roundRect(badgeX - w * 0.5, badgeY - 18, w, 36, 12);
+        ctx.roundRect(badgeX - w * 0.5, badgeY - 18, w, 36, 10);
         ctx.fill();
         ctx.stroke();
 
@@ -1654,15 +1637,15 @@
         const badgeY = this.rightWaveY;
         const countStr = this.rightTrack.displayCount.toLocaleString();
 
-        ctx.fillStyle = 'rgba(28, 6, 18, 0.94)';
+        ctx.fillStyle = 'rgba(14, 3, 10, 0.94)';
         ctx.strokeStyle = '#ff2a85';
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = 1.8;
         ctx.shadowColor = '#ff2a85';
-        ctx.shadowBlur = 16;
+        ctx.shadowBlur = 12;
 
         const w = Math.max(90, countStr.length * 16 + 24);
         ctx.beginPath();
-        ctx.roundRect(badgeX - w * 0.5, badgeY - 18, w, 36, 12);
+        ctx.roundRect(badgeX - w * 0.5, badgeY - 18, w, 36, 10);
         ctx.fill();
         ctx.stroke();
 
