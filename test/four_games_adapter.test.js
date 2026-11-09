@@ -96,6 +96,16 @@ const gamesToTest = [
       targetKnives: 8,
       hazardKnives: 2
     }
+  },
+  {
+    type: 'mob_multiplier_rush',
+    name: 'Mob Multiplier Rush',
+    config: {
+      gameType: 'mob_multiplier_rush',
+      durationSeconds: 3,
+      fps: 60,
+      vaultHp: 200
+    }
   }
 ];
 

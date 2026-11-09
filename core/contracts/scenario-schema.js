@@ -106,7 +106,8 @@ class ConfigValidator {
     let gameType = rawType;
     if (rawType === 'suika' || rawType === 'fruits_maker' || rawType === 'fruit_merge' || rawType === 'watermelon') gameType = 'suika_game';
     if (rawType === 'knife' || rawType === 'knifehit' || rawType === 'knife_hit_replica') gameType = 'knife_hit';
-    const supportedTypes = ['multi_race', 'mega_plinko', 'sumo_arena', 'brick_breaker', 'marble_run', 'canvas_tetris', 'suika_game', 'knife_hit'];
+    if (rawType === 'mob' || rawType === 'mob_rush' || rawType === 'mob_control' || rawType === 'mob_multiplier_rush') gameType = 'mob_multiplier_rush';
+    const supportedTypes = ['multi_race', 'mega_plinko', 'sumo_arena', 'brick_breaker', 'marble_run', 'canvas_tetris', 'suika_game', 'knife_hit', 'mob_multiplier_rush'];
     if (!supportedTypes.includes(gameType)) {
       errors.push(`Unsupported gameType "${rawType}". Supported: ${supportedTypes.join(', ')}.`);
     }
@@ -119,6 +120,8 @@ class ConfigValidator {
       this._validateSuika(config, errors, warnings);
     } else if (gameType === 'knife_hit') {
       this._validateKnifeHit(config, errors, warnings);
+    } else if (gameType === 'mob_multiplier_rush') {
+      this._validateMobMultiplierRush(config, errors, warnings);
     }
 
     // 5. Physics Profile Validation (Optional Overrides)
@@ -304,6 +307,24 @@ class ConfigValidator {
     if (baseSpinSpeed !== undefined) {
       if (typeof baseSpinSpeed !== 'number' || baseSpinSpeed <= 0 || baseSpinSpeed > 10) {
         errors.push(`Invalid baseSpinSpeed (${baseSpinSpeed}). Must be between 0.1 and 10.0 rad/s.`);
+      }
+    }
+  }
+
+  static _validateMobMultiplierRush(config, errors, warnings) {
+    const spec = config.gameSpecific || {};
+
+    const vaultHp = spec.vaultHp ?? config.vaultHp;
+    if (vaultHp !== undefined) {
+      if (typeof vaultHp !== 'number' || vaultHp < 10 || vaultHp > 5000) {
+        errors.push(`Invalid vaultHp (${vaultHp}). Must be an integer between 10 and 5000.`);
+      }
+    }
+
+    const fireInterval = spec.fireInterval ?? config.fireInterval;
+    if (fireInterval !== undefined) {
+      if (typeof fireInterval !== 'number' || fireInterval < 0.02 || fireInterval > 1.0) {
+        errors.push(`Invalid fireInterval (${fireInterval}). Must be between 0.02s and 1.0s.`);
       }
     }
   }

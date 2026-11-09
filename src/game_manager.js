@@ -19,6 +19,7 @@
   let _TetrisGame = typeof TetrisBurstGame !== 'undefined' ? (TetrisBurstGame.TetrisBurstGame || TetrisBurstGame) : null;
   let _SuikaGame = typeof SuikaBurstGame !== 'undefined' ? (SuikaBurstGame.SuikaBurstGame || SuikaBurstGame) : null;
   let _KnifeHitGame = typeof KnifeHitBurstGame !== 'undefined' ? (KnifeHitBurstGame.KnifeHitBurstGame || KnifeHitBurstGame) : null;
+  let _MobRushGame = typeof MobMultiplierRushGame !== 'undefined' ? (MobMultiplierRushGame.MobMultiplierRushGame || MobMultiplierRushGame) : null;
 
   if (typeof require !== 'undefined') {
     try {
@@ -32,12 +33,13 @@
       if (!_TetrisGame) _TetrisGame = require('../games/canvas-arcade/game-adapter').TetrisBurstGame;
       if (!_SuikaGame) _SuikaGame = require('../games/suika-game/game-adapter').SuikaBurstGame;
       if (!_KnifeHitGame) _KnifeHitGame = require('../games/knife-hit/game-adapter').KnifeHitBurstGame;
+      if (!_MobRushGame) _MobRushGame = require('../games/mob-control/game-adapter').MobMultiplierRushGame;
     } catch (e) {}
   }
 
   class GameManager {
     static getSupportedGames() {
-      return ['multi_race', 'mega_plinko', 'sumo_arena', 'brick_breaker', 'marble_run', 'canvas_tetris', 'suika_game', 'knife_hit'];
+      return ['multi_race', 'mega_plinko', 'sumo_arena', 'brick_breaker', 'marble_run', 'canvas_tetris', 'suika_game', 'knife_hit', 'mob_multiplier_rush'];
     }
 
     static createGame(config) {
@@ -66,6 +68,8 @@
         return new _SuikaGame(config, seed);
       } else if (gameType === 'knife_hit' && _KnifeHitGame) {
         return new _KnifeHitGame(config, seed);
+      } else if (gameType === 'mob_multiplier_rush' && _MobRushGame) {
+        return new _MobRushGame(config, seed);
       } else if (gameType === 'multi_race') {
         if (_MultiRaceAdapter) return new _MultiRaceAdapter(config, seed);
         if (_SimulationEngine) {

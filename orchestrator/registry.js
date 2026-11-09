@@ -9,6 +9,7 @@ let _MarbleRunGame = null;
 let _TetrisGame = null;
 let _SuikaGame = null;
 let _KnifeHitGame = null;
+let _MobRushGame = null;
 
 try {
   _MultiRaceAdapter = require('../games/multiplying-ball-race/game-adapter').MultiRaceAdapter;
@@ -19,6 +20,7 @@ try {
   _TetrisGame = require('../games/canvas-arcade/game-adapter').TetrisBurstGame;
   _SuikaGame = require('../games/suika-game/game-adapter').SuikaBurstGame;
   _KnifeHitGame = require('../games/knife-hit/game-adapter').KnifeHitBurstGame;
+  _MobRushGame = require('../games/mob-control/game-adapter').MobMultiplierRushGame;
 } catch (err) {
   // Graceful fallback for browser/studio contexts
 }
@@ -33,7 +35,8 @@ class GameRegistry {
       { id: 'marble_run', name: 'Rube Goldberg Marble Run', alias: 'marble-run', status: 'ADAPTED' },
       { id: 'canvas_tetris', name: 'Canvas Arcade Tetris', alias: 'canvas-arcade-tetris', status: 'ADAPTED' },
       { id: 'suika_game', name: 'Suika Fruit Merge', alias: 'suika-fruit-merge', status: 'ADAPTED' },
-      { id: 'knife_hit', name: 'Knife Hit Trick Shot', alias: 'knife-hit', status: 'ADAPTED' }
+      { id: 'knife_hit', name: 'Knife Hit Trick Shot', alias: 'knife-hit', status: 'ADAPTED' },
+      { id: 'mob_multiplier_rush', name: 'Mob Multiplier Rush', alias: 'mob-control', status: 'ADAPTED' }
     ];
   }
 
@@ -48,6 +51,7 @@ class GameRegistry {
     if (clean === 'canvas_tetris' || clean === 'tetris' || clean === 'tetris_burst' || clean === 'tetris_arcade') return 'canvas_tetris';
     if (clean === 'suika_game' || clean === 'suika' || clean === 'fruits_maker' || clean === 'fruit_merge' || clean === 'watermelon') return 'suika_game';
     if (clean === 'knife_hit' || clean === 'knife' || clean === 'knifehit' || clean === 'knife_hit_replica') return 'knife_hit';
+    if (clean === 'mob_multiplier_rush' || clean === 'mob_rush' || clean === 'mob_control' || clean === 'mob') return 'mob_multiplier_rush';
     return clean;
   }
 
@@ -88,6 +92,10 @@ class GameRegistry {
       case 'knife_hit':
         if (!_KnifeHitGame) _KnifeHitGame = require('../games/knife-hit/game-adapter').KnifeHitBurstGame;
         return new _KnifeHitGame(config, seed);
+
+      case 'mob_multiplier_rush':
+        if (!_MobRushGame) _MobRushGame = require('../games/mob-control/game-adapter').MobMultiplierRushGame;
+        return new _MobRushGame(config, seed);
 
       default:
         throw new Error(`GameRegistry: Unsupported or unadapted game type "${rawType}".`);

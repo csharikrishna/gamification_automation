@@ -1,0 +1,28 @@
+{
+  "id": "mob_rush_vault_demolition",
+  "title": "🚀 MOB MULTIPLIER RUSH · PICK THE RIGHT GATES",
+  "subtitle": "Can our cannon swarm multiply through the gates and demolish the 400 HP Boss Vault?",
+  "gameType": "mob_multiplier_rush",
+  "theme": "dark_arcade",
+  "durationProfile": "QUICK",
+  "durationSeconds": 15.0,
+  "fps": 60,
+  "seed": 2026,
+  "vaultHp": 400,
+  "gameSpecific": {
+    "vaultHp": 400,
+    "fireInterval": 0.09,
+    "ballSpeed": 920,
+    "enemySpawnInterval": 1.2,
+    "gateRows": [
+      { "y": 1320, "left": { "op": "+", "val": 20 }, "right": { "op": "×", "val": 3 } },
+      { "y": 980,  "left": { "op": "×", "val": 4 }, "right": { "op": "−", "val": 15 } },
+      { "y": 640,  "left": { "op": "+", "val": 40 }, "right": { "op": "×", "val": 5 } }
+    ]
+  },
+  "metadata": {
+    "youtubeTitle": "Satisfying Mob Multiplier Swarm vs 400 HP Vault! 🚀 ASMR #shorts #mobcontrol",
+    "description": "Watch our blaster cannon weave through optimal multiplier gates (+20, x4, x5) to build a massive glowing swarm that demolishes the Boss Vault! #asmr #oddlysatisfying #gaming #shorts",
+    "tags": ["mob control", "multiplier runner", "count masters", "satisfying", "asmr", "shorts"]
+  }
+}
