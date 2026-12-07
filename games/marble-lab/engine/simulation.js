@@ -190,8 +190,8 @@
       if (this.mode === 'comeback_machine' && this.teams.length >= 2) {
         const t0 = this.teams[0];
         const t1 = this.teams[1];
-        const lead = this._getTeamMetric(t1);
-        const diff = lead - this._getTeamMetric(t0);
+        const lead = this.scoringVersion === 2 ? this._getTeamMetric(t1) : t1.activeCount + t1.score;
+        const diff = lead - (this.scoringVersion === 2 ? this._getTeamMetric(t0) : t0.activeCount + t0.score);
         const deficit = this.scoringVersion === 2 ? (lead > 0 ? diff / lead : 0) : diff;
         if (deficit >= this.comebackThreshold && !t0.comebackTriggered && this.simTime >= 2.5) {
           t0.comebackTriggered = true;
@@ -871,6 +871,7 @@
       if (m0 > m1) currentLeader = t0.id;
       else if (m1 > m0) currentLeader = t1.id;
 
+      if (this.scoringVersion === 2 && m0 === m1) currentLeader = null;
       if (currentLeader && currentLeader !== this.leader) {
         if (this.leader !== null) {
           this.leadChanges++;
@@ -922,7 +923,7 @@
         shouldFinish = true;
       }
       if (this.winCondition === 'barrier_damage') {
-        const barriers = this.arena.obstacles ? this.arena.obstacles.filter(o => o.kind === 'barrier') : [];
+        const barriers = this.obstacles.filter(o => o.kind === 'barrier');
         if (barriers.length && barriers.every(o => o.broken)) shouldFinish = true;
       }
 

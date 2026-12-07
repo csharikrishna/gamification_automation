@@ -561,7 +561,7 @@
     }
 
     // Finish line gate for race modes
-    if (def.winCondition === 'first_to_finish' || def.winCondition === 'highest_count' || mode === 'impossible_gate') {
+    if (rules.winCondition === 'most_laps' || def.winCondition === 'first_to_finish' || def.winCondition === 'highest_count' || mode === 'impossible_gate') {
       gates.push({
         id: 'finish_gate',
         kind: 'finish',

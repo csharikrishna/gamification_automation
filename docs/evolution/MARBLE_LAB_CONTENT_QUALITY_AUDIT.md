@@ -51,3 +51,127 @@ node scripts/render-marble-lab.js --mode multiplication_vs_speed --seed 1001 --p
 ```
 
 Repeat full renders for giant_vs_swarm/2002, last_marble_standing/3003, gravity_vs_chaos/4004 and comeback_machine/5005. Inspect the quality reports and actual frames. Do not publish or merge until the review is complete.
+
+
+## Generated-concept scoring v2
+
+Newly generated concepts opt into scoringVersion 2. Multiplication, gravity and comeback race for completed laps, giant/swarm earns actual barrier HP removed, and survival uses surviving marble counts. Legacy preset rules are retained. Equal v2 scores are draws. Gravity ability naming is aligned with the simulation. The comeback threshold is relative to the leader's lap count; the leading side does not receive accidental cloning gates. A per-team spawn cap limits visual congestion. These are design changes, not claims of measured audience impact. Impossible Gate still requires physical crossing and balance review.
+
+### Isolated JavaScript checks
+
+Executed actual fetched modules with an in-memory CommonJS loader, not the full Node or Chromium render environment. Results below are deterministic sample seeds, not audience analytics.
+
+```json
+[
+  {
+    "mode": "multiplication_vs_speed",
+    "seed": 1001,
+    "duration": 13.964285714285715,
+    "score": [
+      95,
+      80
+    ],
+    "rule": "most_laps",
+    "replay": true,
+    "issues": [],
+    "finished": true
+  },
+  {
+    "mode": "giant_vs_swarm",
+    "seed": 2002,
+    "duration": 9.397618714285713,
+    "score": [
+      360,
+      0
+    ],
+    "rule": "barrier_damage",
+    "replay": true,
+    "issues": [
+      "ONE_SIDED"
+    ],
+    "finished": true
+  },
+  {
+    "mode": "last_marble_standing",
+    "seed": 3003,
+    "duration": 9.447618714285715,
+    "score": [
+      6,
+      0
+    ],
+    "rule": "last_standing",
+    "replay": true,
+    "issues": [],
+    "finished": true
+  },
+  {
+    "mode": "gravity_vs_chaos",
+    "seed": 4004,
+    "duration": 16.16428571428571,
+    "score": [
+      93,
+      22
+    ],
+    "rule": "most_laps",
+    "replay": true,
+    "issues": [],
+    "finished": true
+  },
+  {
+    "mode": "comeback_machine",
+    "seed": 5005,
+    "duration": 15.364285714285714,
+    "score": [
+      138,
+      56
+    ],
+    "rule": "most_laps",
+    "replay": true,
+    "issues": [],
+    "finished": true
+  },
+  {
+    "mode": "split_vs_shield",
+    "seed": 6006,
+    "duration": 7.147618714285714,
+    "score": [
+      5,
+      0
+    ],
+    "rule": "last_standing",
+    "replay": true,
+    "issues": [
+      "TOO_SHORT"
+    ],
+    "finished": true
+  },
+  {
+    "mode": "impossible_gate",
+    "seed": 7007,
+    "duration": 9.914285714285715,
+    "score": [
+      765,
+      185
+    ],
+    "rule": "first_to_finish",
+    "replay": true,
+    "issues": [],
+    "finished": true
+  },
+  {
+    "mode": "one_life_challenge",
+    "seed": 8008,
+    "duration": 3.896176,
+    "score": [
+      1,
+      0
+    ],
+    "rule": "last_standing",
+    "replay": true,
+    "issues": [
+      "TOO_SHORT"
+    ],
+    "finished": true
+  }
+]
+```
