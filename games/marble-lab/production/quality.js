@@ -87,7 +87,16 @@ function evaluateQuality({ concept = {}, events = [], result = null, timeline = 
     add('LOW_EVENT_DENSITY', 'Race has fewer than three meaningful gameplay events.');
   }
   const eventCounts = {};
-  for (const event of validEvents) eventCounts[event.type] = (eventCounts[event.type] || 0) + 1;
+  const meaningfulCounts = {};
+  for (const event of validEvents) {
+    eventCounts[event.type] = (eventCounts[event.type] || 0) + 1;
+    if (MEANINGFUL_TYPES.has(event.type)) {
+      meaningfulCounts[event.type] = (meaningfulCounts[event.type] || 0) + 1;
+    }
+  }
+  const distinctEventTypes = Object.keys(meaningfulCounts).length;
+  const maxMeaningfulCount = distinctEventTypes > 0 ? Math.max(...Object.values(meaningfulCounts)) : 0;
+  const dominantEventRatio = moments.length > 0 ? maxMeaningfulCount / moments.length : 0;
   if (concept?.rules?.winCondition === 'last_standing' &&
       (eventCounts.elimination || 0) === 0 && (eventCounts.shield_block || 0) === 0) {
     add('NO_ELIMINATIONS', 'Survival mode ended with zero eliminations or shield blocks.');
@@ -99,6 +108,16 @@ function evaluateQuality({ concept = {}, events = [], result = null, timeline = 
     const nextLeader = event.data?.leader ?? event.teamId ?? null;
     if (nextLeader != null && lastLeader !== null && nextLeader !== lastLeader) leadChanges++;
     if (nextLeader != null) lastLeader = nextLeader;
+  }
+  if (v3 && moments.length >= 6 && distinctEventTypes < 2) {
+    add('REPETITIVE_EVENTS', 'All meaningful gameplay events are of a single type; visually repetitive.');
+  } else if (v3 && moments.length >= 12 && dominantEventRatio > 0.92 && distinctEventTypes <= 2) {
+    add('REPETITIVE_EVENTS', 'Gameplay is dominated by repetitive single-type events with minimal variety.');
+  }
+  if (v3 && (concept?.rules?.winCondition === 'most_laps' || concept?.rules?.winCondition === 'first_to_finish') &&
+      leadChanges === 0 && marginRatio !== null && marginRatio > 0.45 &&
+      (eventCounts.tension || 0) === 0 && (eventCounts.near_miss || 0) === 0) {
+    add('NO_COMPETITIVE_TENSION', 'Single-leader race with wide margin and zero tension or near-miss moments.');
   }
   return {
     schemaVersion: 1,
@@ -116,6 +135,8 @@ function evaluateQuality({ concept = {}, events = [], result = null, timeline = 
       minimumDurationSeconds: minimum,
       leadChanges,
       meaningfulEventCount: moments.length,
+      distinctEventTypes,
+      dominantEventRatio: Number(dominantEventRatio.toFixed(3)),
       eventCounts
     },
     issues,

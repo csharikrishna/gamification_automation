@@ -128,6 +128,56 @@
       });
     }
 
+    static getCameraMarkerAtVideoTime(timeline, videoTime) {
+      if (!timeline || !Array.isArray(timeline.cameraMarkers) || !Number.isFinite(videoTime)) {
+        return null;
+      }
+      let best = null;
+      let bestWeight = 0;
+      for (let i = 0; i < timeline.cameraMarkers.length; i++) {
+        const m = timeline.cameraMarkers[i];
+        if (!m || !Number.isFinite(m.time)) continue;
+        const dur = Number.isFinite(m.duration) && m.duration > 0 ? m.duration : 0.9;
+        if (videoTime >= m.time && videoTime <= m.time + dur) {
+          const progress = (videoTime - m.time) / dur;
+          const weight = Math.sin(progress * Math.PI);
+          if (weight >= bestWeight) {
+            bestWeight = weight;
+            best = { ...m, weight: Math.round(weight * 1e6) / 1e6 };
+          }
+        }
+      }
+      return best;
+    }
+
+    static getCaptionOverlaysAtVideoTime(timeline, videoTime) {
+      if (!timeline || !Array.isArray(timeline.captionOverlays) || !Number.isFinite(videoTime)) {
+        return [];
+      }
+      return timeline.captionOverlays.filter(
+        o => o && Number.isFinite(o.startTime) && Number.isFinite(o.endTime) &&
+          videoTime >= o.startTime && videoTime <= o.endTime
+      );
+    }
+
+    static getLoopTransitionState(timeline, videoTime) {
+      const lt = timeline && timeline.loopTransition;
+      if (!lt || !lt.enabled || !Number.isFinite(lt.fadeSeconds) || lt.fadeSeconds <= 0 || !Number.isFinite(videoTime)) {
+        return { active: false, progress: 0, fadeAlpha: 0 };
+      }
+      const totalOut = TimelineExporter.getOutputDuration(timeline);
+      const start = Number.isFinite(lt.startVideoTime) ? lt.startVideoTime : Math.max(0, totalOut - lt.fadeSeconds);
+      if (videoTime < start) {
+        return { active: false, progress: 0, fadeAlpha: 0 };
+      }
+      const progress = Math.max(0, Math.min(1, (videoTime - start) / lt.fadeSeconds));
+      return {
+        active: true,
+        progress: Math.round(progress * 1e6) / 1e6,
+        fadeAlpha: Math.round(progress * 1e6) / 1e6
+      };
+    }
+
     static serialize(timeline, options = {}) {
       if (!timeline) {
         throw new Error('TimelineExporter.serialize: timeline is required');

@@ -402,14 +402,139 @@ async function runMarbleLabRender(options = {}) {
       const baseDt = 1 / outFps;
       let ticks = 0;
       let pendingUpload = null;
+      let markersWired = false;
+      const isLightTheme = renderTheme === 'light' || renderTheme === 'light_clean';
+
+      const loopCfg = tl && tl.loopTransition;
+      const loopEnabled = !!(loopCfg && loopCfg.enabled && Number.isFinite(loopCfg.fadeSeconds) && loopCfg.fadeSeconds > 0);
+      let loopStartCanvas = null;
+      if (loopEnabled) {
+        loopStartCanvas = document.createElement('canvas');
+        loopStartCanvas.width = outW;
+        loopStartCanvas.height = outH;
+      }
+
+      const drawCaptionPill = (overlay, vt) => {
+        if (!overlay || !overlay.text) return;
+        const fadeIn = Math.min(1, Math.max(0, (vt - overlay.startTime) / 0.18));
+        const fadeOut = Math.min(1, Math.max(0, (overlay.endTime - vt) / 0.18));
+        const alpha = Math.min(fadeIn, fadeOut);
+        if (alpha <= 0.02) return;
+
+        const safeLeft = outW * 0.045;
+        const safeW = outW * 0.81;
+        const cx = safeLeft + safeW * 0.5;
+        const pillW = Math.min(safeW - 24, 760);
+        const pillH = 52;
+        const px = cx - pillW * 0.5;
+        const py = overlay.position === 'bottom'
+          ? Math.round(outH * 0.845 - pillH * 0.5)
+          : (overlay.position === 'center' ? Math.round(outH * 0.50 - pillH * 0.5) : Math.round(outH * 0.215 - pillH * 0.5));
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = isLightTheme ? 'rgba(255, 255, 255, 0.92)' : 'rgba(8, 12, 24, 0.88)';
+        ctx.strokeStyle = isLightTheme ? 'rgba(15, 23, 42, 0.22)' : 'rgba(250, 204, 21, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        const r = 14;
+        ctx.moveTo(px + r, py);
+        ctx.lineTo(px + pillW - r, py);
+        ctx.quadraticCurveTo(px + pillW, py, px + pillW, py + r);
+        ctx.lineTo(px + pillW, py + pillH - r);
+        ctx.quadraticCurveTo(px + pillW, py + pillH, px + pillW - r, py + pillH);
+        ctx.lineTo(px + r, py + pillH);
+        ctx.quadraticCurveTo(px, py + pillH, px, py + pillH - r);
+        ctx.lineTo(px, py + r);
+        ctx.quadraticCurveTo(px, py, px + r, py);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = isLightTheme ? '#0f172a' : '#f8fafc';
+        ctx.font = '800 24px "Inter", "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(overlay.text).slice(0, 56), cx, py + pillH * 0.5, pillW - 32);
+        ctx.restore();
+      };
+
+      const getLoopState = (vt) => {
+        if (window.TimelineExporter && typeof window.TimelineExporter.getLoopTransitionState === 'function') {
+          return window.TimelineExporter.getLoopTransitionState(tl, vt);
+        }
+        if (!loopEnabled) return { active: false, fadeAlpha: 0 };
+        const totalOut = frameCount * baseDt;
+        const start = Number.isFinite(loopCfg.startVideoTime) ? loopCfg.startVideoTime : Math.max(0, totalOut - loopCfg.fadeSeconds);
+        if (vt < start) return { active: false, fadeAlpha: 0 };
+        const alpha = Math.max(0, Math.min(1, (vt - start) / loopCfg.fadeSeconds));
+        return { active: true, fadeAlpha: alpha };
+      };
 
       for (let f = 0; f < frameCount; f++) {
+        const videoTime = f * baseDt;
         const targetTicks = Math.ceil(videoToSim((f + 1) * baseDt) * outFps - tickEps);
         while (ticks < targetTicks && !game.isFinished()) {
           game.step(baseDt);
           ticks++;
         }
-        game.render(ctx, { theme: renderTheme, timeline: tl, videoTime: f * baseDt, dt: baseDt, requirePremium: true });
+
+        const camDir = game.renderer && game.renderer.cameraDirector;
+        if (camDir) {
+          if (!markersWired && typeof camDir.setEditorialMarkers === 'function') {
+            camDir.setEditorialMarkers(tl.cameraMarkers || []);
+            markersWired = true;
+          }
+          if (typeof camDir.applyEditorialHint === 'function') {
+            camDir.applyEditorialHint(videoTime);
+          }
+        }
+
+        game.render(ctx, {
+          theme: renderTheme,
+          timeline: tl,
+          cameraMarkers: tl.cameraMarkers || [],
+          videoTime,
+          dt: baseDt,
+          requirePremium: true
+        });
+
+        if (!markersWired && game.renderer && game.renderer.cameraDirector &&
+            typeof game.renderer.cameraDirector.setEditorialMarkers === 'function') {
+          game.renderer.cameraDirector.setEditorialMarkers(tl.cameraMarkers || []);
+          markersWired = true;
+        }
+
+        const activeOverlays = (window.TimelineExporter && typeof window.TimelineExporter.getCaptionOverlaysAtVideoTime === 'function')
+          ? window.TimelineExporter.getCaptionOverlaysAtVideoTime(tl, videoTime)
+          : (Array.isArray(tl.captionOverlays)
+              ? tl.captionOverlays.filter(o => o && videoTime >= o.startTime && videoTime <= o.endTime)
+              : []);
+        const drawnPositions = new Set();
+        for (let i = 0; i < activeOverlays.length; i++) {
+          const ov = activeOverlays[i];
+          if (!ov || (ov.kind === 'hook' && videoTime < 2.2)) continue;
+          const pos = ov.position || 'top';
+          if (drawnPositions.has(pos)) continue;
+          drawnPositions.add(pos);
+          drawCaptionPill(ov, videoTime);
+        }
+
+        if (loopStartCanvas) {
+          if (f === 0) {
+            loopStartCanvas.getContext('2d').drawImage(canvas, 0, 0);
+          } else {
+            const loopState = getLoopState(videoTime);
+            if (loopState.active && loopState.fadeAlpha > 0.005) {
+              const t = loopState.fadeAlpha;
+              const smoothAlpha = t * t * (3 - 2 * t);
+              ctx.save();
+              ctx.globalAlpha = smoothAlpha;
+              ctx.drawImage(loopStartCanvas, 0, 0);
+              ctx.restore();
+            }
+          }
+        }
 
         const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', jpegQual));
         if (!blob) throw new Error('Canvas frame encoding failed');
@@ -426,7 +551,9 @@ async function runMarbleLabRender(options = {}) {
       const digest = await crypto.subtle.digest('SHA-256', bytes);
       return {
         result: game.getResult(),
-        renderer: game.renderer?.getStats?.() || null,
+        renderer: (typeof game.getRenderDiagnostics === 'function' ? game.getRenderDiagnostics() : null) || game.renderer?.getStats?.() || null,
+        cameraDiagnostics: game.renderer?.cameraDirector?.getDiagnostics?.() || null,
+        materialDiagnostics: window.MarbleLabMaterials?.getDiagnostics?.() || null,
         eventHash: Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')
       };
     }, adapterConfig, timeline, totalOutputFrames, fps, opts.quality, opts.theme, OUTPUT_WIDTH, OUTPUT_HEIGHT, REPLAY_TICK_EPSILON);

@@ -237,6 +237,39 @@
       };
     }
 
+    getDiagnostics() {
+      const matDiag = (_Materials && typeof _Materials.getDiagnostics === 'function')
+        ? _Materials.getDiagnostics()
+        : null;
+      const camDiag = (this.cameraDirector && typeof this.cameraDirector.getDiagnostics === 'function')
+        ? this.cameraDirector.getDiagnostics()
+        : null;
+      return {
+        theme: this.theme,
+        frames: this._diagnostics.frames,
+        materialDraws: this._diagnostics.materialDraws,
+        fallbackDraws: this._diagnostics.fallbackDraws,
+        cameraFrames: this._diagnostics.cameraFrames,
+        minScale: this._diagnostics.minScale,
+        maxScale: this._diagnostics.maxScale,
+        maxPan: this._diagnostics.maxPan,
+        materialTypes: Object.assign({}, this._diagnostics.materialTypes),
+        cachedSprites: this._spriteCache ? this._spriteCache.size : 0,
+        materials: matDiag ? Object.assign({}, matDiag) : {
+          materialDraws: this._diagnostics.materialDraws,
+          fallbackDraws: this._diagnostics.fallbackDraws,
+          materialsUsed: Object.keys(this._diagnostics.materialTypes)
+        },
+        camera: camDiag ? Object.assign({}, camDiag) : {
+          frames: this._diagnostics.cameraFrames,
+          minScale: this._diagnostics.minScale,
+          maxScale: this._diagnostics.maxScale,
+          maxPan: this._diagnostics.maxPan,
+          directive: this.cameraDirector.getDirective()
+        }
+      };
+    }
+
     /**
      * Render a complete 1080x1920 frame.
      * @param {CanvasRenderingContext2D} ctx
@@ -277,7 +310,8 @@
 
       // 3. World-space Arena, Hazards, Gates, Obstacles/Pegs, Balls
       this._drawArena(ctx, w, h, simState, tok);
-      if (simState.mode === 'gravity_vs_chaos') this._drawGravityField(ctx, simState);
+      if (simState.mode === 'gravity_vs_chaos') this._drawGravityField(ctx, simState, tok);
+      if (simState.mode === 'comeback_machine') this._drawComebackMeter(ctx, simState, tok);
       this._drawHazards(ctx, simState, tok, simTime);
       this._drawGates(ctx, simState, tok);
       this._drawObstaclesAndPegs(ctx, simState, tok);
@@ -452,6 +486,8 @@
         }
         ctx.restore();
 
+        this._drawModeBackdrop(ctx, leftX, topY, rightX, bottomY, aw, ah, simState, tok);
+
         // Center divider rail shadow + beveled body
         ctx.fillStyle = tok.obstacleShadow;
         ctx.fillRect(center - 1, topY + 6, 8, ah - 12);
@@ -461,6 +497,18 @@
 
         ctx.fillStyle = tok.dividerHighlight;
         ctx.fillRect(center - 3, topY + 2, 2, ah - 4);
+
+        // Mechanical factory rivets along center rail in cloning/gauntlet modes
+        if (simState.mode === 'multiplication_vs_speed' || simState.mode === 'comeback_machine') {
+          ctx.fillStyle = tok.wallStroke;
+          for (let ry = topY + 48; ry < bottomY - 32; ry += 72) {
+            ctx.beginPath();
+            ctx.arc(center, ry, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      } else {
+        this._drawModeBackdrop(ctx, leftX, topY, rightX, bottomY, aw, ah, simState, tok);
       }
 
       // Shrinking safe zone (survival modes)
@@ -472,22 +520,44 @@
 
         ctx.fillStyle = tok.dangerZone;
         ctx.beginPath();
-        ctx.rect(leftX, topY, aw, ah);
+        if (typeof ctx.rect === 'function') ctx.rect(leftX, topY, aw, ah);
         ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2, true);
         ctx.fill('evenodd');
 
-        // Crisp safe-zone boundary ring
+        // Subtle inner minimum-radius target ring so players see final chamber size
+        if (typeof zone.minRadius === 'number' && zone.minRadius > 10 && zone.radius > zone.minRadius + 12) {
+          ctx.strokeStyle = hexToRgba(tok.hazardStroke, 0.25);
+          ctx.lineWidth = 2;
+          if (typeof ctx.setLineDash === 'function') ctx.setLineDash([8, 8]);
+          ctx.beginPath();
+          ctx.arc(zone.x, zone.y, zone.minRadius, 0, Math.PI * 2);
+          ctx.stroke();
+          if (typeof ctx.setLineDash === 'function') ctx.setLineDash([]);
+        }
+
+        // Crisp safe-zone mechanical containment ring
         ctx.strokeStyle = tok.hazardStroke;
         ctx.lineWidth = 4.5;
         ctx.beginPath();
         ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2);
         ctx.stroke();
 
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
-        ctx.arc(zone.x, zone.y, Math.max(4, zone.radius - 3), 0, Math.PI * 2);
+        ctx.arc(zone.x, zone.y, Math.max(4, zone.radius - 3.5), 0, Math.PI * 2);
         ctx.stroke();
+
+        // 4 cardinal mechanical clamp markers on safe-zone perimeter
+        ctx.fillStyle = tok.hazardStroke;
+        for (let k = 0; k < 4; k++) {
+          const ang = k * Math.PI * 0.5;
+          const mx = zone.x + Math.cos(ang) * zone.radius;
+          const my = zone.y + Math.sin(ang) * zone.radius;
+          ctx.beginPath();
+          ctx.arc(mx, my, 5.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
       }
 
@@ -500,33 +570,224 @@
       ctx.restore();
     }
 
-    _drawGravityField(ctx, state) {
+    _drawModeBackdrop(ctx, leftX, topY, rightX, bottomY, aw, ah, simState, tok) {
+      const mode = simState.mode;
+      if (!mode) return;
+      const arena = simState.arena || {};
+      const center = arena.centerX || (leftX + rightX) * 0.5;
+      const teams = simState.teams || [];
+
+      ctx.save();
+      drawRoundedRect(ctx, leftX, topY, aw, ah, 24);
+      if (typeof ctx.clip === 'function') ctx.clip();
+
+      if (mode === 'multiplication_vs_speed') {
+        const leftMid = (leftX + center) * 0.5;
+        const rightMid = (center + rightX) * 0.5;
+        const leftColor = teams[0]?.color || '#c084fc';
+        const rightColor = teams[1]?.color || '#38bdf8';
+
+        // Left lane: Mechanical cloning factory bays
+        ctx.strokeStyle = hexToRgba(leftColor, tok.isDark ? 0.14 : 0.16);
+        ctx.lineWidth = 2;
+        for (const by of [520, 920, 1320]) {
+          ctx.fillStyle = hexToRgba(leftColor, tok.isDark ? 0.045 : 0.055);
+          ctx.fillRect(leftX + 18, by - 64, (center - leftX) - 36, 128);
+          ctx.beginPath();
+          ctx.moveTo(leftX + 26, by - 64);
+          ctx.lineTo(leftX + 26, by - 46);
+          ctx.moveTo(center - 26, by - 64);
+          ctx.lineTo(center - 26, by - 46);
+          ctx.moveTo(leftX + 26, by + 64);
+          ctx.lineTo(leftX + 26, by + 46);
+          ctx.moveTo(center - 26, by + 64);
+          ctx.lineTo(center - 26, by + 46);
+          ctx.stroke();
+        }
+
+        // Right lane: Turbo speed track guide rails & downward flow chevrons
+        ctx.strokeStyle = hexToRgba(rightColor, tok.isDark ? 0.15 : 0.18);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(rightMid - 64, topY + 36);
+        ctx.lineTo(rightMid - 64, bottomY - 72);
+        ctx.moveTo(rightMid + 64, topY + 36);
+        ctx.lineTo(rightMid + 64, bottomY - 72);
+        ctx.stroke();
+
+        ctx.lineWidth = 3;
+        for (let cy = topY + 120; cy < bottomY - 120; cy += 140) {
+          ctx.beginPath();
+          ctx.moveTo(rightMid - 28, cy - 10);
+          ctx.lineTo(rightMid, cy + 12);
+          ctx.lineTo(rightMid + 28, cy - 10);
+          ctx.stroke();
+        }
+      } else if (mode === 'giant_vs_swarm') {
+        // Destructible 12-block fortress: siege floor armor-plate grid & fortification bands
+        ctx.strokeStyle = tok.isDark ? 'rgba(148, 163, 184, 0.08)' : 'rgba(51, 65, 85, 0.09)';
+        ctx.lineWidth = 1.5;
+        for (let x = leftX + 120; x < rightX; x += 120) {
+          ctx.beginPath();
+          ctx.moveTo(x, topY + 24);
+          ctx.lineTo(x, bottomY - 24);
+          ctx.stroke();
+        }
+        for (const rowY of [690, 1040, 1390]) {
+          ctx.fillStyle = tok.isDark ? 'rgba(249, 115, 22, 0.04)' : 'rgba(217, 119, 6, 0.05)';
+          ctx.fillRect(leftX + 16, rowY - 46, aw - 32, 92);
+          ctx.strokeStyle = tok.isDark ? 'rgba(251, 191, 36, 0.14)' : 'rgba(217, 119, 6, 0.18)';
+          ctx.beginPath();
+          ctx.moveTo(leftX + 16, rowY - 46);
+          ctx.lineTo(rightX - 16, rowY - 46);
+          ctx.moveTo(leftX + 16, rowY + 46);
+          ctx.lineTo(rightX - 16, rowY + 46);
+          ctx.stroke();
+        }
+      } else if (mode === 'gravity_vs_chaos') {
+        // Scientific gravity chamber: calibration scale ticks along walls & center divider
+        ctx.strokeStyle = tok.isDark ? 'rgba(148, 163, 184, 0.18)' : 'rgba(51, 65, 85, 0.18)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let ty = topY + 60; ty < bottomY - 60; ty += 50) {
+          const tickLen = ((ty - topY) % 100 === 0) ? 14 : 7;
+          ctx.moveTo(leftX + 2, ty);
+          ctx.lineTo(leftX + 2 + tickLen, ty);
+          ctx.moveTo(rightX - 2, ty);
+          ctx.lineTo(rightX - 2 - tickLen, ty);
+          ctx.moveTo(center - tickLen, ty);
+          ctx.lineTo(center + tickLen, ty);
+        }
+        ctx.stroke();
+      } else if (mode === 'comeback_machine') {
+        const underdog = teams[0];
+        const leftMid = (leftX + center) * 0.5;
+        const leftColor = underdog?.color || '#a855f7';
+        const surge = Boolean(underdog && underdog.comebackTriggered);
+
+        // Progressive power-up gauntlet chevrons in underdog lane
+        ctx.strokeStyle = hexToRgba(leftColor, surge ? 0.28 : 0.13);
+        ctx.lineWidth = surge ? 3.5 : 2.2;
+        for (let cy = topY + 210; cy < bottomY - 120; cy += 150) {
+          ctx.beginPath();
+          ctx.moveTo(leftMid - 38, cy - 12);
+          ctx.lineTo(leftMid, cy + 12);
+          ctx.lineTo(leftMid + 38, cy - 12);
+          ctx.stroke();
+        }
+        if (surge) {
+          ctx.strokeStyle = hexToRgba(leftColor, 0.36);
+          ctx.lineWidth = 4;
+          drawRoundedRect(ctx, leftX + 10, topY + 10, (center - leftX) - 20, ah - 20, 12);
+          ctx.stroke();
+        }
+      }
+
+      ctx.restore();
+    }
+
+    _drawGravityField(ctx, state, tok) {
       const a = state.arena;
       if (!a?.splitLanes || !state.gravity) return;
       // Non-colliding directional field indicators, beneath the gameplay.
       // Use actual gravity vector, never a scripted fake reversal.
-      const fields = [{ x: (a.leftX + a.centerX) / 2, gx: 0, gy: 1, color: state.teams?.[0]?.color },
-        { x: (a.centerX + a.rightX) / 2, gx: state.gravity.x, gy: state.gravity.y, color: state.teams?.[1]?.color }];
+      const fields = [
+        { x: (a.leftX + a.centerX) / 2, gx: 0, gy: 1, color: state.teams?.[0]?.color || '#60a5fa', tag: '1.0G' },
+        { x: (a.centerX + a.rightX) / 2, gx: state.gravity.x, gy: state.gravity.y, color: state.teams?.[1]?.color || '#f43f5e', tag: 'CHAOS' }
+      ];
       ctx.save();
+      const stations = [a.topY + 230, (a.topY + a.bottomY) / 2, a.bottomY - 230];
       for (const field of fields) {
         const magnitude = Math.hypot(field.gx, field.gy);
         if (magnitude < 0.01) continue;
-        const ux = field.gx / magnitude, uy = field.gy / magnitude;
-        ctx.strokeStyle = field.color || '#94a3b8';
-        ctx.globalAlpha = 0.25;
-        ctx.lineWidth = 5;
-        ctx.lineCap = 'round';
-        for (const y of [a.topY + 230, (a.topY + a.bottomY) / 2, a.bottomY - 230]) {
+        const ux = field.gx / magnitude;
+        const uy = field.gy / magnitude;
+        const px = -uy;
+        const py = ux;
+        const accent = field.color;
+
+        for (const y of stations) {
           const x = field.x;
+          // Scientific gimbal sensor ring
+          ctx.strokeStyle = hexToRgba(accent, tok && !tok.isDark ? 0.24 : 0.22);
+          ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.moveTo(x - ux * 42, y - uy * 42);
-          ctx.lineTo(x + ux * 42, y + uy * 42);
-          ctx.lineTo(x + ux * 17 - uy * 19, y + uy * 17 + ux * 19);
-          ctx.moveTo(x + ux * 42, y + uy * 42);
-          ctx.lineTo(x + ux * 17 + uy * 19, y + uy * 17 - ux * 19);
+          ctx.arc(x, y, 54, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Vector shaft + dual directional chevrons aligned to actual gravity vector
+          ctx.strokeStyle = hexToRgba(accent, tok && !tok.isDark ? 0.42 : 0.36);
+          ctx.lineWidth = 4.5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(x - ux * 38, y - uy * 38);
+          ctx.lineTo(x + ux * 38, y + uy * 38);
+          // Lead chevron
+          ctx.moveTo(x + ux * 16 + px * 18, y + uy * 16 + py * 18);
+          ctx.lineTo(x + ux * 38, y + uy * 38);
+          ctx.lineTo(x + ux * 16 - px * 18, y + uy * 16 - py * 18);
+          // Trailing chevron
+          ctx.moveTo(x - ux * 4 + px * 14, y - uy * 4 + py * 14);
+          ctx.lineTo(x + ux * 14, y + uy * 14);
+          ctx.lineTo(x - ux * 4 - px * 14, y - uy * 4 - py * 14);
           ctx.stroke();
         }
       }
+      ctx.restore();
+    }
+
+    _drawComebackMeter(ctx, simState, tok) {
+      const a = simState.arena;
+      const teams = simState.teams || [];
+      if (!a || !a.splitLanes || teams.length < 2) return;
+
+      const t0 = teams[0];
+      const t1 = teams[1];
+      const m0 = typeof t0.metric === 'number' ? t0.metric : ((t0.activeCount || 0) + (t0.score || 0));
+      const m1 = typeof t1.metric === 'number' ? t1.metric : ((t1.activeCount || 0) + (t1.score || 0));
+      const deficit = Math.max(0, m1 - m0);
+      const threshold = simState.comebackThreshold != null
+        ? simState.comebackThreshold
+        : (simState.scoringVersion === 2 ? 0.25 : 4);
+      const rawRatio = simState.scoringVersion === 2
+        ? (m1 > 0 ? deficit / m1 : 0)
+        : deficit;
+      const surge = Boolean(t0.comebackTriggered);
+      const charge = surge ? 1 : clamp(threshold > 0 ? rawRatio / threshold : 0, 0, 1);
+
+      const laneLeft = a.leftX + 22;
+      const laneRight = (a.centerX || 540) - 22;
+      const mw = Math.max(180, laneRight - laneLeft);
+      const mh = 34;
+      const mx = laneLeft;
+      const my = (a.topY || 280) + 18;
+      const accent = t0.color || '#a855f7';
+
+      ctx.save();
+      drawRoundedRect(ctx, mx, my, mw, mh, 9);
+      ctx.fillStyle = tok.isDark ? 'rgba(15, 23, 42, 0.86)' : 'rgba(255, 255, 255, 0.92)';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = surge ? '#facc15' : hexToRgba(accent, 0.72);
+      ctx.stroke();
+
+      // Progress bar fill inside meter
+      const barX = mx + 6;
+      const barY = my + mh - 9;
+      const barW = Math.max(20, mw - 12);
+      ctx.fillStyle = tok.isDark ? 'rgba(30, 41, 59, 0.9)' : 'rgba(226, 232, 240, 0.95)';
+      ctx.fillRect(barX, barY, barW, 5);
+      ctx.fillStyle = surge ? '#facc15' : accent;
+      ctx.fillRect(barX, barY, barW * charge, 5);
+
+      ctx.fillStyle = surge ? '#facc15' : tok.gateText;
+      ctx.font = '800 18px "Inter", "Segoe UI", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const label = surge
+        ? 'SURGE ACTIVE ×1.4'
+        : `COMEBACK ${Math.round(charge * 100)}%`;
+      ctx.fillText(label, mx + mw * 0.5, my + 13, mw - 16);
       ctx.restore();
     }
 
@@ -625,10 +886,15 @@
           ctx.strokeStyle = accent;
           ctx.stroke();
 
-          // Spike teeth / warning chevrons along vertical spike walls
+          // Spike teeth & riveted mounting rail along vertical spike walls
           if (hh > hw * 2) {
             const isLeft = hz.lane === 'left' || hz.x < 540;
             const toothStep = 36;
+
+            // Metallic mounting rail inside the spike_wall hitbox
+            ctx.fillStyle = tok.hazardMetal;
+            ctx.fillRect(x0 + 3, y0 + 6, Math.max(4, hw - 6), Math.max(8, hh - 12));
+
             ctx.fillStyle = accent;
             ctx.beginPath();
             for (let ty = y0 + 12; ty < y0 + hh - 12; ty += toothStep) {
@@ -643,6 +909,14 @@
               }
             }
             ctx.fill();
+
+            // Rivets along mounting rail
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+            for (let ry = y0 + 24; ry < y0 + hh - 16; ry += 54) {
+              ctx.beginPath();
+              ctx.arc(hz.x, ry, 2.2, 0, Math.PI * 2);
+              ctx.fill();
+            }
           }
         }
       }
@@ -770,6 +1044,39 @@
         ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
         ctx.fillRect(x0 + 10, y0 + 2, Math.max(0, gw - 20), 2);
 
+        // Mode-specific gate internals (100% aligned to [x0, x0 + gw] aperture)
+        if (g.kind === 'multiply') {
+          // Cloning chamber: dual mitosis rings flanking center badge
+          ctx.strokeStyle = hexToRgba(borderColor, 0.55);
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(x0 + 28, gy, 9, 0, Math.PI * 2);
+          ctx.arc(x0 + gw - 28, gy, 9, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.fillStyle = hexToRgba(borderColor, 0.65);
+          ctx.beginPath();
+          ctx.arc(x0 + 24, gy, 3.2, 0, Math.PI * 2);
+          ctx.arc(x0 + 32, gy, 3.2, 0, Math.PI * 2);
+          ctx.arc(x0 + gw - 32, gy, 3.2, 0, Math.PI * 2);
+          ctx.arc(x0 + gw - 24, gy, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (g.kind === 'speed') {
+          // Turbo speed gate: downward accelerator chevrons flanking TURBO label
+          ctx.strokeStyle = hexToRgba(borderColor, 0.72);
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          for (const cx of [x0 + 26, x0 + gw - 26]) {
+            ctx.moveTo(cx - 8, gy - 7);
+            ctx.lineTo(cx, gy);
+            ctx.lineTo(cx + 8, gy - 7);
+            ctx.moveTo(cx - 8, gy + 1);
+            ctx.lineTo(cx, gy + 8);
+            ctx.lineTo(cx + 8, gy + 1);
+          }
+          ctx.stroke();
+        }
+
         // Side mechanical pylons
         ctx.fillStyle = borderColor;
         drawRoundedRect(ctx, x0 - 4, y0 - 2, 8, drawH + 4, 4);
@@ -780,7 +1087,7 @@
         const label = g.label || (g.op ? `${g.op}${g.value ?? ''}` : (typeof g.hp === 'number' ? `HP ${Math.ceil(g.hp)}` : 'GATE'));
         ctx.fillStyle = tok.gateText;
         ctx.font = '800 28px "Inter", "Segoe UI", Arial, sans-serif';
-        ctx.fillText(String(label), gx, gy + 1, Math.max(20, gw - 18));
+        ctx.fillText(String(label), gx, gy + 1, Math.max(20, gw - 64));
       }
 
       ctx.restore();
@@ -842,17 +1149,49 @@
         if (ob.kind === 'barrier' && ob.maxHp > 0) {
           const fraction = clamp(ob.hp / ob.maxHp, 0, 1);
 
+          // Layered stone/metal fortress block armor plate + rivets
+          if (ow >= 80 && oh >= 32) {
+            drawRoundedRect(ctx, x0 + 5, y0 + 5, ow - 10, oh - 12, 4);
+            ctx.fillStyle = tok.isDark ? 'rgba(15, 23, 42, 0.28)' : 'rgba(255, 255, 255, 0.22)';
+            ctx.fill();
+            ctx.strokeStyle = tok.isDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(15, 23, 42, 0.18)';
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+
+            // Subtle masonry/armor plate seam
+            ctx.strokeStyle = tok.isDark ? 'rgba(2, 6, 23, 0.35)' : 'rgba(51, 65, 85, 0.22)';
+            ctx.beginPath();
+            ctx.moveTo(ob.x, y0 + 6);
+            ctx.lineTo(ob.x, y0 + oh - 12);
+            ctx.stroke();
+
+            // 4 corner metallic rivets
+            ctx.fillStyle = tok.isDark ? 'rgba(226, 232, 240, 0.55)' : 'rgba(51, 65, 85, 0.55)';
+            const rxOff = 10;
+            const ryOff = 9;
+            for (const [rx, ry] of [
+              [x0 + rxOff, y0 + ryOff],
+              [x0 + ow - rxOff, y0 + ryOff],
+              [x0 + rxOff, y0 + oh - 13],
+              [x0 + ow - rxOff, y0 + oh - 13]
+            ]) {
+              ctx.beginPath();
+              ctx.arc(rx, ry, 2.2, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+
           // Procedural surface cracks as barrier takes damage
-          if (fraction < 0.85) {
+          if (fraction < 0.88) {
             this._drawBarrierCracks(ctx, ob, x0, y0, ow, oh, fraction);
           }
 
-          // Integrated high-contrast health bar
+          // Integrated high-contrast framed health bar
           const hpColor = fraction > 0.55 ? '#fbbf24' : (fraction > 0.25 ? '#f97316' : '#ef4444');
-          ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
-          ctx.fillRect(x0 + 4, y0 + oh - 7, Math.max(0, ow - 8), 5);
+          ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
+          ctx.fillRect(x0 + 5, y0 + oh - 9, Math.max(0, ow - 10), 6);
           ctx.fillStyle = hpColor;
-          ctx.fillRect(x0 + 4, y0 + oh - 7, Math.max(0, (ow - 8) * fraction), 5);
+          ctx.fillRect(x0 + 6, y0 + oh - 8, Math.max(0, (ow - 12) * fraction), 4);
 
           // Crisp HP label
           ctx.fillStyle = tok.gateText;
@@ -906,6 +1245,15 @@
       // Top edge specular strip
       ctx.fillStyle = tok.obstacleBevel;
       ctx.fillRect(-len * 0.5 + rad, -thick * 0.5 + 2, Math.max(0, len - thick), 2.5);
+
+      // Mechanical survival paddle end-bumpers
+      if (ob.id && String(ob.id).startsWith('survival_paddle_')) {
+        ctx.fillStyle = '#f59e0b';
+        drawRoundedRect(ctx, -len * 0.5 + 3, -thick * 0.5 + 3, 22, thick - 6, 4);
+        ctx.fill();
+        drawRoundedRect(ctx, len * 0.5 - 25, -thick * 0.5 + 3, 22, thick - 6, 4);
+        ctx.fill();
+      }
 
       // Center axle hub
       ctx.fillStyle = tok.pegCore;
@@ -964,20 +1312,20 @@
 
     _drawBarrierCracks(ctx, ob, x0, y0, ow, oh, fraction) {
       const seed = hashStr(ob.id || `${ob.x}_${ob.y}`);
-      const crackCount = fraction < 0.28 ? 6 : (fraction < 0.55 ? 4 : 2);
+      const crackCount = fraction < 0.30 ? 7 : (fraction < 0.58 ? 4 : 2);
       ctx.save();
-      ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = fraction < 0.30 ? 'rgba(239, 68, 68, 0.65)' : 'rgba(15, 23, 42, 0.78)';
+      ctx.lineWidth = fraction < 0.30 ? 2.5 : 2;
       ctx.beginPath();
       for (let c = 0; c < crackCount; c++) {
         const h = (seed + c * 2654435761) >>> 0;
-        const cx = x0 + 24 + ((h % 100) / 100) * Math.max(10, ow - 48);
-        const cy = (c % 2 === 0) ? y0 : y0 + oh;
+        const cx = x0 + 20 + ((h % 100) / 100) * Math.max(10, ow - 40);
+        const cy = (c % 2 === 0) ? y0 + 2 : y0 + oh - 10;
         const dir = (c % 2 === 0) ? 1 : -1;
-        const dx = (((h >>> 8) % 24) - 12);
+        const dx = (((h >>> 8) % 26) - 13);
         ctx.moveTo(cx, cy);
-        ctx.lineTo(cx + dx * 0.5, cy + dir * oh * 0.45);
-        ctx.lineTo(cx + dx, cy + dir * oh * 0.82);
+        ctx.lineTo(cx + dx * 0.5, cy + dir * oh * 0.38);
+        ctx.lineTo(cx + dx, cy + dir * oh * 0.68);
       }
       ctx.stroke();
       ctx.restore();

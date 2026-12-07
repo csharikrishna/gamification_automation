@@ -387,6 +387,7 @@
     const mode = config.mode || 'multiplication_vs_speed';
     const def = resolveModeDefinition(mode);
     const rules = config.rules || {};
+    const v3 = rules.arenaRevision === 3;
     const arena = {
       width: 1080,
       height: 1920,
@@ -400,9 +401,11 @@
         active: mode === 'last_marble_standing' || mode === 'one_life_challenge' || (rules.scoringVersion === 2 && mode === 'split_vs_shield'),
         x: 540,
         y: 1010,
-        radius: 620,
-        minRadius: 180,
-        shrinkRate: rules.arenaRevision === 3 && mode === 'last_marble_standing' ? 12 : (mode === 'last_marble_standing' ? 22 : 14)
+        radius: v3 && mode === 'one_life_challenge' ? 820 : (v3 && mode === 'split_vs_shield' ? 780 : 620),
+        minRadius: v3 && (mode === 'one_life_challenge' || mode === 'split_vs_shield') ? 260 : 180,
+        shrinkRate: v3 && mode === 'last_marble_standing' ? 12
+          : (v3 && (mode === 'split_vs_shield' || mode === 'one_life_challenge') ? 9
+          : (mode === 'last_marble_standing' ? 22 : 14))
       }
     };
 
@@ -441,7 +444,6 @@
     const hazards = [];
 
     // Build peg grid / rotating bars / breakable barriers
-    const v3 = rules.arenaRevision === 3;
     const pegRows = v3 && mode === 'giant_vs_swarm' ? 0 : mode === 'last_marble_standing' ? 4 : 6;
     const startPegY = arena.topY + 170;
     const rowSpacing = 175;
@@ -520,10 +522,10 @@
 
     // Low-gravity survival chamber: moving paddles physically return marbles
     // toward the center before the shrinking ring overtakes them.
-    if (v3 && mode === 'last_marble_standing') {
+    if (v3 && (mode === 'last_marble_standing' || mode === 'split_vs_shield')) {
       for (let side = 0; side < 2; side++) {
         obstacles.push({ id: 'survival_paddle_' + side, kind: 'rotator',
-          x: side === 0 ? 335 : 745, y: 1350, length: 260, thickness: 24,
+          x: side === 0 ? 335 : 745, y: 1350, length: mode === 'split_vs_shield' ? 240 : 260, thickness: 24,
           angle: side === 0 ? -0.35 : 0.35, angularVelocity: side === 0 ? 1.3 : -1.3,
           restitution: 0.94, lane: 'center' });
       }
@@ -545,7 +547,7 @@
         const y = 690 + row * 350;
         const start = row % 2 === 0 ? 255 : 185;
         for (let col = 0; col < 4; col++) {
-          const hp = 95 + row * 20;
+          const hp = 115 + row * 25;
           obstacles.push({ id: 'fortress_' + row + '_' + col, kind: 'barrier',
             x: start + col * 175, y, width: 166, height: 48, hp, maxHp: hp,
             broken: false, restitution: 0.64, lane: 'center' });
@@ -591,7 +593,7 @@
     } else if (arena.splitLanes && !(v3 && mode === 'gravity_vs_chaos')) {
       const gateYs = rules.scoringVersion === 2 && (mode === 'multiplication_vs_speed' || mode === 'comeback_machine') ? [520, 920, 1320] : [640, 1020, 1380];
       for (let i = 0; i < gateYs.length; i++) {
-        const leftMult = mode === 'multiplication_vs_speed' || mode === 'comeback_machine';
+        const leftMult = mode === 'multiplication_vs_speed' || (mode === 'comeback_machine' && (!v3 || i === 1));
         gates.push({
           id: `gate_left_${i}`,
           kind: leftMult ? 'multiply' : 'speed',
@@ -638,13 +640,16 @@
 
     // Hazards for last_marble_standing & one_life_challenge
     if (arena.safeZone.active) {
+      const spikeHeight = v3 && mode === 'one_life_challenge' ? 360 : (v3 && mode === 'split_vs_shield' ? 420 : 760);
+      const sweeperRadius = v3 && (mode === 'one_life_challenge' || mode === 'split_vs_shield') ? 22 : 34;
+      const sweeperVx = v3 && mode === 'one_life_challenge' ? 135 : (v3 && mode === 'split_vs_shield' ? 140 : 220);
       hazards.push({
         id: 'hazard_left_spike',
         kind: 'spike_wall',
         x: arena.leftX + 26,
         y: 1020,
         width: 24,
-        height: 760,
+        height: spikeHeight,
         active: true,
         lane: 'left'
       });
@@ -654,7 +659,7 @@
         x: arena.rightX - 26,
         y: 1020,
         width: 24,
-        height: 760,
+        height: spikeHeight,
         active: true,
         lane: 'right'
       });
@@ -663,8 +668,8 @@
         kind: 'sweeper',
         x: 540,
         y: 1480,
-        radius: 34,
-        vx: 220,
+        radius: sweeperRadius,
+        vx: sweeperVx,
         active: true,
         lane: 'center'
       });
@@ -766,9 +771,9 @@
           color: team.color,
           speedMultiplier: team.speedMultiplier,
           abilities: team.abilities,
-          hp: team.abilities.includes('one_life') ? 1 : (team.abilities.includes('giant') ? 25 : 3),
-          shield: hasShield ? 3 : 0,
-          maxShield: hasShield ? 3 : 0,
+          hp: team.abilities.includes('one_life') ? 1 : (team.abilities.includes('giant') ? 25 : (v3 && mode === 'split_vs_shield' && team.abilities.includes('split_on_hit') ? 4 : 3)),
+          shield: hasShield ? (v3 && mode === 'split_vs_shield' ? 2 : 3) : 0,
+          maxShield: hasShield ? (v3 && mode === 'split_vs_shield' ? 2 : 3) : 0,
           spawnTime: 0
         });
         if (ball) {

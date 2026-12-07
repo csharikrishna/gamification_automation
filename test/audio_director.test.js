@@ -19,9 +19,10 @@ console.log('▶ TEST 1: SoundProfiles event-to-cue mapping across all 3 profile
   assert(profiles.includes('marble_lab_clean'), 'Must include marble_lab_clean');
 
   const eventTypes = [
-    'bounce', 'tile_impact', 'barrier_impact', 'multiplication', 'barrier_break',
-    'shield_block', 'elimination', 'comeback_trigger', 'gravity_shift', 'near_miss',
-    'tension', 'finish', 'intro', 'lead', 'gate', 'tally'
+    'bounce', 'tile_impact', 'tile_break', 'barrier_impact', 'barrier_hit',
+    'fortress_hit', 'fortress_break', 'multiplication', 'barrier_break',
+    'shield_block', 'elimination', 'powerup', 'comeback_trigger', 'gravity_shift',
+    'near_miss', 'tension', 'finish', 'intro', 'lead', 'gate', 'tally'
   ];
 
   const validCues = new Set(SoundProfiles.VALID_CUES);
@@ -336,6 +337,124 @@ console.log('▶ TEST 6: Frame-to-event sync across normal (1.0x), accelerated (
     `Slow-mo barrier_break onset at 6.5s must align with audio energy (before=${beforeSample}, peakAfter=${peakAfter})`);
 
   console.log('  ✓ PASSED: Exact frame-to-event sync verified across 1.0x, 2.0x, and 0.4x playback.\n');
+}
+
+// =========================================================================
+// TEST 7: Gravity Shift, Fortress/Tile Destruction & Heavy-Marble Thud Cues
+// =========================================================================
+console.log('▶ TEST 7: Gravity shift, fortress/tile destruction, and heavy-marble thud cues');
+{
+  const profiles = SoundProfiles.listProfiles();
+  for (const p of profiles) {
+    const gravShift = SoundProfiles.mapEventToDirective({
+      type: 'gravity_shift', time: 1.0, lane: 'center', intensity: 0.85, data: { gx: 120, gy: 780 }
+    }, p);
+    const gravInvert = SoundProfiles.mapEventToDirective({
+      type: 'gravity_shift', time: 2.0, lane: 'right', intensity: 0.9, data: { gx: -80, gy: -500 }
+    }, p);
+    assert.strictEqual(gravShift.cue, 'gravity', `${p}: gravity_shift must map to gravity cue`);
+    assert.strictEqual(gravShift.subType, 'shift');
+    assert.strictEqual(gravInvert.cue, 'gravity', `${p}: inverted gravity_shift must map to gravity cue`);
+    assert.strictEqual(gravInvert.subType, 'invert');
+  }
+
+  const fortressHit = SoundProfiles.mapEventToDirective({
+    type: 'barrier_hit', time: 1.2, lane: 'right', intensity: 0.8, data: { barrierId: 'fortress_block_3', mass: 8.0, material: 'stone' }
+  });
+  const fortressBreak = SoundProfiles.mapEventToDirective({
+    type: 'fortress_break', time: 1.5, lane: 'right', intensity: 0.95, data: { mass: 8.0, material: 'stone' }
+  });
+  const tileBreak = SoundProfiles.mapEventToDirective({
+    type: 'tile_break', time: 1.8, lane: 'left', intensity: 0.85, data: { material: 'ceramic' }
+  });
+
+  assert.strictEqual(fortressHit.targetMaterial, 'fortress');
+  assert.strictEqual(fortressBreak.cue, 'barrier_break');
+  assert.strictEqual(fortressBreak.targetMaterial, 'fortress');
+  assert.strictEqual(tileBreak.cue, 'barrier_break');
+  assert.strictEqual(tileBreak.targetMaterial, 'tile');
+
+  const director = new AudioDirector({ profile: 'marble_lab_arcade', engine: 'premium', music: false });
+  const cueRes = director.renderWav([
+    { id: 'g1', type: 'gravity_shift', time: 0.1, x: 540, intensity: 0.85, data: { gx: 100, gy: -600 } },
+    { id: 'f1', type: 'fortress_hit', time: 0.9, x: 760, intensity: 0.85, data: { mass: 8.0, material: 'stone' } },
+    { id: 'f2', type: 'fortress_break', time: 1.4, x: 760, intensity: 0.96, data: { mass: 8.0, material: 'stone' } },
+    { id: 't1', type: 'tile_break', time: 2.2, x: 280, intensity: 0.88, data: { material: 'ceramic' } }
+  ], 3.0, null, { music: false });
+
+  const stats = AudioDirector.analyzeLoudness(cueRes.buffer);
+  assert(stats.peak > 0.05 && stats.peak <= 0.96, `Gravity/fortress/tile cues must render cleanly (peak=${stats.peak})`);
+
+  // Verify heavy stone fortress impact carries stronger sub-250Hz energy than light glass peg bounce
+  function lowBandEnergy(buf) {
+    const sr = buf.readUInt32LE(24);
+    const alpha = (2 * Math.PI * 250) / (sr + 2 * Math.PI * 250);
+    let lp = 0;
+    let energy = 0;
+    for (let o = 44; o + 3 < buf.length; o += 4) {
+      const mono = ((buf.readInt16LE(o) + buf.readInt16LE(o + 2)) * 0.5) / 32768;
+      lp += alpha * (mono - lp);
+      energy += lp * lp;
+    }
+    return energy;
+  }
+
+  const lightRes = director.renderWav([
+    { type: 'bounce', time: 0.1, x: 540, intensity: 0.7, data: { material: 'glass', mass: 0.5, targetMaterial: 'peg' } }
+  ], 0.7, null, { music: false });
+  const heavyRes = director.renderWav([
+    { type: 'fortress_hit', time: 0.1, x: 540, intensity: 0.7, data: { material: 'stone', mass: 8.0, targetMaterial: 'fortress' } }
+  ], 0.7, null, { music: false });
+
+  const lightLow = lowBandEnergy(lightRes.buffer);
+  const heavyLow = lowBandEnergy(heavyRes.buffer);
+  assert(heavyLow > lightLow * 4, `Heavy stone fortress thud must have >4x low-band energy vs light glass peg (heavy=${heavyLow.toFixed(4)}, light=${lightLow.toFixed(4)})`);
+
+  console.log('  ✓ PASSED: Gravity, fortress/tile destruction, and heavy-marble thud cues verified.\n');
+}
+
+// =========================================================================
+// TEST 8: Restrained Mastering — LUFS (~ -13 LUFS), Peak, Dynamic Range & Stereo Balance
+// =========================================================================
+console.log('▶ TEST 8: Restrained mastering (~ -13 LUFS, zero clipping, dynamic range, stereo balance)');
+{
+  const director = new AudioDirector({ profile: 'marble_lab_arcade', engine: 'premium', music: true });
+  const matchEvents = [
+    { id: 'm1', type: 'intro', time: 0.0, x: 540, intensity: 0.95 },
+    { id: 'm2', type: 'bounce', time: 0.6, x: 260, intensity: 0.55, data: { material: 'glass', mass: 1.0 } },
+    { id: 'm3', type: 'bounce', time: 1.0, x: 820, intensity: 0.6, data: { material: 'stone', mass: 6.0 } },
+    { id: 'm4', type: 'multiplication', time: 1.6, x: 300, intensity: 0.82, data: { count: 8 } },
+    { id: 'm5', type: 'gravity_shift', time: 2.3, x: 540, intensity: 0.85, data: { gx: 0, gy: -780 } },
+    { id: 'm6', type: 'barrier_hit', time: 3.0, x: 760, intensity: 0.78, data: { barrierId: 'fortress_2', mass: 6.0, material: 'stone' } },
+    { id: 'm7', type: 'shield_block', time: 3.6, x: 320, intensity: 0.8, data: { broken: false } },
+    { id: 'm8', type: 'tension', time: 4.2, x: 540, intensity: 0.9 },
+    { id: 'm9', type: 'fortress_break', time: 5.0, x: 760, intensity: 0.96, data: { mass: 6.0, material: 'stone' } },
+    { id: 'm10', type: 'comeback_trigger', time: 5.5, x: 300, intensity: 0.92 },
+    { id: 'm11', type: 'elimination', time: 6.1, x: 780, intensity: 0.88 },
+    { id: 'm12', type: 'finish', time: 6.6, x: 540, intensity: 1.0 }
+  ];
+
+  const res = director.renderWav(matchEvents, 8.0);
+  const m = res.mastering;
+  assert(m && Number.isFinite(m.integratedLufs), 'Mastering report must include finite integratedLufs');
+  assert(m.integratedLufs >= -15.5 && m.integratedLufs <= -10.5,
+    `Integrated loudness must target ~ -13 LUFS (got ${m.integratedLufs} LUFS)`);
+  assert(res.peak <= 0.92 && m.peakDb <= -0.7,
+    `True-peak ceiling must be restrained (peak=${res.peak}, peakDb=${m.peakDb} dBFS)`);
+  assert(m.dynamicRangeDb >= 4.0,
+    `Mix must preserve dynamic range >= 4.0 dB (got ${m.dynamicRangeDb} dB)`);
+  assert(Math.abs(m.stereoBalanceDb) <= 1.5,
+    `Stereo balance must stay centered within +-1.5 dB (got ${m.stereoBalanceDb} dB)`);
+
+  // Verify zero clipped 16-bit samples in rendered WAV buffer
+  let maxInt16 = 0;
+  for (let o = 44; o + 1 < res.buffer.length; o += 2) {
+    const s = Math.abs(res.buffer.readInt16LE(o));
+    if (s > maxInt16) maxInt16 = s;
+  }
+  assert(maxInt16 < 32767, `16-bit PCM must have zero clipped samples (maxInt16=${maxInt16})`);
+
+  console.log(`  ✓ PASSED: Mastering verified (LUFS=${m.integratedLufs}, peak=${m.peakDb}dBFS, DR=${m.dynamicRangeDb}dB, L/R=${m.stereoBalanceDb}dB).\n`);
 }
 
 console.log('🎉 ALL AUDIO DIRECTOR TESTS PASSED!');

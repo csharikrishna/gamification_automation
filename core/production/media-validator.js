@@ -252,13 +252,16 @@ class MediaValidator {
           throw new Error(`Media validation failed: Audio codec "${info.audioCodec}" does not match expected "${expected.audioCodec}"`);
         }
       }
-      if (expected.minAudioRate && info.audioRate < expected.minAudioRate) {
+      if (expected.minAudioRate && (!Number.isFinite(info.audioRate) || info.audioRate < expected.minAudioRate)) {
         throw new Error(`Media validation failed: Audio sample rate ${info.audioRate}Hz is below minimum ${expected.minAudioRate}Hz`);
       }
     }
 
     // Duration Contract Verification
     if (expected.targetDuration) {
+      if (!Number.isFinite(info.durationSeconds)) {
+        throw new Error('Media validation failed: Could not determine valid container duration.');
+      }
       const tol = expected.durationTolerance || 0.6;
       if (Math.abs(info.durationSeconds - expected.targetDuration) > tol) {
         throw new Error(
@@ -290,7 +293,7 @@ class MediaValidator {
     }
 
     // Loudness Measurement Requirement
-    if (expected.requireLoudness && info.loudnessStatus !== 'MEASURED') {
+    if (expected.requireLoudness && (info.loudnessStatus !== 'MEASURED' || !Number.isFinite(info.loudnessLufs))) {
       throw new Error(`Media validation failed: Audio loudness could not be measured via EBU R128.`);
     }
 

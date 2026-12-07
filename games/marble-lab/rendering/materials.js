@@ -20,54 +20,80 @@
   const LIGHT_DIR = Object.freeze({ x: -0.58, y: -0.81 });
   const SHADOW_OFFSET = Object.freeze({ x: 0.26, y: 0.34 });
 
+  const _diagnostics = {
+    materialDraws: 0,
+    fallbackDraws: 0,
+    cacheHits: 0,
+    cacheMisses: 0,
+    materialsUsed: {}
+  };
+
+  function getDiagnostics() {
+    return {
+      materialDraws: _diagnostics.materialDraws,
+      fallbackDraws: _diagnostics.fallbackDraws,
+      cacheHits: _diagnostics.cacheHits,
+      cacheMisses: _diagnostics.cacheMisses,
+      materialsUsed: { ..._diagnostics.materialsUsed }
+    };
+  }
+
+  function resetDiagnostics() {
+    _diagnostics.materialDraws = 0;
+    _diagnostics.fallbackDraws = 0;
+    _diagnostics.cacheHits = 0;
+    _diagnostics.cacheMisses = 0;
+    _diagnostics.materialsUsed = {};
+  }
+
   const MATERIAL_PRESETS = Object.freeze({
     glass: {
       id: 'glass',
-      ambientDarkness: 0.42,
-      highlightStrength: 0.92,
-      highlightRadius: 0.26,
-      secondaryHighlight: 0.38,
-      rimBrightness: 0.48,
-      refractionBoost: 0.55,
-      rimWidth: 1.8,
-      rotationCueAlpha: 0.24,
+      ambientDarkness: 0.44,
+      highlightStrength: 0.94,
+      highlightRadius: 0.24,
+      secondaryHighlight: 0.44,
+      rimBrightness: 0.50,
+      refractionBoost: 0.58,
+      rimWidth: 1.7,
+      rotationCueAlpha: 0.28,
       speckleCount: 0
     },
     ceramic: {
       id: 'ceramic',
       ambientDarkness: 0.48,
-      highlightStrength: 0.82,
-      highlightRadius: 0.28,
-      secondaryHighlight: 0.22,
-      rimBrightness: 0.24,
-      refractionBoost: 0.16,
+      highlightStrength: 0.84,
+      highlightRadius: 0.27,
+      secondaryHighlight: 0.26,
+      rimBrightness: 0.26,
+      refractionBoost: 0.18,
       rimWidth: 1.8,
-      rotationCueAlpha: 0.30,
+      rotationCueAlpha: 0.34,
       speckleCount: 0
     },
     metal: {
       id: 'metal',
-      ambientDarkness: 0.62,
-      highlightStrength: 0.95,
-      highlightRadius: 0.22,
-      secondaryHighlight: 0.46,
-      rimBrightness: 0.52,
-      refractionBoost: 0.28,
+      ambientDarkness: 0.66,
+      highlightStrength: 0.96,
+      highlightRadius: 0.20,
+      secondaryHighlight: 0.50,
+      rimBrightness: 0.54,
+      refractionBoost: 0.32,
       rimWidth: 2.0,
-      rotationCueAlpha: 0.34,
+      rotationCueAlpha: 0.38,
       speckleCount: 0
     },
     stone: {
       id: 'stone',
-      ambientDarkness: 0.54,
-      highlightStrength: 0.36,
-      highlightRadius: 0.42,
-      secondaryHighlight: 0.08,
-      rimBrightness: 0.12,
-      refractionBoost: 0.08,
+      ambientDarkness: 0.56,
+      highlightStrength: 0.30,
+      highlightRadius: 0.44,
+      secondaryHighlight: 0.06,
+      rimBrightness: 0.10,
+      refractionBoost: 0.06,
       rimWidth: 2.0,
-      rotationCueAlpha: 0.36,
-      speckleCount: 7
+      rotationCueAlpha: 0.40,
+      speckleCount: 9
     }
   });
 
@@ -138,13 +164,30 @@
     return (x ^ (x >>> 16)) >>> 0;
   }
 
+  const MATERIAL_ALIASES = Object.freeze({
+    metallic: 'metal',
+    chrome: 'metal',
+    matte: 'stone',
+    matte_stone: 'stone',
+    gloss: 'glass',
+    crystal: 'glass',
+    porcelain: 'ceramic'
+  });
+
+  function normalizeMaterialName(name) {
+    if (!name || typeof name !== 'string') return null;
+    const key = name.trim().toLowerCase();
+    if (MATERIAL_PRESETS[key]) return key;
+    return MATERIAL_ALIASES[key] || null;
+  }
+
   /**
    * Deterministically resolve a ball's physical material without mutating simState.
    */
   function resolveBallMaterial(ball, teamMap) {
-    if (ball && ball.material && MATERIAL_PRESETS[ball.material]) {
-      return ball.material;
-    }
+    const explicit = normalizeMaterialName(ball && ball.material);
+    if (explicit) return explicit;
+
     const team = teamMap && ball && ball.teamId ? teamMap.get(ball.teamId) : null;
     const abilities = (ball && Array.isArray(ball.abilities) && ball.abilities.length > 0)
       ? ball.abilities
@@ -175,32 +218,37 @@
     const lightSpotX = cx + LIGHT_DIR.x * r * 0.36;
     const lightSpotY = cy + LIGHT_DIR.y * r * 0.36;
 
-    const litColor = shadeRgb(base, materialName === 'stone' ? 0.22 : 0.38);
+    const litColor = shadeRgb(base, materialName === 'stone' ? 0.20 : 0.40);
     const midColor = base;
     const shadowColor = shadeRgb(base, -preset.ambientDarkness);
     const rimBounce = shadeRgb(base, preset.refractionBoost);
 
     if (hasRadial) {
       const bodyGrad = ctx.createRadialGradient(
-        lightSpotX, lightSpotY, Math.max(1, r * 0.08),
+        lightSpotX, lightSpotY, Math.max(1, r * 0.06),
         cx, cy, r
       );
       if (materialName === 'metal') {
-        bodyGrad.addColorStop(0, rgbStr(shadeRgb(base, 0.72)));
-        bodyGrad.addColorStop(0.28, rgbStr(litColor));
-        bodyGrad.addColorStop(0.62, rgbStr(midColor));
-        bodyGrad.addColorStop(0.88, rgbStr(shadowColor));
+        bodyGrad.addColorStop(0, rgbStr(shadeRgb(base, 0.76)));
+        bodyGrad.addColorStop(0.24, rgbStr(litColor));
+        bodyGrad.addColorStop(0.58, rgbStr(midColor));
+        bodyGrad.addColorStop(0.86, rgbStr(shadowColor));
         bodyGrad.addColorStop(1, rgbStr(rimBounce));
       } else if (materialName === 'glass') {
-        bodyGrad.addColorStop(0, rgbStr(shadeRgb(base, 0.55), 0.92));
-        bodyGrad.addColorStop(0.42, rgbStr(midColor, 0.86));
-        bodyGrad.addColorStop(0.78, rgbStr(shadowColor, 0.94));
+        bodyGrad.addColorStop(0, rgbStr(shadeRgb(base, 0.58), 0.90));
+        bodyGrad.addColorStop(0.38, rgbStr(midColor, 0.84));
+        bodyGrad.addColorStop(0.76, rgbStr(shadowColor, 0.94));
         bodyGrad.addColorStop(1, rgbStr(rimBounce, 0.96));
+      } else if (materialName === 'stone') {
+        bodyGrad.addColorStop(0, rgbStr(litColor));
+        bodyGrad.addColorStop(0.48, rgbStr(midColor));
+        bodyGrad.addColorStop(0.86, rgbStr(shadowColor));
+        bodyGrad.addColorStop(1, rgbStr(shadeRgb(base, -preset.ambientDarkness * 0.95)));
       } else {
         bodyGrad.addColorStop(0, rgbStr(litColor));
-        bodyGrad.addColorStop(0.52, rgbStr(midColor));
-        bodyGrad.addColorStop(0.88, rgbStr(shadowColor));
-        bodyGrad.addColorStop(1, rgbStr(shadeRgb(base, -preset.ambientDarkness * 0.82)));
+        bodyGrad.addColorStop(0.50, rgbStr(midColor));
+        bodyGrad.addColorStop(0.86, rgbStr(shadowColor));
+        bodyGrad.addColorStop(1, rgbStr(shadeRgb(base, -preset.ambientDarkness * 0.78)));
       }
       ctx.fillStyle = bodyGrad;
     } else {
@@ -211,47 +259,82 @@
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fill();
 
-    // Matte stone deterministic micro-grain
-    if (preset.speckleCount > 0 && r >= 8) {
+    // Matte stone deterministic micro-grain & mineral flecks
+    if (preset.speckleCount > 0 && r >= 7) {
       const seedBase = hashInt(Math.round(r * 13) ^ (base.r << 16) ^ (base.g << 8) ^ base.b);
       for (let i = 0; i < preset.speckleCount; i++) {
         const h = hashInt(seedBase + i * 97);
         const ang = ((h & 0xffff) / 0xffff) * Math.PI * 2;
-        const dist = (0.18 + (((h >>> 16) & 0xff) / 255) * 0.56) * r;
-        const sr = Math.max(1, r * (0.06 + ((h >>> 24) / 255) * 0.06));
-        ctx.fillStyle = (i % 2 === 0)
-          ? rgbStr(shadeRgb(base, -0.35), 0.36)
-          : rgbStr(shadeRgb(base, 0.25), 0.24);
+        const dist = (0.16 + (((h >>> 16) & 0xff) / 255) * 0.58) * r;
+        const sr = Math.max(1, r * (0.055 + ((h >>> 24) / 255) * 0.065));
+        ctx.fillStyle = (i % 3 === 0)
+          ? rgbStr(shadeRgb(base, 0.24), 0.26)
+          : rgbStr(shadeRgb(base, -0.40), 0.38);
         ctx.beginPath();
         ctx.arc(cx + Math.cos(ang) * dist, cy + Math.sin(ang) * dist, sr, 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
-    // Glass internal caustic / bottom-right refraction crescent
+    // Glass internal caustic, contrast core & subtle refraction swirl
     if (materialName === 'glass' && r >= 6) {
-      ctx.fillStyle = rgbStr(shadeRgb(base, 0.65), 0.34);
+      ctx.save();
       ctx.beginPath();
-      ctx.arc(cx - LIGHT_DIR.x * r * 0.24, cy - LIGHT_DIR.y * r * 0.24, r * 0.56, 0, Math.PI * 2);
+      ctx.arc(cx, cy, r * 0.94, 0, Math.PI * 2);
+      if (typeof ctx.clip === 'function') ctx.clip();
+
+      // Bottom-right internal refraction caustic
+      ctx.fillStyle = rgbStr(shadeRgb(base, 0.68), 0.36);
+      ctx.beginPath();
+      ctx.arc(cx - LIGHT_DIR.x * r * 0.26, cy - LIGHT_DIR.y * r * 0.26, r * 0.52, 0, Math.PI * 2);
       ctx.fill();
+
+      // Subtle internal swirl arc for glass depth
+      ctx.strokeStyle = rgbStr(shadeRgb(base, 0.72), 0.28);
+      ctx.lineWidth = Math.max(1.2, r * 0.14);
+      ctx.beginPath();
+      ctx.arc(cx + r * 0.08, cy + r * 0.06, r * 0.46, Math.PI * 0.15, Math.PI * 0.95);
+      ctx.stroke();
 
       // Inner dark core contrast to keep glass legible on light & dark backgrounds
-      ctx.fillStyle = rgbStr(shadeRgb(base, -0.22), 0.22);
+      ctx.fillStyle = rgbStr(shadeRgb(base, -0.26), 0.22);
       ctx.beginPath();
-      ctx.arc(cx, cy, r * 0.45, 0, Math.PI * 2);
+      ctx.arc(cx, cy, r * 0.40, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
     }
 
-    // Metal horizon reflection band
-    if (materialName === 'metal' && r >= 6) {
+    // Ceramic clearcoat glaze crescent
+    if (materialName === 'ceramic' && r >= 7) {
       ctx.save();
       ctx.beginPath();
       ctx.arc(cx, cy, r * 0.92, 0, Math.PI * 2);
       if (typeof ctx.clip === 'function') ctx.clip();
-      ctx.fillStyle = rgbStr(shadeRgb(base, 0.78), 0.26);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+      ctx.lineWidth = Math.max(1.1, r * 0.10);
       ctx.beginPath();
-      ctx.arc(cx + LIGHT_DIR.x * r * 0.18, cy + LIGHT_DIR.y * r * 0.62, r * 0.85, 0, Math.PI * 2);
+      ctx.arc(cx, cy, r * 0.74, -Math.PI * 0.88, -Math.PI * 0.38);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Metal anisotropic horizon reflection band
+    if (materialName === 'metal' && r >= 6) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.93, 0, Math.PI * 2);
+      if (typeof ctx.clip === 'function') ctx.clip();
+      ctx.fillStyle = rgbStr(shadeRgb(base, 0.80), 0.28);
+      ctx.beginPath();
+      ctx.arc(cx + LIGHT_DIR.x * r * 0.18, cy + LIGHT_DIR.y * r * 0.62, r * 0.84, 0, Math.PI * 2);
       ctx.fill();
+
+      // Secondary lower ground-bounce metallic rim
+      ctx.strokeStyle = rgbStr(shadeRgb(base, 0.55), 0.30);
+      ctx.lineWidth = Math.max(1.2, r * 0.11);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.78, Math.PI * 0.10, Math.PI * 0.45);
+      ctx.stroke();
       ctx.restore();
     }
 
@@ -268,129 +351,226 @@
     if (preset.secondaryHighlight > 0.15 && r >= 7) {
       ctx.fillStyle = `rgba(255, 255, 255, ${preset.secondaryHighlight})`;
       ctx.beginPath();
-      ctx.arc(specX + r * 0.22, specY + r * 0.08, Math.max(1.2, specR * 0.42), 0, Math.PI * 2);
+      ctx.arc(specX + r * 0.22, specY + r * 0.08, Math.max(1.2, specR * 0.40), 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Crisp outer silhouette rim (essential for 360x640 mobile readability)
+    // Crisp outer silhouette rim strictly within physical radius r (360x640 mobile readability)
     const outerRimColor = isLight
-      ? rgbStr(shadeRgb(base, -0.58), 0.78)
-      : rgbStr(shadeRgb(base, 0.45), 0.72);
+      ? rgbStr(shadeRgb(base, -0.60), 0.80)
+      : rgbStr(shadeRgb(base, 0.45), 0.74);
     ctx.strokeStyle = outerRimColor;
     ctx.lineWidth = preset.rimWidth;
     ctx.beginPath();
-    ctx.arc(cx, cy, Math.max(1, r - preset.rimWidth * 0.35), 0, Math.PI * 2);
+    ctx.arc(cx, cy, Math.max(1, r - preset.rimWidth * 0.5), 0, Math.PI * 2);
     ctx.stroke();
+
+    return !hasRadial;
   }
 
   /**
-   * Offscreen Canvas Sprite Cache for 60fps marble rendering.
+   * Resolution-aware Offscreen Canvas Sprite Cache for 60fps marble rendering.
    */
   class MarbleSpriteCache {
     constructor(maxEntries = 192) {
       this.maxEntries = maxEntries;
       this._cache = new Map();
       this._canUseOffscreen = typeof document !== 'undefined' && typeof document.createElement === 'function';
+      this.hits = 0;
+      this.misses = 0;
     }
 
     clear() {
       this._cache.clear();
+      this.hits = 0;
+      this.misses = 0;
     }
 
     get size() {
       return this._cache.size;
     }
 
-    getSprite(radius, colorHex, materialName, themeName) {
+    getStats() {
+      return {
+        size: this._cache.size,
+        maxEntries: this.maxEntries,
+        hits: this.hits,
+        misses: this.misses
+      };
+    }
+
+    getSprite(radius, colorHex, materialName, themeName, opts = {}) {
       if (!this._canUseOffscreen) return null;
       const qRadius = Math.max(4, Math.round(radius));
-      const key = `${materialName}|${colorHex}|${qRadius}|${themeName}`;
+      const pixelScale = clamp(Math.round((opts && opts.pixelScale) || 2), 1, 3);
+      const key = `${materialName}|${colorHex}|${qRadius}|${themeName}|${pixelScale}`;
       const existing = this._cache.get(key);
-      if (existing) return existing;
+      if (existing) {
+        this.hits++;
+        _diagnostics.cacheHits++;
+        return existing;
+      }
 
       const pad = 4;
-      const size = (qRadius + pad) * 2;
+      const logicalSize = (qRadius + pad) * 2;
       const canvas = document.createElement('canvas');
-      canvas.width = size;
-      canvas.height = size;
+      canvas.width = logicalSize * pixelScale;
+      canvas.height = logicalSize * pixelScale;
       const sctx = canvas.getContext('2d');
       if (!sctx) return null;
 
+      if (typeof sctx.save === 'function') sctx.save();
+      if (pixelScale !== 1 && typeof sctx.scale === 'function') {
+        sctx.scale(pixelScale, pixelScale);
+      }
       drawSphereBody(sctx, qRadius + pad, qRadius + pad, qRadius, colorHex, materialName, themeName);
+      if (typeof sctx.restore === 'function') sctx.restore();
 
       if (this._cache.size >= this.maxEntries) {
         const oldestKey = this._cache.keys().next().value;
         if (oldestKey !== undefined) this._cache.delete(oldestKey);
       }
 
-      const entry = { canvas, size, radius: qRadius, pad };
+      this.misses++;
+      _diagnostics.cacheMisses++;
+      const entry = { canvas, size: logicalSize, radius: qRadius, pad, pixelScale };
       this._cache.set(key, entry);
       return entry;
     }
   }
 
+  function drawRotationPattern(ctx, x, y, r, phase, color, materialName, preset) {
+    if (r < 8 || preset.rotationCueAlpha <= 0) return;
+    const baseRgb = parseHexColor(color);
+    const cueColor = rgbStr(
+      shadeRgb(baseRgb, materialName === 'stone' ? -0.45 : 0.64),
+      preset.rotationCueAlpha
+    );
+
+    if (materialName === 'glass') {
+      // Subtle rotating internal cat's-eye ribbon
+      ctx.strokeStyle = cueColor;
+      ctx.lineWidth = Math.max(1.2, r * 0.11);
+      ctx.beginPath();
+      ctx.arc(x, y, r * 0.50, phase, phase + Math.PI * 0.55);
+      ctx.stroke();
+      return;
+    }
+
+    if (materialName === 'metal') {
+      // Machined brushed tick + opposite glint
+      ctx.strokeStyle = cueColor;
+      ctx.lineWidth = Math.max(1.2, r * 0.10);
+      ctx.beginPath();
+      ctx.arc(x, y, r * 0.56, phase - 0.35, phase + 0.35);
+      ctx.stroke();
+      return;
+    }
+
+    if (materialName === 'stone') {
+      // Twin mineral grain cues so stone roll is unmistakable
+      const cueOrbit = r * 0.44;
+      const cueR = Math.max(1.3, r * 0.14);
+      ctx.fillStyle = cueColor;
+      ctx.beginPath();
+      ctx.arc(x + Math.cos(phase) * cueOrbit, y + Math.sin(phase) * cueOrbit, cueR, 0, Math.PI * 2);
+      ctx.arc(x + Math.cos(phase + 2.2) * (cueOrbit * 0.72), y + Math.sin(phase + 2.2) * (cueOrbit * 0.72), cueR * 0.8, 0, Math.PI * 2);
+      ctx.fill();
+      return;
+    }
+
+    // Ceramic: crisp rotating glaze pip
+    const cueOrbit = r * 0.46;
+    ctx.fillStyle = cueColor;
+    ctx.beginPath();
+    ctx.arc(x + Math.cos(phase) * cueOrbit, y + Math.sin(phase) * cueOrbit, Math.max(1.4, r * 0.14), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   /**
    * Draw a complete marble: contact shadow, cached/direct material sphere,
-   * subtle rotation cue, and shield aura. Never mutates ball or simState.
+   * rotation-aware pattern, subtle impact-responsive highlight, and shield aura.
+   * Never mutates ball or simState.
    */
   function drawMarble(ctx, ball, options = {}) {
+    if (!ctx || !ball) return;
     const r = ball.radius || 14;
     const x = ball.x;
     const y = ball.y;
     const color = ball.color || '#c084fc';
     const themeName = options.themeName || 'dark_arcade';
     const isLight = themeName === 'light_clean';
-    const material = options.material || resolveBallMaterial(ball, options.teamMap);
+    const material = normalizeMaterialName(options.material) || resolveBallMaterial(ball, options.teamMap);
     const preset = MATERIAL_PRESETS[material] || MATERIAL_PRESETS.ceramic;
     const spriteCache = options.spriteCache || null;
 
+    _diagnostics.materialDraws++;
+    _diagnostics.materialsUsed[material] = (_diagnostics.materialsUsed[material] || 0) + 1;
+
     // 1. Contact shadow (offset down-right matching top-left directional light)
     if (options.drawShadow !== false) {
-      ctx.fillStyle = isLight ? 'rgba(15, 23, 42, 0.22)' : 'rgba(2, 6, 23, 0.46)';
+      const sx = x + r * SHADOW_OFFSET.x;
+      const sy = y + r * SHADOW_OFFSET.y;
+      const sr = r * 0.96;
+      if (typeof ctx.createRadialGradient === 'function') {
+        const sg = ctx.createRadialGradient(sx, sy, Math.max(1, sr * 0.25), sx, sy, sr * 1.05);
+        sg.addColorStop(0, isLight ? 'rgba(15, 23, 42, 0.24)' : 'rgba(2, 6, 23, 0.48)');
+        sg.addColorStop(1, 'rgba(2, 6, 23, 0)');
+        ctx.fillStyle = sg;
+      } else {
+        ctx.fillStyle = isLight ? 'rgba(15, 23, 42, 0.22)' : 'rgba(2, 6, 23, 0.46)';
+      }
       ctx.beginPath();
-      ctx.arc(x + r * SHADOW_OFFSET.x, y + r * SHADOW_OFFSET.y, r * 0.98, 0, Math.PI * 2);
+      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // 2. Shield outer aura (under/around sphere)
+    // 2. Shield outer aura (under/around sphere, restrained without excessive bloom)
     const hasShield = Boolean(ball.hasShield || (typeof ball.shield === 'number' && ball.shield > 0));
     if (hasShield) {
-      ctx.strokeStyle = isLight ? 'rgba(2, 132, 199, 0.85)' : 'rgba(56, 189, 248, 0.90)';
-      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = isLight ? 'rgba(2, 132, 199, 0.85)' : 'rgba(56, 189, 248, 0.88)';
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.arc(x, y, r + 4.5, 0, Math.PI * 2);
+      ctx.arc(x, y, r + 4.0, 0, Math.PI * 2);
       ctx.stroke();
 
       ctx.strokeStyle = 'rgba(224, 242, 254, 0.45)';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.arc(x, y, r + 2.2, -Math.PI * 0.85, -Math.PI * 0.15);
+      ctx.arc(x, y, r + 2.0, -Math.PI * 0.85, -Math.PI * 0.15);
       ctx.stroke();
     }
 
-    // 3. Cached offscreen sprite or direct sphere render
+    // 3. Cached resolution-aware offscreen sprite or direct sphere render
     const sprite = (spriteCache && typeof ctx.drawImage === 'function')
-      ? spriteCache.getSprite(r, color, material, themeName)
+      ? spriteCache.getSprite(r, color, material, themeName, options)
       : null;
 
     if (sprite) {
       const drawHalf = (sprite.size * (r / sprite.radius)) * 0.5;
       ctx.drawImage(sprite.canvas, x - drawHalf, y - drawHalf, drawHalf * 2, drawHalf * 2);
     } else {
-      drawSphereBody(ctx, x, y, r, color, material, themeName);
+      const usedFallback = drawSphereBody(ctx, x, y, r, color, material, themeName);
+      if (usedFallback) {
+        _diagnostics.fallbackDraws++;
+        if (options.requirePremium === true) {
+          throw new Error('MarbleLabMaterials: radial gradient unavailable in strict premium mode');
+        }
+      }
     }
 
-    // 4. Subtle rotation cue (deterministic from position + id, zero sim mutation)
-    if (r >= 9 && preset.rotationCueAlpha > 0) {
-      const phase = Number.isFinite(ball.angle) ? ball.angle : ((ball.id || 0) * 1.37) % (Math.PI * 2);
-      const cueOrbit = r * 0.46;
-      const cueX = x + Math.cos(phase) * cueOrbit;
-      const cueY = y + Math.sin(phase) * cueOrbit;
-      const baseRgb = parseHexColor(color);
-      ctx.fillStyle = rgbStr(shadeRgb(baseRgb, material === 'stone' ? -0.42 : 0.62), preset.rotationCueAlpha);
+    // 4. Rotation-aware pattern (deterministic from angle or id, zero sim mutation)
+    const phase = Number.isFinite(ball.angle) ? ball.angle : ((ball.id || 0) * 1.37) % (Math.PI * 2);
+    drawRotationPattern(ctx, x, y, r, phase, color, material, preset);
+
+    // 5. Subtle impact-responsive highlight (strictly within collision radius r)
+    const impact = clamp(Number(options.impactFlash ?? ball.impactFlash ?? ball.hitFlash ?? 0) || 0, 0, 1);
+    if (impact > 0.02) {
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(impact * 0.45).toFixed(3)})`;
+      ctx.lineWidth = Math.max(1.2, r * 0.12);
       ctx.beginPath();
-      ctx.arc(cueX, cueY, Math.max(1.4, r * 0.15), 0, Math.PI * 2);
-      ctx.fill();
+      ctx.arc(x, y, Math.max(1, r - ctx.lineWidth * 0.6), -Math.PI * 0.95, -Math.PI * 0.25);
+      ctx.stroke();
     }
   }
 
@@ -400,8 +580,11 @@
     MATERIAL_PRESETS,
     MarbleSpriteCache,
     resolveBallMaterial,
+    resolveMaterial: resolveBallMaterial,
     drawSphereBody,
     drawMarble,
+    getDiagnostics,
+    resetDiagnostics,
     colorUtils: {
       clamp,
       parseHexColor,

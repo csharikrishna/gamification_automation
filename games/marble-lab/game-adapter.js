@@ -163,6 +163,17 @@
       };
     }
 
+    getRenderDiagnostics() {
+      if (!this.renderer) return null;
+      if (typeof this.renderer.getDiagnostics === 'function') {
+        return this.renderer.getDiagnostics();
+      }
+      if (typeof this.renderer.getStats === 'function') {
+        return this.renderer.getStats();
+      }
+      return null;
+    }
+
     setTheme(theme) {
       this.theme = theme;
       if (this.config) this.config.theme = theme;

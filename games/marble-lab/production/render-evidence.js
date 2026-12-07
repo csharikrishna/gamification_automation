@@ -13,21 +13,100 @@ function sourceIdentity(root) {
     dirty: git(['status', '--porcelain', '--untracked-files=normal']).length > 0 };
 }
 
+function isHexHash(value, length) {
+  return typeof value === 'string' && new RegExp(`^[a-f0-9]{${length}}$`, 'i').test(value);
+}
+
 function buildRenderEvidence({ identity, conceptSpec, adapterConfig, normalizedConfig, events, result, timeline,
     qualityReport, validation, browserProof, fps, frameCount, theme }) {
+  if (!identity || !isHexHash(identity.commit, 40) || !isHexHash(identity.tree, 40) || typeof identity.dirty !== 'boolean') {
+    throw new Error('Missing or invalid git source identity');
+  }
+  if (!conceptSpec?.mode || !Number.isInteger(conceptSpec?.seed)) {
+    throw new Error('Missing or invalid conceptSpec');
+  }
+  if (adapterConfig?.seed !== conceptSpec.seed || normalizedConfig?.seed !== conceptSpec.seed) {
+    throw new Error('Inconsistent seed across conceptSpec, adapterConfig, and normalizedConfig');
+  }
+  if (!Array.isArray(events) || events.length < 2) {
+    throw new Error('Missing or incomplete simulation events');
+  }
+  if (!result?.isFinished || (!result.isDraw && !result.winnerId) ||
+      !Number.isFinite(result.winningScore) || !Number.isFinite(result.losingScore) ||
+      result.winningScore < result.losingScore) {
+    throw new Error('Missing or invalid authoritative simulation result');
+  }
+  const finishEvent = events.findLast(ev => ev && ev.type === 'finish');
+  if (!finishEvent || finishEvent.data?.winnerId !== result.winnerId ||
+      finishEvent.data?.winningScore !== result.winningScore ||
+      finishEvent.data?.losingScore !== result.losingScore) {
+    throw new Error('Finish event disagrees with simulation result');
+  }
+  if (!Array.isArray(timeline?.segments) || !timeline.segments.length) {
+    throw new Error('Missing or empty editorial timeline');
+  }
+  if (!qualityReport || typeof qualityReport.passed !== 'boolean' || !Array.isArray(qualityReport.issues)) {
+    throw new Error('Missing or invalid qualityReport');
+  }
+  if (!Number.isInteger(fps) || fps <= 0 || !Number.isInteger(frameCount) || frameCount <= 0) {
+    throw new Error('Invalid fps or frameCount');
+  }
+  if (!validation?.valid || frameCount !== validation.exactFrameCount ||
+      typeof validation.filePath !== 'string' || !validation.filePath) {
+    throw new Error('Cannot certify render with missing or inconsistent media validation');
+  }
+
   const eventHash = hashJSON(events);
-  if (!result?.isFinished || !validation?.valid || eventHash !== browserProof?.eventHash ||
-      hashJSON(result) !== hashJSON(browserProof.result) || frameCount !== validation.exactFrameCount) {
-    throw new Error('Cannot certify render with missing or inconsistent evidence');
+  if (eventHash !== browserProof?.eventHash || hashJSON(result) !== hashJSON(browserProof?.result)) {
+    throw new Error('Cannot certify render: browser replay mismatch');
   }
-  if (!identity?.commit || !identity?.tree || !Array.isArray(events) || !events.length) {
-    throw new Error('Missing source or simulation evidence');
+
+  const renderer = browserProof?.renderer;
+  const prod = renderer?.production;
+  if (!prod || prod.frames !== frameCount || !(prod.materialDraws > 0) || prod.fallbackDraws !== 0 ||
+      !(renderer.cachedSprites > 0) || !(prod.cameraFrames > 0) ||
+      !prod.materialTypes || !Object.keys(prod.materialTypes).length ||
+      !Number.isFinite(prod.minScale) || !Number.isFinite(prod.maxScale)) {
+    throw new Error('Missing material or camera production diagnostics');
   }
-  return { schemaVersion: 3, source: identity, mode: conceptSpec.mode, seed: conceptSpec.seed,
-    conceptSpec, adapterConfig, normalizedConfig, theme, fps, dt: 1 / fps, frameCount, result, events, eventHash,
-    browserEventHash: browserProof.eventHash, timeline, qualityReport,
-    renderer: browserProof.renderer,
-    validation: { ...validation, filePath: path.basename(validation.filePath) } };
+
+  const materialDiagnostics = browserProof.materialDiagnostics || {
+    materialDraws: prod.materialDraws,
+    fallbackDraws: prod.fallbackDraws,
+    cachedSprites: renderer.cachedSprites,
+    materialTypes: prod.materialTypes
+  };
+  const cameraDiagnostics = browserProof.cameraDiagnostics || {
+    cameraFrames: prod.cameraFrames,
+    minScale: prod.minScale,
+    maxScale: prod.maxScale,
+    maxPan: prod.maxPan,
+    lastDirective: renderer.camera || null
+  };
+
+  return {
+    schemaVersion: 3,
+    source: identity,
+    mode: conceptSpec.mode,
+    seed: conceptSpec.seed,
+    conceptSpec,
+    adapterConfig,
+    normalizedConfig,
+    theme,
+    fps,
+    dt: 1 / fps,
+    frameCount,
+    result,
+    events,
+    eventHash,
+    browserEventHash: browserProof.eventHash,
+    timeline,
+    qualityReport,
+    renderer,
+    materialDiagnostics,
+    cameraDiagnostics,
+    validation: { ...validation, filePath: path.basename(validation.filePath) }
+  };
 }
 
 module.exports = { hashJSON, sourceIdentity, buildRenderEvidence };

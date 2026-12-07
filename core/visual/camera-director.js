@@ -85,6 +85,108 @@
       this.lastProcessedEventIndex = 0;
       this.directives = [];
       this.currentDirective = this._buildDirective(0);
+      this.editorialMarkers = Array.isArray(this.editorialMarkers) ? this.editorialMarkers : [];
+      this._hitMarkerIndices = new Set();
+      this._lastEditorialHint = null;
+      this._diag = {
+        samples: 0,
+        minZoom: null,
+        maxZoom: null,
+        maxPanX: 0,
+        maxPanY: 0
+      };
+    }
+
+    /**
+     * Load EditorialTimeline.cameraMarkers so editorial emphasis influences frames.
+     * @param {Array<object>} markers
+     */
+    setEditorialMarkers(markers) {
+      if (!Array.isArray(markers)) {
+        this.editorialMarkers = [];
+      } else {
+        this.editorialMarkers = markers
+          .filter((m) => m && Number.isFinite(m.time))
+          .map((m) => ({
+            time: Number(m.time),
+            simTime: Number.isFinite(m.simTime) ? Number(m.simTime) : null,
+            duration: Number.isFinite(m.duration) ? clamp(Number(m.duration), 0.15, 3.0) : 0.65,
+            panX: Number.isFinite(m.panX) ? Number(m.panX) : 0,
+            panY: Number.isFinite(m.panY) ? Number(m.panY) : 0,
+            x: Number.isFinite(m.x) ? Number(m.x) : null,
+            y: Number.isFinite(m.y) ? Number(m.y) : null,
+            zoom: Number.isFinite(m.zoom) ? clamp(Number(m.zoom), this.minZoom, this.maxZoom) : 1.05,
+            shake: Number.isFinite(m.shake) ? clamp(Number(m.shake), 0, 1) : 0,
+            focusTeam: m.focusTeam || null,
+            reason: m.reason || 'editorial_marker'
+          }))
+          .sort((a, b) => a.time - b.time);
+      }
+      this._hitMarkerIndices = new Set();
+      this._lastEditorialHint = null;
+      return this.editorialMarkers.length;
+    }
+
+    /**
+     * Evaluate active editorial camera marker at `time` (seconds).
+     * Returns null if no marker is active at this timestamp.
+     * @param {number} time
+     * @param {boolean} [useSimTime=false]
+     * @returns {object|null}
+     */
+    applyEditorialHint(time, useSimTime = false) {
+      if (!Number.isFinite(time) || !this.editorialMarkers || this.editorialMarkers.length === 0) {
+        this._lastEditorialHint = null;
+        return null;
+      }
+
+      const leadIn = 0.08;
+      let chosenIdx = -1;
+      let chosenTime = 0;
+      for (let i = 0; i < this.editorialMarkers.length; i++) {
+        const m = this.editorialMarkers[i];
+        const mTime = (useSimTime && Number.isFinite(m.simTime)) ? m.simTime : m.time;
+        if (time >= mTime - leadIn && time <= mTime + m.duration) {
+          chosenIdx = i;
+          chosenTime = mTime;
+        }
+      }
+
+      if (chosenIdx === -1) {
+        this._lastEditorialHint = null;
+        return null;
+      }
+
+      const marker = this.editorialMarkers[chosenIdx];
+      let env = 0;
+      if (time < chosenTime) {
+        env = clamp((time - (chosenTime - leadIn)) / leadIn, 0, 1);
+      } else {
+        const releaseProgress = clamp((time - chosenTime) / marker.duration, 0, 1);
+        env = Math.cos(releaseProgress * Math.PI * 0.5);
+      }
+
+      const isNewHit = !this._hitMarkerIndices.has(chosenIdx);
+      if (isNewHit) {
+        this._hitMarkerIndices.add(chosenIdx);
+        if (marker.shake > 0) {
+          this.addShake(marker.shake * 0.85);
+        }
+      }
+
+      const hint = {
+        index: chosenIdx,
+        marker,
+        env,
+        panX: marker.panX * env,
+        panY: marker.panY * env,
+        zoom: lerp(1.0, marker.zoom, env),
+        shake: isNewHit ? marker.shake : 0,
+        focusTeam: marker.focusTeam,
+        reason: marker.reason
+      };
+      this._lastEditorialHint = hint;
+      return hint;
     }
 
     _buildDirective(time) {
@@ -125,9 +227,10 @@
      * Update camera state from simState without mutating simState or its PRNG.
      * @param {object} simState
      * @param {number} [dt=1/60]
+     * @param {object} [opts]
      * @returns {object} CameraDirective
      */
-    update(simState, dt = 1 / 60) {
+    update(simState, dt = 1 / 60, opts = {}) {
       const state = simState || {};
       const safeDt = clamp(Number(dt) || 1 / 60, 0.0001, 0.1);
       const t = typeof state.simTime === 'number'
@@ -138,6 +241,19 @@
       const h = state.height || this.opts.height;
       const cx = w * 0.5;
       const cy = h * 0.5;
+
+      // Auto-load editorial markers if passed on state/opts and not yet loaded
+      const inlineMarkers = state.cameraMarkers ||
+        (state.timeline && state.timeline.cameraMarkers) ||
+        (opts && opts.timeline && opts.timeline.cameraMarkers);
+      if (Array.isArray(inlineMarkers) && inlineMarkers.length > 0 && this.editorialMarkers.length === 0) {
+        this.setEditorialMarkers(inlineMarkers);
+      }
+      const hasVideoTime = (opts && Number.isFinite(opts.videoTime)) || Number.isFinite(state.videoTime);
+      const editorialTime = (opts && Number.isFinite(opts.videoTime))
+        ? opts.videoTime
+        : (Number.isFinite(state.videoTime) ? state.videoTime : t);
+      const editorialHint = this.applyEditorialHint(editorialTime, !hasVideoTime);
 
       // Decay active event emphasis
       if (this.emphasis) {
@@ -169,6 +285,10 @@
           this.addShake(0.6);
         } else if (evt.type === 'shield_block' || evt.type === 'gravity_shift') {
           this.addShake(0.28);
+        } else if (evt.type === 'power_up' || evt.type === 'powerup') {
+          this._triggerEmphasis('powerup_emphasis', evt.x, evt.y, evt.teamId, 0.75, 0.05);
+        } else if (evt.type === 'multiplication' && (evt.intensity || 0) >= 0.75) {
+          this._triggerEmphasis('multiplication_emphasis', evt.x, evt.y, evt.teamId, 0.65, 0.05);
         }
       }
       this.lastProcessedEventIndex = events.length;
@@ -235,6 +355,16 @@
           targetZoom = Math.max(targetZoom, 1.2);
           reason = 'climax_slowmo';
         }
+
+        // Apply active EditorialTimeline.cameraMarkers hint
+        if (editorialHint && editorialHint.env > 0.01 && reason !== 'close_finish_emphasis') {
+          const blend = 0.68 * editorialHint.env;
+          targetZoom = Math.max(targetZoom, lerp(1.0, editorialHint.marker.zoom, editorialHint.env));
+          targetPanX = lerp(targetPanX, clamp(editorialHint.marker.panX, -this.opts.maxPanX, this.opts.maxPanX), blend);
+          targetPanY = lerp(targetPanY, clamp(editorialHint.marker.panY, -this.opts.maxPanY, this.opts.maxPanY), blend);
+          if (editorialHint.focusTeam) focusTeam = editorialHint.focusTeam;
+          if (editorialHint.reason) reason = editorialHint.reason;
+        }
       }
 
       // 3. Enforce visibility-safe framing so key competitors are never hidden
@@ -265,12 +395,20 @@
         if (visMinPanX <= visMaxPanX) {
           minPanX = Math.max(minPanX, visMinPanX);
           maxPanX = Math.min(maxPanX, visMaxPanX);
+        } else {
+          const midPanX = clamp((visMinPanX + visMaxPanX) * 0.5, minPanX, maxPanX);
+          minPanX = midPanX;
+          maxPanX = midPanX;
         }
         const visMinPanY = -cy - (bounds.minY - margin - cy) * z;
         const visMaxPanY = cy - (bounds.maxY + margin - cy) * z;
         if (visMinPanY <= visMaxPanY) {
           minPanY = Math.max(minPanY, visMinPanY);
           maxPanY = Math.min(maxPanY, visMaxPanY);
+        } else {
+          const midPanY = clamp((visMinPanY + visMaxPanY) * 0.5, minPanY, maxPanY);
+          minPanY = midPanY;
+          maxPanY = midPanY;
         }
       }
 
@@ -314,6 +452,13 @@
       if (this.directives.length > 3600) {
         this.directives.shift();
       }
+
+      this._diag.samples++;
+      this._diag.minZoom = this._diag.minZoom === null ? directive.zoom : Math.min(this._diag.minZoom, directive.zoom);
+      this._diag.maxZoom = this._diag.maxZoom === null ? directive.zoom : Math.max(this._diag.maxZoom, directive.zoom);
+      this._diag.maxPanX = Math.max(this._diag.maxPanX, Math.abs(directive.panX));
+      this._diag.maxPanY = Math.max(this._diag.maxPanY, Math.abs(directive.panY));
+
       return directive;
     }
 
@@ -418,6 +563,17 @@
 
     getDirectives() {
       return this.directives.slice();
+    }
+
+    getDiagnostics() {
+      return {
+        samples: this._diag.samples,
+        minZoom: this._diag.minZoom === null ? 1.0 : Number(this._diag.minZoom.toFixed(4)),
+        maxZoom: this._diag.maxZoom === null ? 1.0 : Number(this._diag.maxZoom.toFixed(4)),
+        maxPanX: Number(this._diag.maxPanX.toFixed(2)),
+        maxPanY: Number(this._diag.maxPanY.toFixed(2)),
+        markerHits: this._hitMarkerIndices ? this._hitMarkerIndices.size : 0
+      };
     }
 
     applyCamera(ctx, width, height) {

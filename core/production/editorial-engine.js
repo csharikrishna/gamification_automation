@@ -142,6 +142,7 @@
 
       const actualOutputSeconds = roundTime(computeVideoTimeFromSegments(segments, totalSimSeconds));
       const coverFrameSeconds = this._selectCoverFrameSeconds(sortedEvents, beats, totalSimSeconds);
+      const coverFrameVideoSeconds = roundTime(computeVideoTimeFromSegments(segments, coverFrameSeconds));
 
       const cameraMarkers = this._buildCameraMarkers(sortedEvents, beats, segments);
       const audioCues = this._buildAudioCues(sortedEvents, segments, opts);
@@ -151,6 +152,9 @@
       const loopFadeSeconds = loopEnabled
         ? roundTime(clamp(opts.loopFadeSeconds || 0.35, 0.1, Math.min(1.5, actualOutputSeconds * 0.15)))
         : 0;
+      const loopStartVideoTime = loopEnabled
+        ? roundTime(Math.max(0, actualOutputSeconds - loopFadeSeconds))
+        : actualOutputSeconds;
 
       return {
         conceptId: conceptSpec.id || narrativePlan.conceptId || 'marble_lab_concept',
@@ -159,13 +163,17 @@
         totalSimSeconds,
         targetOutputSeconds: actualOutputSeconds,
         coverFrameSeconds,
+        coverFrameVideoSeconds,
         segments,
         cameraMarkers,
         audioCues,
         captionOverlays,
         loopTransition: {
           enabled: loopEnabled,
-          fadeSeconds: loopFadeSeconds
+          type: loopEnabled ? 'fade' : 'none',
+          fadeSeconds: loopFadeSeconds,
+          startVideoTime: loopStartVideoTime,
+          endVideoTime: actualOutputSeconds
         }
       };
     }
@@ -365,6 +373,7 @@
           ev.type === 'comeback_trigger' ||
           ev.type === 'elimination' ||
           ev.type === 'gate' ||
+          (ev.type === 'gravity_shift' && (ev.intensity || 0) >= 0.5) ||
           (ev.type === 'multiplication' && (ev.intensity || 0) >= 0.6) ||
           (ev.type === 'lead' && (ev.intensity || 0) >= 0.5);
 
@@ -376,9 +385,14 @@
         const intensity = clamp(ev.intensity || 0.7, 0.1, 1.0);
         const x = Number.isFinite(ev.x) ? ev.x : CANVAS_CENTER_X;
         const y = Number.isFinite(ev.y) ? ev.y : CANVAS_CENTER_Y;
+        const duration = roundTime(clamp(0.7 + intensity * 0.45, 0.7, 1.15));
 
         markers.push({
           time: videoTime,
+          simTime: roundTime(ev.time),
+          duration,
+          x: Math.round(x),
+          y: Math.round(y),
           panX: Math.round(clamp((x - CANVAS_CENTER_X) * 0.14, -75, 75)),
           panY: Math.round(clamp((y - CANVAS_CENTER_Y) * 0.08, -90, 90)),
           zoom: roundTime(clamp(1.05 + intensity * 0.17, 1.0, 1.25)),
@@ -397,6 +411,10 @@
         const firstBeat = beats[0];
         markers.push({
           time: 0,
+          simTime: 0,
+          duration: 1.0,
+          x: CANVAS_CENTER_X,
+          y: CANVAS_CENTER_Y,
           panX: 0,
           panY: 0,
           zoom: 1.04,
@@ -447,7 +465,8 @@
           startTime: 0,
           endTime: roundTime(Math.min(2.2, outputDurationSeconds * 0.25)),
           text: hook.headline,
-          position: 'top'
+          position: 'top',
+          kind: 'hook'
         });
       }
 
@@ -463,7 +482,8 @@
           startTime,
           endTime,
           text: b.headline,
-          position: b.beatType === 'payoff_loop' ? 'center' : 'top'
+          position: b.beatType === 'payoff_loop' ? 'center' : 'top',
+          kind: b.beatType || 'beat'
         });
       }
 
@@ -474,7 +494,8 @@
           startTime: start,
           endTime: end,
           text: conceptSpec.payoff.replayPrompt,
-          position: 'bottom'
+          position: 'bottom',
+          kind: 'replay_prompt'
         });
       }
 
