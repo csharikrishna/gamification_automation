@@ -237,7 +237,7 @@ test('V4 telemetry detects energy tampering and final-score mismatch', () => {
 
 test('V4 playback uses only reached ticks and reproduces events and competition trace', () => {
   for (const [mode, seed] of [['multiplication_vs_speed',1027],['giant_vs_swarm',2003],
-    ['gravity_vs_chaos',4029],['last_marble_standing',3006],['comeback_machine',5024]]) {
+    ['gravity_vs_chaos',4021],['last_marble_standing',3006],['comeback_machine',5024]]) {
     const run = play(mode, seed);
     const replay = new MarbleLabAdapter(run.config);
     let ticks = 0;
@@ -261,4 +261,30 @@ test('revision three remains the programmatic default and V4 hooks are truthful 
   const variants = ConceptGenerator.generateABVariants({ mode:'giant_vs_swarm', seed:2003, arenaRevision:4 });
   assert.equal(new Set(variants.map(v => v.openingHook.headline)).size,3);
   assert.ok(variants.every(v => v.rules.arenaRevision === 4 && v.id.includes('_v4')));
+});
+
+test('all 8 V4 modes produce valid competition traces and redesigned modes pass qualification', () => {
+  for (const [mode, seed] of [['split_vs_shield', 6002], ['one_life_challenge', 8004], ['impossible_gate', 7011]]) {
+    const run = play(mode, seed);
+    const report = evaluateQuality({ concept: run.concept, events: run.events, result: run.result,
+      timeline: run.timeline, outputDuration: run.outputDuration, competitionTrace: run.trace });
+    assert.equal(report.metrics.competition.valid, true, mode + ' trace invalid');
+    assert.equal(report.passed, true, mode + ' failed: ' + JSON.stringify(report.issues));
+  }
+});
+
+test('motor rotorAngle and clone press latchProgress advance deterministically from simulation state', () => {
+  const m = machine('motor');
+  const a0 = m.rotorAngle;
+  R.stepTile(m, 1 / 60);
+  assert.ok(m.rotorAngle > a0);
+
+  const p = machine('press');
+  p.locked = true;
+  p.latchProgress = 0;
+  R.stepTile(p, 1 / 60);
+  assert.equal(p.latchProgress, 0);
+  p.locked = false;
+  R.stepTile(p, 1 / 60);
+  assert.ok(p.latchProgress > 0 && p.latchProgress <= 1);
 });

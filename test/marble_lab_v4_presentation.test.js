@@ -158,3 +158,29 @@ test('exactly one victory cue occurs at the authoritative finish, never the narr
   assert.equal(cues.length,1);
   assert.ok(Math.abs(cues[0].time-timeline.finishVideoTime)<1e-5);
 });
+
+test('V4 narrowing jaw and toothed gear rotator render without mutating state', () => {
+  const jaw = { id: 'narrow_gate_0', kind: 'narrowing', x: 540, y: 620, width: 160, height: 22 };
+  const rot = { id: 'survival_paddle_0', kind: 'rotator', x: 335, y: 1350, length: 240, thickness: 24, angle: 0.4, pulse: 0.6 };
+  const jawBefore = JSON.stringify(jaw);
+  const rotBefore = JSON.stringify(rot);
+  const m = canvasMock();
+  const tok = { isDark: true, obstacleShadow: '#000', jawFill: '#334', obstacleStroke: '#667', jawStripe: '#fbbf24', obstacleBevel: '#fff', gateText: '#fff', obstacleTop: '#456', obstacleBottom: '#123', pegFill: '#9ab', pegCore: '#cde' };
+  assert.equal(Art.drawJaw(m.ctx, jaw, 60, 1020, 0.2, tok), true);
+  assert.ok(m.texts.includes('160px'));
+  assert.equal(Art.drawGearRotator(m.ctx, rot, tok, 0.2), true);
+  assert.equal(JSON.stringify(jaw), jawBefore);
+  assert.equal(JSON.stringify(rot), rotBefore);
+});
+
+test('mobile 360x640 layout preserves full arena and marble character cues render cleanly', () => {
+  const game = create('split_vs_shield', 6002);
+  const renderer = new MarbleLabRenderer({ requirePremium: true, width: 360, height: 640 });
+  const m = canvasMock();
+  for (let i = 0; i < 60; i++) game.step(1 / 60);
+  renderer.render(m.ctx, { ...game.observe(), events: game.getEvents() }, { width: 360, height: 640, videoTime: 1 });
+  const proof = renderer.getStats().production;
+  assert.equal(proof.fallbackDraws, 0);
+  assert.ok(proof.materialDraws > 0);
+  assert.ok(proof.machineDraws > 0);
+});

@@ -1000,6 +1000,9 @@
         }
 
         if (g.kind === 'narrowing') {
+          if (simState.arenaRevision === 4 && MachineArt?.drawJaw?.(ctx, g, arenaLeft, arenaRight, flash, tok)) {
+            continue;
+          }
           // Physical collision is the two walls outside [gx - gw/2, gx + gw/2]
           const openLeft = gx - gw * 0.5;
           const openRight = gx + gw * 0.5;
@@ -1146,6 +1149,11 @@
         const flash = ob.id ? (this._impactFlashes.get(ob.id) || 0) : 0;
 
         if (ob.kind === 'rotator') {
+          if (simState.arenaRevision === 4 && MachineArt?.drawGearRotator?.(ctx, ob, tok, flash)) {
+            this._diagnostics.machineDraws++;
+            if (ob.pulse > 0.05) this._diagnostics.machineReactionDraws++;
+            continue;
+          }
           this._drawRotator(ctx, ob, tok, flash);
           continue;
         }

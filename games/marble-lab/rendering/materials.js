@@ -525,20 +525,24 @@
       ctx.fill();
     }
 
-    // 2. Shield outer aura (under/around sphere, restrained without excessive bloom)
+    // 2. Segmented armor shield ring (reflects actual remaining shield vs maxShield)
     const hasShield = Boolean(ball.hasShield || (typeof ball.shield === 'number' && ball.shield > 0));
     if (hasShield) {
-      ctx.strokeStyle = isLight ? 'rgba(2, 132, 199, 0.85)' : 'rgba(56, 189, 248, 0.88)';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.arc(x, y, r + 4.0, 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.strokeStyle = 'rgba(224, 242, 254, 0.45)';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.arc(x, y, r + 2.0, -Math.PI * 0.85, -Math.PI * 0.15);
-      ctx.stroke();
+      const maxSh = Math.max(1, ball.maxShield || ball.shield || 1);
+      const curSh = clamp(ball.shield || 1, 0, maxSh);
+      const gap = 0.22;
+      const segArc = (Math.PI * 2) / maxSh;
+      for (let s = 0; s < maxSh; s++) {
+        const a0 = -Math.PI * 0.5 + s * segArc + gap * 0.5;
+        const a1 = -Math.PI * 0.5 + (s + 1) * segArc - gap * 0.5;
+        ctx.strokeStyle = s < curSh
+          ? (isLight ? 'rgba(2, 132, 199, 0.90)' : 'rgba(56, 189, 248, 0.92)')
+          : 'rgba(148, 163, 184, 0.25)';
+        ctx.lineWidth = s < curSh ? 2.6 : 1.4;
+        ctx.beginPath();
+        ctx.arc(x, y, r + 4.0, a0, a1);
+        ctx.stroke();
+      }
     }
 
     // 3. Cached resolution-aware offscreen sprite or direct sphere render
@@ -559,9 +563,44 @@
       }
     }
 
-    // 4. Rotation-aware pattern (deterministic from angle or id, zero sim mutation)
+    // 4. Rotation-aware pattern + ability/damage character cues (deterministic, zero sim mutation)
     const phase = Number.isFinite(ball.angle) ? ball.angle : ((ball.id || 0) * 1.37) % (Math.PI * 2);
     drawRotationPattern(ctx, x, y, r, phase, color, material, preset);
+    const abilities = Array.isArray(ball.abilities) ? ball.abilities : [];
+    if (r >= 9 && (abilities.includes('giant') || (ball.mass && ball.mass >= 5))) {
+      // Heavy Titan riveted equatorial collar
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.30)';
+      ctx.lineWidth = Math.max(1.8, r * 0.08);
+      ctx.beginPath();
+      ctx.arc(x, y, r * 0.72, phase - 0.9, phase + 0.9);
+      ctx.stroke();
+    } else if (r >= 9 && (abilities.includes('multiply_on_hit') || abilities.includes('split_on_hit'))) {
+      // Mitosis twin-core ring for cloning marbles
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
+      ctx.lineWidth = Math.max(1.2, r * 0.09);
+      ctx.beginPath();
+      ctx.arc(x, y, r * 0.34, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (r >= 9 && abilities.includes('one_life')) {
+      // High-contrast fragile core ring
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.55)';
+      ctx.lineWidth = Math.max(1.2, r * 0.10);
+      ctx.beginPath();
+      ctx.arc(x, y, r * 0.42, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (typeof ball.maxHp === 'number' && ball.maxHp > 1 && typeof ball.hp === 'number' && ball.hp < ball.maxHp && r >= 9) {
+      const dmg = clamp(1 - ball.hp / ball.maxHp, 0, 1);
+      if (dmg > 0.2) {
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
+        ctx.lineWidth = Math.max(1.2, r * 0.09);
+        ctx.beginPath();
+        ctx.moveTo(x - r * 0.35, y - r * 0.20);
+        ctx.lineTo(x + r * 0.05, y + r * 0.05);
+        ctx.lineTo(x + r * 0.35, y - r * 0.12);
+        ctx.stroke();
+      }
+    }
 
     // 5. Subtle impact-responsive highlight (strictly within collision radius r)
     const impact = clamp(Number(options.impactFlash ?? ball.impactFlash ?? ball.hitFlash ?? 0) || 0, 0, 1);

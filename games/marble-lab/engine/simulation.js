@@ -223,14 +223,15 @@
       // Chaos / alternating gravity
       if (this.gravityMode === 'chaos' || this.gravityMode === 'alternating') {
         if (this.simTime >= this.nextGravityShiftTime) {
-          this.nextGravityShiftTime = this.simTime + (this.gravityMode === 'chaos' ? 1.6 : 2.5);
+          this.nextGravityShiftTime = this.simTime + (this.gravityMode === 'chaos' ? (this.arenaRevision === 4 ? 1.75 : 1.6) : 2.5);
           if (this.gravityMode === 'alternating') {
             this.chaosGravityY = -this.chaosGravityY;
             this.chaosGravityX = this.rng.range(-260, 260);
           } else {
             const angle = this.rng.range(-1.1, 1.1);
             this.chaosGravityX = DetMath.sin(angle) * this.baseGravity * 0.9;
-            this.chaosGravityY = DetMath.cos(angle) * this.baseGravity * (this.rng.random() < 0.25 ? -0.65 : 1.0);
+            const flipChance = this.arenaRevision === 4 ? 0.18 : 0.25;
+            this.chaosGravityY = DetMath.cos(angle) * this.baseGravity * (this.rng.random() < flipChance ? -0.65 : 1.0);
           }
           this.emitEvent('gravity_shift', {
             teamId: this.teams[1] ? this.teams[1].id : null,
@@ -313,6 +314,7 @@
         if (Reactive?.isReactive(obs)) Reactive.stepTile(obs, dt);
         else if (obs.kind === 'rotator') {
           obs.angle += obs.angularVelocity * dt;
+          if (obs.pulse > 0) obs.pulse = Math.max(0, obs.pulse - dt * 4);
         }
       }
 
@@ -866,6 +868,8 @@
       b.x = closestWorldX + nx * minDist;
       b.y = closestWorldY + ny * minDist;
       this._clampBallToArena(b);
+      rot.hitCount = (rot.hitCount || 0) + 1;
+      rot.pulse = 1;
 
       // Tangential velocity of rotating bar at the exact surface contact point
       const halfThick = rot.thickness * 0.5;
@@ -1467,6 +1471,16 @@
       }
     }
 
+    _getFinishTarget() {
+      const t0 = this.teams[0], t1 = this.teams[1];
+      if (!t0 || !t1) return 2;
+      const base = Math.min(t0.initialCount, t1.initialCount);
+      if (this.arenaRevision === 4 && this.winCondition === 'first_to_finish') {
+        return Math.max(4, base - 1);
+      }
+      return Math.max(2, Math.floor(base * 0.5));
+    }
+
     _checkWinCondition() {
       let shouldFinish = false;
       const t0 = this.teams[0];
@@ -1477,7 +1491,7 @@
           shouldFinish = true;
         }
       } else if (this.winCondition === 'first_to_finish' && t0 && t1) {
-        const target = Math.max(2, Math.floor(Math.min(t0.initialCount, t1.initialCount) * 0.5));
+        const target = this._getFinishTarget();
         if (t0.finishedCount >= target || t1.finishedCount >= target) {
           shouldFinish = true;
         }
@@ -1549,7 +1563,7 @@
         arenaRevision: this.arenaRevision,
         gravity: { x: this.chaosGravityX, y: this.chaosGravityY },
         finishTarget: this.winCondition === 'first_to_finish' && this.teams.length >= 2
-          ? Math.max(2, Math.floor(Math.min(this.teams[0].initialCount, this.teams[1].initialCount) * 0.5)) : null,
+          ? this._getFinishTarget() : null,
         arena: this.arenaRevision === 4 ? { ...this.arena, safeZone: { ...this.arena.safeZone } } : this.arena,
         teams: this.teams.map(t => ({
           id: t.id,
@@ -1584,8 +1598,12 @@
           mass: b.mass,
           material: b.material,
           color: b.color,
+          speedMultiplier: b.speedMultiplier,
+          abilities: this.arenaRevision === 4 && Array.isArray(b.abilities) ? b.abilities.slice() : undefined,
           shield: b.shield,
-          hp: b.hp
+          maxShield: b.maxShield,
+          hp: b.hp,
+          maxHp: b.maxHp
         })),
         obstacles: this.arenaRevision === 4 ? this.obstacles.map(o => Reactive.isReactive(o) ? Reactive.snapshotTile(o) : { ...o }) : this.obstacles,
         gates: this.arenaRevision === 4 ? this.gates.map(({ cooldownByBall, ...g }) => ({ ...g, machine: g.machine ? { ...g.machine } : null })) : this.gates,

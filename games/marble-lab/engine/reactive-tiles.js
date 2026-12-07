@@ -42,6 +42,7 @@
       cooldown: 0, pulse: 0, hitCount: 0, activationCount: 0, lastEventTime: -Infinity,
       hp: spec.hp || 0, maxHp: spec.hp || 0, broken: false, brokenAt: null,
       energyDelivered: 0, energyRecharged: 0, damageTaken: 0,
+      rotorAngle: 0, latchProgress: 1,
       lastTeamId: null, lastAction: null, lastNormalX: 0, lastNormalY: -1 };
   }
 
@@ -94,10 +95,42 @@
       } else if (mode === 'comeback_machine') {
         lanes(stagger, (side, row) => side === 0 && (row === 0 || row === 2) ? 'press'
           : row === 1 || row === 3 ? 'motor' : row === 2 ? 'brittle' : 'spring');
-        for (const tile of tiles) if (tile.tileType === 'press') tile.locked = true;
+        for (const tile of tiles) if (tile.tileType === 'press') { tile.locked = true; tile.latchProgress = 0; }
       } else {
         lanes(stagger, (_side, row) => row === 2 ? 'brittle' : 'spring');
       }
+    } else if (mode === 'split_vs_shield') {
+      // Evolution Chamber: clone presses for Splitter, energy motors & spring bumpers
+      // for sustained tactical clashes inside the shrinking ring.
+      const ring = [
+        ['spring', 0.25, 0.26, 'left', 'ev_s0', null, 24],
+        ['spring', 0.75, 0.26, 'right', 'ev_s1', null, 24],
+        ['press', 0.30, 0.40, 'left', 'ev_p0', teams[0] ? teams[0].id : null, 25],
+        ['motor', 0.70, 0.40, 'right', 'ev_m0', null, 25],
+        ['brittle', 0.50, 0.34, 'center', 'ev_b0', null, 24],
+        ['spring', 0.20, 0.55, 'left', 'ev_s2', null, 25],
+        ['spring', 0.80, 0.55, 'right', 'ev_s3', null, 25],
+        ['motor', 0.36, 0.65, 'center', 'ev_m1', null, 24],
+        ['press', 0.64, 0.65, 'center', 'ev_p1', teams[0] ? teams[0].id : null, 24]
+      ];
+      ring.forEach(([type, u, y, lane, id, team, r]) =>
+        add(type, arena.leftX + u * (arena.rightX - arena.leftX), y, lane, id, team, r));
+    } else if (mode === 'one_life_challenge') {
+      // Mechanical Gauntlet: staggered recovery springs, brittle safety ledges,
+      // and powered kickers that create 1-HP suspense without instant elimination.
+      const gauntlet = [
+        ['spring', 0.28, 0.24, 'left', 'ga_s0', null, 25],
+        ['spring', 0.72, 0.24, 'right', 'ga_s1', null, 25],
+        ['brittle', 0.50, 0.33, 'center', 'ga_b0', null, 25],
+        ['motor', 0.24, 0.44, 'left', 'ga_m0', null, 24],
+        ['motor', 0.76, 0.44, 'right', 'ga_m1', null, 24],
+        ['spring', 0.40, 0.54, 'center', 'ga_s2', null, 25],
+        ['spring', 0.60, 0.54, 'center', 'ga_s3', null, 25],
+        ['brittle', 0.32, 0.66, 'left', 'ga_b1', null, 24],
+        ['brittle', 0.68, 0.66, 'right', 'ga_b2', null, 24]
+      ];
+      gauntlet.forEach(([type, u, y, lane, id, team, r]) =>
+        add(type, arena.leftX + u * (arena.rightX - arena.leftX), y, lane, id, team, r));
     } else if (arena.safeZone.active) {
       // Open central space and physical recovery bumpers near the ring edge.
       // The moving paddles and shrinking boundary remain authoritative.
@@ -108,11 +141,19 @@
       positions.forEach(([u, y], i) => add('spring',
         arena.leftX + u * (arena.rightX - arena.leftX), y, 'center', 'ring_' + i, null, 25));
     } else {
-      // Precision gate approach: guide the balls without obstructing the jaw.
-      [[0.22, 0.15], [0.78, 0.15], [0.32, 0.36], [0.68, 0.36],
-        [0.25, 0.60], [0.75, 0.60]].forEach(([u, y], i) =>
-        add('spring', arena.leftX + u * (arena.rightX - arena.leftX),
-          y, 'center', 'guide_' + i));
+      // Precision Machine (Impossible Gate): upper feeder springs & deflectors
+      // prevent instant straight-line drops while feeding marbles cleanly toward the jaws.
+      const precision = [
+        ['spring', 0.34, 0.13, 'left', 'guide_0', null, 24],
+        ['spring', 0.66, 0.13, 'right', 'guide_1', null, 24],
+        ['brittle', 0.50, 0.19, 'center', 'guide_b0', null, 24],
+        ['spring', 0.24, 0.33, 'left', 'guide_2', null, 24],
+        ['spring', 0.76, 0.33, 'right', 'guide_3', null, 24],
+        ['motor', 0.30, 0.56, 'left', 'guide_m0', null, 23],
+        ['motor', 0.70, 0.56, 'right', 'guide_m1', null, 23]
+      ];
+      precision.forEach(([type, u, y, lane, id, team, r]) =>
+        add(type, arena.leftX + u * (arena.rightX - arena.leftX), y, lane, id, team, r));
     }
     return tiles;
   }
@@ -140,6 +181,15 @@
     tile.energyRecharged += tile.charge - before;
     tile.cooldown = Math.max(0, tile.cooldown - dt);
     tile.pulse = Math.max(0, tile.pulse - dt * 4);
+    if (tile.tileType === 'motor') {
+      const chargeRatio = tile.capacity > 0 ? clamp(tile.charge / tile.capacity, 0, 1) : 0;
+      tile.rotorAngle = ((tile.rotorAngle || 0) + (1.4 + chargeRatio * 3.8 + tile.pulse * 8.0) * dt) % (Math.PI * 2);
+    }
+    const targetLatch = tile.locked ? 0 : 1;
+    const latchCur = tile.latchProgress != null ? tile.latchProgress : targetLatch;
+    if (Math.abs(targetLatch - latchCur) > 1e-4) {
+      tile.latchProgress = clamp(latchCur + Math.sign(targetLatch - latchCur) * dt * 3.5, 0, 1);
+    }
   }
 
   function kineticEnergy(ball) {

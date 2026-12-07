@@ -409,9 +409,10 @@
         y: 1010,
         radius: v3 && mode === 'one_life_challenge' ? 820 : (v3 && mode === 'split_vs_shield' ? 780 : 620),
         minRadius: v3 && (mode === 'one_life_challenge' || mode === 'split_vs_shield') ? 260 : 180,
-        shrinkRate: v3 && mode === 'last_marble_standing' ? 12
+        shrinkRate: v4 && (mode === 'split_vs_shield' || mode === 'one_life_challenge') ? 5.5
+          : (v3 && mode === 'last_marble_standing' ? 12
           : (v3 && (mode === 'split_vs_shield' || mode === 'one_life_challenge') ? 9
-          : (mode === 'last_marble_standing' ? 22 : 14))
+          : (mode === 'last_marble_standing' ? 22 : 14)))
       }
     };
 
@@ -529,12 +530,12 @@
 
     // Low-gravity survival chamber: moving paddles physically return marbles
     // toward the center before the shrinking ring overtakes them.
-    if (v3 && (mode === 'last_marble_standing' || mode === 'split_vs_shield')) {
+    if (v3 && (mode === 'last_marble_standing' || mode === 'split_vs_shield' || (v4 && mode === 'one_life_challenge'))) {
       for (let side = 0; side < 2; side++) {
         obstacles.push({ id: 'survival_paddle_' + side, kind: 'rotator',
-          x: side === 0 ? 335 : 745, y: 1350, length: mode === 'split_vs_shield' ? 240 : 260, thickness: 24,
+          x: side === 0 ? 335 : 745, y: 1350, length: mode === 'split_vs_shield' || mode === 'one_life_challenge' ? 240 : 260, thickness: 24,
           angle: side === 0 ? -0.35 : 0.35, angularVelocity: side === 0 ? 1.3 : -1.3,
-          restitution: 0.94, lane: 'center' });
+          restitution: 0.94, lane: 'center', pulse: 0, hitCount: 0 });
       }
     }
 
@@ -588,9 +589,9 @@
           kind: 'narrowing',
           x: 540,
           y: gateYs[i],
-          width: 240 - i * 30,
-          minWidth: 36,
-          shrinkPerPass: 18,
+          width: v4 ? 216 - i * 28 : 240 - i * 30,
+          minWidth: v4 ? 38 : 36,
+          shrinkPerPass: v4 ? 12 : 18,
           height: 22,
           passCount: 0,
           lane: 'center',
@@ -647,9 +648,9 @@
 
     // Hazards for last_marble_standing & one_life_challenge
     if (arena.safeZone.active) {
-      const spikeHeight = v3 && mode === 'one_life_challenge' ? 360 : (v3 && mode === 'split_vs_shield' ? 420 : 760);
-      const sweeperRadius = v3 && (mode === 'one_life_challenge' || mode === 'split_vs_shield') ? 22 : 34;
-      const sweeperVx = v3 && mode === 'one_life_challenge' ? 135 : (v3 && mode === 'split_vs_shield' ? 140 : 220);
+      const spikeHeight = v4 && mode === 'one_life_challenge' ? 240 : (v4 && mode === 'split_vs_shield' ? 260 : (v3 && mode === 'one_life_challenge' ? 360 : (v3 && mode === 'split_vs_shield' ? 420 : 760)));
+      const sweeperRadius = v4 && (mode === 'one_life_challenge' || mode === 'split_vs_shield') ? 18 : (v3 && (mode === 'one_life_challenge' || mode === 'split_vs_shield') ? 22 : 34);
+      const sweeperVx = v4 && (mode === 'one_life_challenge' || mode === 'split_vs_shield') ? 115 : (v3 && mode === 'one_life_challenge' ? 135 : (v3 && mode === 'split_vs_shield' ? 140 : 220));
       hazards.push({
         id: 'hazard_left_spike',
         kind: 'spike_wall',
@@ -806,9 +807,9 @@
           color: team.color,
           speedMultiplier: team.speedMultiplier,
           abilities: team.abilities,
-          hp: team.abilities.includes('one_life') ? 1 : (team.abilities.includes('giant') ? 25 : (v3 && mode === 'split_vs_shield' && team.abilities.includes('split_on_hit') ? 4 : 3)),
-          shield: hasShield ? (v3 && mode === 'split_vs_shield' ? 2 : 3) : 0,
-          maxShield: hasShield ? (v3 && mode === 'split_vs_shield' ? 2 : 3) : 0,
+          hp: team.abilities.includes('one_life') ? 1 : (team.abilities.includes('giant') ? 25 : (v4 && mode === 'split_vs_shield' && team.abilities.includes('split_on_hit') ? 5 : (v3 && mode === 'split_vs_shield' && team.abilities.includes('split_on_hit') ? 4 : 3))),
+          shield: hasShield ? (v4 && mode === 'split_vs_shield' ? 3 : (v3 && mode === 'split_vs_shield' ? 2 : 3)) : 0,
+          maxShield: hasShield ? (v4 && mode === 'split_vs_shield' ? 3 : (v3 && mode === 'split_vs_shield' ? 2 : 3)) : 0,
           spawnTime: 0
         });
         if (ball) {

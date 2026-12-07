@@ -41,11 +41,28 @@
       circle(ctx, x + Math.cos(a) * (r + 2), y + Math.sin(a) * (r + 2), 2.7);
       ctx.fillStyle = palette.light; ctx.fill();
     }
-    // Mount displacement is actual simulation displacement, not an animated fake.
+    // Coiled spring & telescopic mount between anchor and real displaced body.
+    const dx = t.x - x, dy = t.y - y;
+    const dist = Math.hypot(dx, dy);
     ctx.lineCap = 'round';
-    ctx.strokeStyle = palette.dark; ctx.lineWidth = r * 0.85;
+    ctx.strokeStyle = palette.dark; ctx.lineWidth = r * 0.72;
     segment(ctx, x, y, t.x, t.y);
-    ctx.strokeStyle = palette.light; ctx.lineWidth = r * 0.22;
+    if (dist > 0.5) {
+      const ux = dx / dist, uy = dy / dist;
+      const px = -uy, py = ux;
+      const coils = 5;
+      const amp = r * 0.34;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      for (let i = 1; i < coils * 2; i++) {
+        const frac = i / (coils * 2);
+        const side = i % 2 === 0 ? 1 : -1;
+        ctx.lineTo(x + dx * frac + px * amp * side, y + dy * frac + py * amp * side);
+      }
+      ctx.lineTo(t.x, t.y);
+      ctx.strokeStyle = palette.accent; ctx.lineWidth = 2.4; ctx.stroke();
+    }
+    ctx.strokeStyle = palette.light; ctx.lineWidth = r * 0.18;
     segment(ctx, x, y, t.x, t.y);
   }
 
@@ -59,23 +76,44 @@
   }
   function drawMotorFace(ctx, t, p) {
     const r = t.radius;
-    // Three large chevrons mark a powered bumper, not a passive peg.
-    ctx.strokeStyle = p.light; ctx.lineWidth = Math.max(2.5, r * 0.12);
-    ctx.lineJoin = 'round';
-    for (let i = -1; i <= 1; i++) {
-      const y = i * r * 0.27;
-      ctx.beginPath(); ctx.moveTo(-r * 0.32, y - r * 0.13);
-      ctx.lineTo(0, y + r * 0.13); ctx.lineTo(r * 0.32, y - r * 0.13); ctx.stroke();
+    // Rotating 6-blade turbine driven by real charge & pulse state.
+    const rot = t.rotorAngle || 0;
+    ctx.save();
+    if (typeof ctx.rotate === 'function') ctx.rotate(rot);
+    ctx.strokeStyle = p.accent; ctx.lineWidth = Math.max(1.8, r * 0.09);
+    for (let i = 0; i < 6; i++) {
+      const a = i * (TAU / 6);
+      segment(ctx, Math.cos(a) * r * 0.18, Math.sin(a) * r * 0.18,
+        Math.cos(a) * r * 0.56, Math.sin(a) * r * 0.56);
     }
+    ctx.restore();
+    // Powered chevrons mark an active accelerator.
+    ctx.strokeStyle = p.light; ctx.lineWidth = Math.max(2.4, r * 0.11);
+    ctx.lineJoin = 'round';
+    for (let i = -1; i <= 1; i += 2) {
+      const y = i * r * 0.22;
+      ctx.beginPath(); ctx.moveTo(-r * 0.28, y - r * 0.11);
+      ctx.lineTo(0, y + r * 0.11); ctx.lineTo(r * 0.28, y - r * 0.11); ctx.stroke();
+    }
+    circle(ctx, 0, 0, r * 0.15); ctx.fillStyle = p.light; ctx.fill();
   }
   function drawPressFace(ctx, t, p) {
     const r = t.radius;
-    // The second chamber light exists only when a clone was actually created.
+    // Twin cloning chamber ports: output lights only when a real clone is created.
     const lit = !t.locked && t.lastAction === 'clone' && t.pulse > 0.05;
     for (const x of [-r * 0.28, r * 0.28]) {
-      circle(ctx, x, 0, r * 0.28);
+      circle(ctx, x, 0, r * 0.26);
       ctx.fillStyle = !t.locked && (x < 0 || lit) ? p.accent : p.dark; ctx.fill();
       ctx.strokeStyle = p.light; ctx.lineWidth = 2; ctx.stroke();
+    }
+    // Mechanical latch arm reflecting real lock/unlock progress.
+    const latch = t.latchProgress != null ? clamp(t.latchProgress, 0, 1) : (t.locked ? 0 : 1);
+    if (latch < 0.98) {
+      ctx.save();
+      ctx.strokeStyle = '#e6b977'; ctx.lineWidth = 3;
+      const offset = latch * r * 0.45;
+      segment(ctx, -r * 0.42, -offset, r * 0.42, -offset);
+      ctx.restore();
     }
   }
   function drawBrittleFace(ctx, t, p) {
@@ -221,5 +259,113 @@
     }
     ctx.restore(); return count;
   }
-  return { drawMachine, drawSensor, drawFragments };
+
+  function drawJaw(ctx, gate, arenaLeft, arenaRight, flash, tok) {
+    if (!gate || gate.kind !== 'narrowing') return false;
+    const gx = typeof gate.x === 'number' ? gate.x : 540;
+    const gy = typeof gate.y === 'number' ? gate.y : 600;
+    const gw = gate.w || gate.width || 120;
+    const gh = Math.max(26, gate.h || gate.height || 30);
+    const openLeft = gx - gw * 0.5;
+    const openRight = gx + gw * 0.5;
+    const leftWallW = Math.max(0, openLeft - arenaLeft);
+    const rightWallW = Math.max(0, arenaRight - openRight);
+
+    ctx.save();
+    // Threaded lead-screw guide rail across the arena
+    ctx.strokeStyle = tok.isDark ? 'rgba(148, 163, 184, 0.35)' : 'rgba(51, 65, 85, 0.35)';
+    ctx.lineWidth = 4;
+    segment(ctx, arenaLeft, gy, arenaRight, gy);
+
+    for (const jaw of [{ x: arenaLeft, w: leftWallW, dir: 1 }, { x: openRight, w: rightWallW, dir: -1 }]) {
+      if (jaw.w <= 4) continue;
+      ctx.fillStyle = tok.obstacleShadow;
+      rounded(ctx, jaw.x + 2, gy - gh * 0.5 + 4, jaw.w, gh, 6);
+      ctx.fill();
+
+      rounded(ctx, jaw.x, gy - gh * 0.5, jaw.w, gh, 6);
+      ctx.fillStyle = tok.jawFill; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = tok.obstacleStroke; ctx.stroke();
+
+      // Rack-and-pinion hazard stripe band on jaw head
+      const headX = jaw.dir > 0 ? jaw.x + jaw.w - Math.min(28, jaw.w - 4) : jaw.x + 2;
+      const headW = Math.min(26, Math.max(0, jaw.w - 4));
+      if (headW > 6) {
+        ctx.fillStyle = tok.jawStripe || 'rgba(251, 191, 36, 0.45)';
+        ctx.fillRect(headX, gy - gh * 0.5 + 4, headW, gh - 8);
+      }
+      ctx.fillStyle = tok.obstacleBevel;
+      ctx.fillRect(jaw.x + 4, gy - gh * 0.5 + 2, Math.max(0, jaw.w - 8), 3);
+    }
+
+    const gapColor = flash > 0 ? '#facc15' : '#38bdf8';
+    ctx.fillStyle = gapColor;
+    ctx.fillRect(openLeft - 5, gy - gh * 0.5 - 3, 7, gh + 6);
+    ctx.fillRect(openRight - 2, gy - gh * 0.5 - 3, 7, gh + 6);
+
+    ctx.fillStyle = tok.gateText || '#f8fafc';
+    ctx.font = '800 20px Arial, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    ctx.fillText(Math.round(gw) + 'px', gx, gy - gh * 0.5 - 4);
+    ctx.restore();
+    return true;
+  }
+
+  function drawGearRotator(ctx, ob, tok, flash) {
+    if (!ob || ob.kind !== 'rotator') return false;
+    const len = ob.length || 180;
+    const thick = ob.thickness || 20;
+    const rad = thick * 0.5;
+    const angle = ob.angle || 0;
+    const activeFlash = Math.max(flash || 0, ob.pulse || 0);
+
+    ctx.save();
+    ctx.translate(ob.x + 4, ob.y + 6);
+    if (typeof ctx.rotate === 'function') ctx.rotate(angle);
+    ctx.fillStyle = tok.obstacleShadow;
+    rounded(ctx, -len * 0.5, -thick * 0.5, len, thick, rad);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(ob.x, ob.y);
+    if (typeof ctx.rotate === 'function') ctx.rotate(angle);
+
+    const barGrad = ctx.createLinearGradient(0, -thick * 0.5, 0, thick * 0.5);
+    barGrad.addColorStop(0, tok.obstacleTop);
+    barGrad.addColorStop(1, tok.obstacleBottom);
+    ctx.fillStyle = barGrad;
+    rounded(ctx, -len * 0.5, -thick * 0.5, len, thick, rad);
+    ctx.fill();
+    ctx.strokeStyle = activeFlash > 0.05 ? '#facc15' : tok.obstacleStroke;
+    ctx.lineWidth = 2 + activeFlash;
+    ctx.stroke();
+
+    // Rubberized end-bumpers
+    ctx.fillStyle = '#f59e0b';
+    rounded(ctx, -len * 0.5 + 3, -thick * 0.5 + 3, 20, thick - 6, 4);
+    ctx.fill();
+    rounded(ctx, len * 0.5 - 23, -thick * 0.5 + 3, 20, thick - 6, 4);
+    ctx.fill();
+
+    // Toothed central gear hub
+    const hubR = Math.max(12, thick * 0.62);
+    ctx.fillStyle = tok.obstacleBottom;
+    for (let i = 0; i < 8; i++) {
+      const a = i * (TAU / 8);
+      ctx.save();
+      if (typeof ctx.rotate === 'function') ctx.rotate(a);
+      ctx.fillRect(-3, -hubR - 4, 6, 6);
+      ctx.restore();
+    }
+    circle(ctx, 0, 0, hubR);
+    ctx.fillStyle = tok.pegFill; ctx.fill();
+    ctx.strokeStyle = tok.obstacleStroke; ctx.lineWidth = 2; ctx.stroke();
+    circle(ctx, 0, 0, hubR * 0.42);
+    ctx.fillStyle = tok.pegCore; ctx.fill();
+    ctx.restore();
+    return true;
+  }
+
+  return { drawMachine, drawSensor, drawFragments, drawJaw, drawGearRotator };
 });
