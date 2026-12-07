@@ -222,14 +222,17 @@
       const firstFrameAction = interpolate(rng.choice(modeSpec.firstFrameActions), vars);
       const openingHook = ConceptGenerator._buildOpeningHook(hookStyle, modeId, left, right, vars, premise, curiosityQuestion, firstFrameAction, rng);
       if (arenaRevision === 4) {
+        const counts = left.initialCount + ' vs ' + right.initialCount;
+        const prediction = 'CAN ' + left.initialCount + ' BEAT ' + right.initialCount + '?';
         const headlines = {
-          multiplication_vs_speed: left.initialCount + ' CLONERS vs ' + right.initialCount + ' SPEED',
-          giant_vs_swarm: '1 GIANT vs ' + right.initialCount + ' TINY',
-          gravity_vs_chaos: 'NORMAL vs CHAOS GRAVITY',
-          last_marble_standing: left.initialCount + ' vs ' + right.initialCount + ' SURVIVORS',
-          comeback_machine: 'CAN ' + left.initialCount + ' BEAT ' + right.initialCount + '?'
+          multiplication_vs_speed: [counts + ' BALLS', 'CLONE PRESS vs TURBO', prediction],
+          giant_vs_swarm: ['1 GIANT vs ' + right.initialCount + ' TINY', 'SMASH THE FORTRESS', prediction],
+          gravity_vs_chaos: ['NORMAL vs CHAOS GRAVITY', 'GRAVITY CHANGES!', 'CAN CHAOS BEAT NORMAL?'],
+          last_marble_standing: [counts + ' SURVIVORS', 'SHRINKING ARENA', 'WHO SURVIVES?'],
+          comeback_machine: [counts + ' BALLS', 'LOCKED CLONERS vs SPEED', prediction]
         };
-        if (headlines[modeId]) openingHook.headline = headlines[modeId];
+        const hookIndex = hookStyle === 'simple_competition' ? 0 : hookStyle === 'unexpected_mechanics' ? 1 : 2;
+        if (headlines[modeId]) openingHook.headline = headlines[modeId][hookIndex];
       }
 
       // 6. Payoff & replay loop

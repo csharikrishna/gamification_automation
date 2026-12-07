@@ -337,7 +337,14 @@
       this._drawHazards(ctx, simState, tok, simTime);
       this._drawGates(ctx, simState, tok);
       this._drawObstaclesAndPegs(ctx, simState, tok);
-      if (v4) for (const ob of simState.obstacles || []) this._diagnostics.fragmentDraws += MachineArt.drawFragments(ctx, ob, simTime, !tok.isDark);
+      if (v4) {
+        // Physics stops at the result. Visual fragments can finish their
+        // non-colliding trajectories during the short editorial hold.
+        const extra = simState.isFinished && Number.isFinite(opts.timeline?.finishVideoTime) &&
+          Number.isFinite(opts.videoTime) ? Math.max(0, opts.videoTime - opts.timeline.finishVideoTime) : 0;
+        for (const ob of simState.obstacles || []) this._diagnostics.fragmentDraws +=
+          MachineArt.drawFragments(ctx, ob, simTime + extra, !tok.isDark);
+      }
 
       const allBalls = this._collectBalls(simState);
       if (opts.showTrails !== false && allBalls.length <= 48) {

@@ -116,3 +116,8 @@ npm run package:marble-lab-review -- output/review/v3 <evidence1.json> ... <evid
 A locked game has a `LOCK.json` with a fingerprint of every file in its folder and the exact results
 of its golden races. `npm run test:all` fails if anything drifts. To change a locked game on purpose,
 see the **Lock** section of [its README](games/multiplying-ball-race/README.md#lock).
+
+
+### Marble Lab V4 reactive machines
+
+Production render/qualification defaults to arena revision 4. See [V4 mechanical arena architecture, gameplay rules and qualification](docs/evolution/MARBLE_LAB_V4_REACTIVE_MACHINES.md). Use `--arena-revision 3` to reproduce V3 behavior.

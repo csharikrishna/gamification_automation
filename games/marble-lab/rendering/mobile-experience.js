@@ -165,13 +165,13 @@
       const population = state.winCondition === 'most_laps' && ['multiplication_vs_speed','comeback_machine'].includes(state.mode);
       const shown = opening ? team.initialCount : teamScore(state, team);
       text(ctx, shortScore(shown), x + 20, y + cardH * 0.68, cardWidth * 0.54, 63, primary, 'left');
-      const unit = opening ? 'BALLS' : scoreUnit(state);
+      const unit = opening ? 'START BALLS' : scoreUnit(state);
       text(ctx, unit, x + cardWidth - 13, y + cardH * 0.68, cardWidth * 0.42, 26, muted, 'right');
       if (!opening && population) text(ctx, team.activeCount + ' BALLS', x + cardWidth - 13, y + 25,
         cardWidth * 0.44, 24, team.color, 'right');
     });
     const remaining = Math.max(0, state.durationSeconds - state.simTime);
-    const rule = done ? 'FINAL RESULT' : (opening && state.mode === 'comeback_machine' ? '35% BEHIND UNLOCKS CLONES' : rulesText(state)) + '  ·  ' + Math.ceil(remaining) + 's';
+    const rule = done ? 'FINAL RESULT' : (opening && state.mode === 'comeback_machine' ? 'MOST LAPS · 35% GAP UNLOCKS CLONES' : rulesText(state)) + '  ·  ' + Math.ceil(remaining) + 's';
     text(ctx, rule, center, h * 0.158, v.width, 33, muted);
     if (!opening && !done) {
       const moment = currentMoment(state);

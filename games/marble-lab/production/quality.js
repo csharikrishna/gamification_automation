@@ -129,6 +129,19 @@ function evaluateQuality({ concept = {}, events = [], result = null, timeline = 
   if (v4 && competition.valid && concept.mode !== 'giant_vs_swarm' && competition.distinctMachinesTouched < 2) {
     add('LOW_MACHINE_USAGE', 'Fewer than two actual mechanical tiles were contacted.');
   }
+  if (v4 && competition.valid && ['most_laps', 'barrier_damage'].includes(concept.rules?.winCondition) &&
+      Number.isFinite(competition.lateCloseFraction) && competition.lateCloseFraction < 0.15 &&
+      marginRatio !== null && marginRatio > 0.20) {
+    add('NO_LATE_CONTEST', 'The competition was not close during the late portion of the match.');
+  }
+  if (v4 && finishSeconds !== null) {
+    const loopStart = timeline.loopTransition?.enabled ? timeline.loopTransition.startVideoTime : outputDuration;
+    const hold = Math.min(outputDuration, Number.isFinite(loopStart) ? loopStart : outputDuration) - finishSeconds;
+    if (hold < 0.65) add('SHORT_CLEAR_RESULT', 'The result needs at least 0.65s before a loop fade.', 'error');
+    if ((timeline.captionOverlays || []).some(o => o.kind === 'payoff_loop' && o.startTime < finishSeconds - 1e-6)) {
+      add('EARLY_RESULT', 'Winner caption starts before the authoritative finish.', 'error');
+    }
+  }
   return {
     schemaVersion: 1,
     conceptId: concept.id || null,
