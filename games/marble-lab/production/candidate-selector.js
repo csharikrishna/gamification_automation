@@ -41,8 +41,15 @@ function scoreCandidate(report) {
   const eventCounts = metrics.eventCounts && typeof metrics.eventCounts === 'object' ? metrics.eventCounts : {};
   const dramaTypes = ['multiplication', 'barrier_break', 'elimination', 'shield_block', 'gravity_shift', 'comeback_trigger', 'near_miss', 'lead', 'gate'];
   const distinctDrama = dramaTypes.filter(t => (eventCounts[t] || 0) > 0).length;
+  const totalDrama = dramaTypes.reduce((sum, t) => sum + (eventCounts[t] || 0), 0);
+  const maxSingleDrama = dramaTypes.reduce((max, t) => Math.max(max, eventCounts[t] || 0), 0);
+  const dominance = totalDrama >= 6 ? maxSingleDrama / totalDrama : 0;
+  const repetitionPenalty = Object.keys(eventCounts).length > 0 && totalDrama >= 4
+    ? (distinctDrama <= 1 ? 10 : 0) + (dominance > 0.85 ? clamp((dominance - 0.85) / 0.15, 0, 1) * 15 : 0)
+    : 0;
   const dramaBonus = clamp(Math.min(10, leadChanges * 5) + Math.min(5, distinctDrama * 1.25), 0, 15);
-  return Math.round((durationFit * 15 + earlyReward * 25 + continuity * 20 + closeness * 25 + dramaBonus) * 100) / 100;
+  const rawScore = durationFit * 15 + earlyReward * 25 + continuity * 20 + closeness * 25 + dramaBonus - repetitionPenalty;
+  return Math.round(clamp(rawScore, 0, 100) * 100) / 100;
 }
 
 function candidateRecord(seed, plan) {

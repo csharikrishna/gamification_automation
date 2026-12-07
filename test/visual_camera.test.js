@@ -467,4 +467,79 @@ console.log('▶ TEST 7: FXEngine Frame-Rate Independence & Semantic Event Cover
   console.log('  ✓ PASSED: FXEngine frame-rate independence, semantic events, and restrained trails verified.\n');
 }
 
+// =========================================================================
+// TEST 8: V3 Editorial CameraMarkers, CameraDirector.getDiagnostics() & FX Upgrades
+// =========================================================================
+console.log('▶ TEST 8: V3 Editorial CameraMarkers, Diagnostics & FX Upgrades');
+{
+  const cam = new CameraDirector({ width: 1080, height: 1920 });
+  const initDiag = cam.getDiagnostics();
+  assert.strictEqual(initDiag.samples, 0);
+  assert.strictEqual(initDiag.markerHits, 0);
+  assert.strictEqual(initDiag.minZoom, 1.0);
+  assert.strictEqual(initDiag.maxZoom, 1.0);
+
+  const markers = [
+    { time: 3.0, panX: 45, panY: -35, zoom: 1.18, shake: 0.4, focusTeam: 'left', reason: 'barrier_break_impact' },
+    { time: 6.0, panX: -50, panY: 40, zoom: 1.22, shake: 0.6, focusTeam: 'right', reason: 'comeback_trigger_impact' }
+  ];
+  const loadedCount = cam.setEditorialMarkers(markers);
+  assert.strictEqual(loadedCount, 2, 'Expected 2 editorial markers loaded');
+
+  const hint = cam.applyEditorialHint(3.05);
+  assert(hint && hint.env > 0.5, 'Expected active editorial hint near t=3.05');
+  assert.strictEqual(hint.reason, 'barrier_break_impact');
+
+  // Run frames across both marker windows
+  for (let i = 0; i < 60; i++) {
+    const t = 2.8 + i * (1 / 60);
+    cam.update({
+      simTime: t,
+      videoTime: t,
+      durationSeconds: 24,
+      balls: [{ x: 460, y: 920 }, { x: 620, y: 980 }],
+      competitors: [{ id: 'left', count: 20, progress: 0.4 }, { id: 'right', count: 18, progress: 0.35 }]
+    }, 1 / 60);
+  }
+  for (let i = 0; i < 30; i++) {
+    const t = 5.95 + i * (1 / 60);
+    cam.update({
+      simTime: t,
+      videoTime: t,
+      durationSeconds: 24,
+      balls: [{ x: 480, y: 940 }, { x: 600, y: 960 }],
+      competitors: [{ id: 'left', count: 25, progress: 0.5 }, { id: 'right', count: 26, progress: 0.52 }]
+    }, 1 / 60);
+  }
+
+  const diag = cam.getDiagnostics();
+  assert.strictEqual(diag.samples, 90, `Expected 90 samples, got ${diag.samples}`);
+  assert(diag.minZoom >= 1.0 && diag.maxZoom <= 1.25, `Zoom bounds violated in diagnostics: ${JSON.stringify(diag)}`);
+  assert(diag.maxZoom > 1.10, `Expected editorial markers to lift maxZoom > 1.10, got ${diag.maxZoom}`);
+  assert(diag.maxPanX > 0 && diag.maxPanX <= 90, `Unexpected maxPanX: ${diag.maxPanX}`);
+  assert(diag.maxPanY >= 0 && diag.maxPanY <= 140, `Unexpected maxPanY: ${diag.maxPanY}`);
+  assert.strictEqual(diag.markerHits, 2, `Expected 2 editorial markerHits, got ${diag.markerHits}`);
+
+  // V3 FXEngine power_up + anticipation + speed-gated trails
+  const fx = new FXEngine({ maxParticles: 120, maxFlashes: 12, maxPulses: 16, maxTrails: 24, maxCallouts: 10 });
+  fx.processEvents([
+    { id: 'v3_ten', type: 'tension', time: 1.0, x: 540, y: 900, intensity: 0.8 },
+    { id: 'v3_pwr', type: 'power_up', time: 1.2, x: 380, y: 760, teamId: 'left', intensity: 0.9, data: { label: 'SPEED!' } }
+  ], 2.0);
+  fx.emitBallTrails([
+    { x: 300, y: 500, vx: 5, vy: 10, radius: 12, color: '#ffffff' },
+    { x: 500, y: 700, vx: 320, vy: 420, radius: 14, color: '#c084fc' }
+  ]);
+  fx.update(1 / 60);
+  const fxCounts = fx.getActiveCounts();
+  assert(fxCounts.particles > 0, 'Expected particles from tension/power_up');
+  assert(fxCounts.pulses >= 2, `Expected >= 2 pulses from tension+power_up, got ${fxCounts.pulses}`);
+  assert.strictEqual(fxCounts.trails, 1, 'Expected 1 speed-gated trail');
+
+  const ctx = createMockCtx();
+  fx.render(ctx, 'dark_arcade');
+  assert.strictEqual(ctx.saveDepth, 0, 'FXEngine.render must balance ctx.save/restore after V3 upgrades');
+  console.log('  ✓ PASSED: V3 editorial camera markers, diagnostics, and FX upgrades verified.\n');
+}
+
 console.log('🎉 ALL VISUAL & CAMERA DIRECTOR TESTS PASSED!');

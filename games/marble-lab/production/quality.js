@@ -25,7 +25,8 @@ function evaluateQuality({ concept = {}, events = [], result = null, timeline = 
   const validEvents = events.filter(event => event && Number.isFinite(event.time));
   const finish = validEvents.find(event => event.type === 'finish');
   const profile = String(timeline.durationProfile || concept.rules?.durationProfile || 'STANDARD').toUpperCase();
-  const minimum = PROFILE_MIN[profile] || PROFILE_MIN.STANDARD;
+  const v3 = concept.rules?.arenaRevision === 3;
+  const minimum = v3 && profile === 'QUICK' ? 11.5 : (PROFILE_MIN[profile] || PROFILE_MIN.STANDARD);
   const maximum = PROFILE_MAX[profile] || PROFILE_MAX.STANDARD;
   const validDuration = Number.isFinite(outputDuration) && outputDuration > 0;
   if (!validDuration) add('INVALID_DURATION', 'Output duration must be finite and positive', 'error');
@@ -66,17 +67,36 @@ function evaluateQuality({ concept = {}, events = [], result = null, timeline = 
   const right = result?.losingScore;
   const marginRatio = Number.isFinite(left) && Number.isFinite(right)
     ? Math.abs(left - right) / Math.max(1, Math.abs(left), Math.abs(right)) : null;
-  if (concept?.rules?.winCondition !== 'last_standing' && marginRatio !== null && marginRatio > 0.85) {
+  const limit = v3 ? ({ giant_vs_swarm: 0.55, multiplication_vs_speed: 0.55,
+    gravity_vs_chaos: 0.65, comeback_machine: 0.60, impossible_gate: 0.65 }[concept.mode] ?? 0.65) : 0.85;
+  if (concept?.rules?.winCondition !== 'last_standing' && marginRatio !== null && marginRatio > limit) {
     add('ONE_SIDED', 'Final score is highly one-sided; consider another concept or seed, not a fabricated reversal.');
   }
   if (Number.isFinite(left) && Number.isFinite(right) && left <= 0 && right <= 0) {
     add('ZERO_SCORE_STALL', 'Both competitors finished with zero score; race stalled.', 'error');
   }
+  if (v3 && result?.isDraw) add('DRAW', 'Winner-reveal format ended in a draw.');
+  if (v3 && (!Number.isFinite(left) || !Number.isFinite(right))) add('MISSING_SCORE', 'Authoritative final scores required.', 'error');
+  if (v3 && concept.mode === 'comeback_machine' && !validEvents.some(e => e.type === 'comeback_trigger')) {
+    add('NO_COMEBACK_BOOST', 'The advertised comeback mechanic never activated.');
+  }
+  if (v3 && concept.mode === 'giant_vs_swarm' && !validEvents.some(e => e.type === 'barrier_break')) {
+    add('NO_BARRIER_BREAK', 'The fortress never produced a destruction payoff.');
+  }
   if (moments.length < 3) {
     add('LOW_EVENT_DENSITY', 'Race has fewer than three meaningful gameplay events.');
   }
   const eventCounts = {};
-  for (const event of validEvents) eventCounts[event.type] = (eventCounts[event.type] || 0) + 1;
+  const meaningfulCounts = {};
+  for (const event of validEvents) {
+    eventCounts[event.type] = (eventCounts[event.type] || 0) + 1;
+    if (MEANINGFUL_TYPES.has(event.type)) {
+      meaningfulCounts[event.type] = (meaningfulCounts[event.type] || 0) + 1;
+    }
+  }
+  const distinctEventTypes = Object.keys(meaningfulCounts).length;
+  const maxMeaningfulCount = distinctEventTypes > 0 ? Math.max(...Object.values(meaningfulCounts)) : 0;
+  const dominantEventRatio = moments.length > 0 ? maxMeaningfulCount / moments.length : 0;
   if (concept?.rules?.winCondition === 'last_standing' &&
       (eventCounts.elimination || 0) === 0 && (eventCounts.shield_block || 0) === 0) {
     add('NO_ELIMINATIONS', 'Survival mode ended with zero eliminations or shield blocks.');
@@ -88,6 +108,16 @@ function evaluateQuality({ concept = {}, events = [], result = null, timeline = 
     const nextLeader = event.data?.leader ?? event.teamId ?? null;
     if (nextLeader != null && lastLeader !== null && nextLeader !== lastLeader) leadChanges++;
     if (nextLeader != null) lastLeader = nextLeader;
+  }
+  if (v3 && moments.length >= 6 && distinctEventTypes < 2) {
+    add('REPETITIVE_EVENTS', 'All meaningful gameplay events are of a single type; visually repetitive.');
+  } else if (v3 && moments.length >= 12 && dominantEventRatio > 0.92 && distinctEventTypes <= 2) {
+    add('REPETITIVE_EVENTS', 'Gameplay is dominated by repetitive single-type events with minimal variety.');
+  }
+  if (v3 && (concept?.rules?.winCondition === 'most_laps' || concept?.rules?.winCondition === 'first_to_finish') &&
+      leadChanges === 0 && marginRatio !== null && marginRatio > 0.45 &&
+      (eventCounts.tension || 0) === 0 && (eventCounts.near_miss || 0) === 0) {
+    add('NO_COMPETITIVE_TENSION', 'Single-leader race with wide margin and zero tension or near-miss moments.');
   }
   return {
     schemaVersion: 1,
@@ -101,8 +131,12 @@ function evaluateQuality({ concept = {}, events = [], result = null, timeline = 
       finishSeconds,
       longestGapSeconds: Number(longestGap.toFixed(3)),
       marginRatio,
+      marginLimit: limit,
+      minimumDurationSeconds: minimum,
       leadChanges,
       meaningfulEventCount: moments.length,
+      distinctEventTypes,
+      dominantEventRatio: Number(dominantEventRatio.toFixed(3)),
       eventCounts
     },
     issues,

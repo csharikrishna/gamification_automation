@@ -215,8 +215,10 @@
       const abilities = Array.isArray(team.abilities) ? team.abilities : [];
       if (abilities.includes('multiply_on_hit')) return 'CLONES ON HIT';
       if (abilities.includes('split_on_hit') || abilities.includes('split_on_collision')) return 'SPLITS ON HIT';
-      if (abilities.includes('shield')) return 'SHIELD x2';
-      if (abilities.includes('one_life')) return '1 LIFE ONLY';
+      if (abilities.includes('shield')) return 'SHIELDED';
+      if (abilities.includes('one_life')) {
+        return abilities.includes('agile_bounce') ? '1 LIFE · AGILE' : '1 LIFE ONLY';
+      }
       if (abilities.includes('comeback_boost')) return '35% SURGE';
       if (abilities.includes('giant') || abilities.includes('heavy_momentum') || abilities.includes('barrier_crusher') || abilities.includes('barrier_crush')) {
         return team.mass >= 2 ? `${Math.round(team.mass)}x MASS` : 'HEAVY TITAN';
@@ -307,15 +309,18 @@
         giant_vs_swarm: 'GIANT vs SWARM',
         split_vs_shield: 'SPLIT vs SHIELD',
         gravity_vs_chaos: 'GRAVITY vs CHAOS',
-        last_marble_standing: 'LAST MARBLE STANDING',
+        last_marble_standing: 'SURVIVAL ARENA',
         comeback_machine: 'CAN THE UNDERDOG WIN?',
         impossible_gate: 'THE SHRINKING GATE',
         one_life_challenge: 'ONE LIFE ONLY'
       };
       const result = state.result || {};
       const winner = teams.find(team => team.id === result.winnerId);
+      const videoTime = Number.isFinite(opts.videoTime) ? opts.videoTime : state.simTime;
+      const opening = !done && videoTime < 2.2;
       const headline = done ? (winner ? winner.label + ' WINS' : 'DRAW')
-        : (modeTitles[state.mode] || concept.openingHook?.headline || 'WHO WINS?');
+        : (opening && concept.openingHook?.headline ? concept.openingHook.headline
+          : modeTitles[state.mode] || 'WHO WINS?');
       ctx.save();
       this._fitText(ctx, headline, center, y + 6, width, 60, 34,
         done && winner ? winner.color : tok.textPrimary);
@@ -337,15 +342,15 @@
 
         // Live leader badge (top-right inside card)
         if (leading && !done) {
-          const badgeW = 72;
-          const badgeH = 26;
+          const badgeW = 82;
+          const badgeH = 28;
           drawRoundedRect(ctx, x + cardWidth - badgeW - 10, cardY + 10, badgeW, badgeH, 8);
           ctx.fillStyle = tok.accentGold;
           ctx.fill();
-          this._fitText(ctx, 'LEAD', x + cardWidth - badgeW / 2 - 10, cardY + 23, badgeW - 8, 20, 16, '#0f172a');
+          this._fitText(ctx, 'LEAD', x + cardWidth - badgeW / 2 - 10, cardY + 24, badgeW - 8, 22, 20, '#0f172a');
         }
 
-        const labelMaxW = leading && !done ? cardWidth - 100 : cardWidth - 24;
+        const labelMaxW = leading && !done ? cardWidth - 104 : cardWidth - 24;
         const labelX = leading && !done ? x + 16 : x + cardWidth / 2;
         const labelAlign = leading && !done ? 'left' : 'center';
         this._fitText(ctx, team.label, labelX, cardY + 24,
@@ -353,15 +358,18 @@
 
         // Ability / difference tag for <1s premise clarity
         const abilityTag = this._formatTeamAbilityTag(team);
-        if (abilityTag) {
-          this._fitText(ctx, abilityTag, x + 16, cardY + 52,
-            cardWidth - 32, 22, 18, team.color, 'left');
+        const showPopulation = laps && (state.mode === 'multiplication_vs_speed' || state.mode === 'comeback_machine');
+        const ballUnit = team.activeCount === 1 ? 'BALL' : 'BALLS';
+        const secondary = showPopulation ? (abilityTag ? abilityTag + ' · ' : '') + team.activeCount + ' ' + ballUnit : abilityTag;
+        if (secondary) {
+          this._fitText(ctx, secondary, x + 16, cardY + 52,
+            cardWidth - 32, 24, 22, team.color, 'left');
         }
 
         this._fitText(ctx, formatValue(value(team)), x + 16, cardY + 94,
           cardWidth * 0.54, 64, 38, tok.textPrimary, 'left');
         this._fitText(ctx, scoreLabel, x + cardWidth - 16, cardY + 96,
-          cardWidth * 0.42, 24, 20, tok.textSecondary, 'right');
+          cardWidth * 0.42, 24, 22, tok.textSecondary, 'right');
 
         ctx.fillStyle = tok.hpTrack;
         ctx.fillRect(x + 14, cardY + cardH - 14, cardWidth - 28, 6);
@@ -378,15 +386,14 @@
         : isFinish ? 'FIRST TO ' + state.finishTarget + ' FINISHERS'
         : state.winCondition === 'score_threshold' ? '1 / BALL  •  15 / BARRIER'
         : '1 / BALL  •  10 / FINISH';
-      if (state.mode === 'impossible_gate') rule = 'FIRST TO ' + state.finishTarget + ' FINISHERS';
-      const videoTime = Number.isFinite(opts.videoTime) ? opts.videoTime : state.simTime;
+      if (state.mode === 'impossible_gate' && isFinish) rule = 'FIRST TO ' + state.finishTarget + ' FINISHERS';
       const counts = teams.map(team => team.initialCount).join(' vs ');
       const clock = remaining.toFixed(1) + 's LEFT';
       const status = done ? 'FINAL RESULT' : videoTime < 2.2 ? 'START: ' + counts + '  •  ' + clock :
         state.scoringVersion === 2 && state.mode === 'comeback_machine' ? (teams[0].comebackTriggered ? 'BOOST ACTIVE • ' : '35% DEFICIT = BOOST • ') + clock :
         state.scoringVersion === 2 && state.mode === 'gravity_vs_chaos' && state.gravity ? (state.gravity.y < 0 ? 'CHAOS: UP ↑ • ' : 'CHAOS: DOWN ↓ • ') + clock : clock;
       this._fitText(ctx, rule, center, cardY + cardH + 26, width, 32, 24, tok.textSecondary);
-      this._fitText(ctx, status, center, cardY + cardH + 60, width, 28, 22, tok.accentGold);
+      this._fitText(ctx, status, center, cardY + cardH + 60, width, 28, 23, tok.accentGold);
 
       // Winner payoff ("why did the winner win?") or transient escalation caption
       if (done) {
@@ -398,7 +405,7 @@
         ctx.lineWidth = 2.5;
         ctx.strokeStyle = winner ? winner.color : tok.accentGold;
         ctx.stroke();
-        this._fitText(ctx, payoffText, center, pillY, width - 64, 26, 20, tok.textPrimary);
+        this._fitText(ctx, payoffText, center, pillY, width - 64, 26, 22, tok.textPrimary);
       } else {
         const caption = this._getEscalationCaption(state, teams);
         if (caption && caption.alpha > 0.05) {
@@ -410,11 +417,138 @@
           ctx.lineWidth = 2;
           ctx.strokeStyle = caption.color || tok.accentGold;
           ctx.stroke();
-          this._fitText(ctx, caption.text, center, pillY, 448, 26, 20, caption.color || tok.accentGold);
+          this._fitText(ctx, caption.text, center, pillY, 448, 26, 22, caption.color || tok.accentGold);
           ctx.globalAlpha = 1;
+        } else {
+          const meter = this._getModeOutcomeMeter(state, teams, concept, tok);
+          if (meter) {
+            this._drawModeOutcomeMeter(ctx, left, width, center, cardY + cardH + 92, tok, meter);
+          }
         }
       }
       ctx.restore();
+    }
+
+    _getModeOutcomeMeter(state, teams, concept, tok) {
+      const mode = state.mode;
+      if (mode === 'comeback_machine' && teams.length >= 2) {
+        const underdog = teams[0];
+        const favorite = teams[1];
+        const threshold = (concept && concept.rules && concept.rules.comebackThreshold) || state.comebackThreshold || 0.35;
+        if (underdog.comebackTriggered) {
+          return {
+            label: 'COMEBACK SURGE ACTIVE!',
+            ratio: 1,
+            color: tok.accentGold
+          };
+        }
+        const lead = favorite.metric || 0;
+        const diff = Math.max(0, lead - (underdog.metric || 0));
+        const deficit = lead > 0 ? diff / lead : 0;
+        const ratio = clamp(deficit / Math.max(0.01, threshold), 0, 1);
+        return {
+          label: `COMEBACK CHARGE: ${Math.round(ratio * 100)}% (AT 35% DEFICIT)`,
+          ratio,
+          color: underdog.color || tok.accentGold
+        };
+      }
+
+      if (mode === 'split_vs_shield' && Array.isArray(state.balls)) {
+        const shieldedTeam = teams.find(t => Array.isArray(t.abilities) && t.abilities.includes('shield')) || teams[1];
+        if (!shieldedTeam) return null;
+        const shieldBalls = state.balls.filter(b => b.teamId === shieldedTeam.id);
+        const totalPips = shieldBalls.reduce((s, b) => s + Math.max(0, b.shield || 0), 0);
+        const maxPips = Math.max(1, shieldBalls.length * 2);
+        const intactCount = shieldBalls.filter(b => (b.shield || 0) > 0).length;
+        const pipSlots = clamp(shieldBalls.length, 2, 12);
+        return {
+          label: `SHIELDS: ${intactCount}/${shieldBalls.length} INTACT`,
+          ratio: clamp(totalPips / maxPips, 0, 1),
+          color: shieldedTeam.color || '#22d3ee',
+          pips: intactCount,
+          maxPips: pipSlots
+        };
+      }
+
+      if (mode === 'giant_vs_swarm' && Array.isArray(state.obstacles)) {
+        const barriers = state.obstacles.filter(o => o.kind === 'barrier');
+        if (barriers.length === 0) return null;
+        const totalMax = barriers.reduce((s, o) => s + (o.maxHp || 0), 0);
+        const totalHp = barriers.reduce((s, o) => s + Math.max(0, o.hp || 0), 0);
+        const intact = barriers.filter(o => !o.broken && o.hp > 0).length;
+        const pct = totalMax > 0 ? Math.round((totalHp / totalMax) * 100) : 0;
+        return {
+          label: `FORTRESS HP: ${pct}% (${intact}/${barriers.length} BLOCKS)`,
+          ratio: totalMax > 0 ? clamp(totalHp / totalMax, 0, 1) : 0,
+          color: '#f97316'
+        };
+      }
+
+      if (mode === 'impossible_gate' && Array.isArray(state.gates)) {
+        const narrow = state.gates.filter(g => g.kind === 'narrowing');
+        if (narrow.length === 0) return null;
+        const minW = Math.min(...narrow.map(g => g.width || 0));
+        const pct = clamp(Math.round((minW / 240) * 100), 0, 100);
+        return {
+          label: `NARROWEST GATE: ${Math.round(minW)}px (${pct}%)`,
+          ratio: clamp(minW / 240, 0, 1),
+          color: tok.accentGold
+        };
+      }
+
+      if (mode === 'last_marble_standing' && state.arena && state.arena.safeZone && state.arena.safeZone.active) {
+        const sz = state.arena.safeZone;
+        const ratio = clamp((sz.radius - sz.minRadius) / Math.max(1, 620 - sz.minRadius), 0, 1);
+        return {
+          label: `SAFE RING: ${Math.round(sz.radius)}px`,
+          ratio,
+          color: '#fb7185'
+        };
+      }
+
+      return null;
+    }
+
+    _drawModeOutcomeMeter(ctx, left, width, center, pillY, tok, meter) {
+      const boxW = width - 40;
+      const boxX = left + 20;
+      const boxH = 38;
+      drawRoundedRect(ctx, boxX, pillY - boxH * 0.5, boxW, boxH, 12);
+      ctx.fillStyle = tok.bannerBg;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = hexToRgba(meter.color, 0.55);
+      ctx.stroke();
+
+      if (typeof meter.pips === 'number' && typeof meter.maxPips === 'number' && meter.maxPips > 0) {
+        const pipAreaW = Math.min(260, boxW * 0.34);
+        const pipGap = 5;
+        const pipW = Math.max(8, (pipAreaW - pipGap * (meter.maxPips - 1)) / meter.maxPips);
+        const pipH = 14;
+        const pipStartX = boxX + boxW - pipAreaW - 14;
+        const pipY = pillY - pipH * 0.5;
+        const filledPips = Math.round(meter.ratio * meter.maxPips);
+        for (let i = 0; i < meter.maxPips; i++) {
+          drawRoundedRect(ctx, pipStartX + i * (pipW + pipGap), pipY, pipW, pipH, 4);
+          ctx.fillStyle = i < filledPips ? meter.color : tok.hpTrack;
+          ctx.fill();
+        }
+        this._fitText(ctx, meter.label, boxX + 16, pillY, boxW - pipAreaW - 44, 24, 22, tok.textPrimary, 'left');
+      } else {
+        const barW = Math.min(260, boxW * 0.34);
+        const barX = boxX + boxW - barW - 14;
+        const barH = 12;
+        const barY = pillY - barH * 0.5;
+        drawRoundedRect(ctx, barX, barY, barW, barH, 6);
+        ctx.fillStyle = tok.hpTrack;
+        ctx.fill();
+        if (meter.ratio > 0) {
+          drawRoundedRect(ctx, barX, barY, Math.max(8, barW * meter.ratio), barH, 6);
+          ctx.fillStyle = meter.color;
+          ctx.fill();
+        }
+        this._fitText(ctx, meter.label, boxX + 16, pillY, boxW - barW - 44, 24, 22, tok.textPrimary, 'left');
+      }
     }
 
     _drawScoreboard(ctx, w, tok, competitors, concept, simState, dt) {
@@ -544,6 +678,128 @@
       ctx.restore();
     }
 
+    _getModeOutcomeMeter(state, teams, concept, tok) {
+      const mode = state.mode;
+      if (mode === 'comeback_machine' && teams.length >= 2) {
+        const underdog = teams[0];
+        const favorite = teams[1];
+        const threshold = (concept && concept.rules && concept.rules.comebackThreshold) || state.comebackThreshold || 0.35;
+        if (underdog.comebackTriggered) {
+          return {
+            label: 'COMEBACK SURGE ACTIVE!',
+            ratio: 1,
+            color: tok.accentGold
+          };
+        }
+        const lead = favorite.metric || 0;
+        const diff = Math.max(0, lead - (underdog.metric || 0));
+        const deficit = lead > 0 ? diff / lead : 0;
+        const ratio = clamp(deficit / Math.max(0.01, threshold), 0, 1);
+        return {
+          label: `COMEBACK CHARGE: ${Math.round(ratio * 100)}% (AT 35% DEFICIT)`,
+          ratio,
+          color: underdog.color || tok.accentGold
+        };
+      }
+
+      if (mode === 'split_vs_shield' && Array.isArray(state.balls)) {
+        const shieldedTeam = teams.find(t => Array.isArray(t.abilities) && t.abilities.includes('shield')) || teams[1];
+        if (!shieldedTeam) return null;
+        const shieldBalls = state.balls.filter(b => b.teamId === shieldedTeam.id);
+        const totalPips = shieldBalls.reduce((s, b) => s + Math.max(0, b.shield || 0), 0);
+        const maxPips = Math.max(1, shieldBalls.length * 2);
+        const intactCount = shieldBalls.filter(b => (b.shield || 0) > 0).length;
+        const pipSlots = clamp(shieldBalls.length, 2, 12);
+        return {
+          label: `SHIELDS: ${intactCount}/${shieldBalls.length} INTACT`,
+          ratio: clamp(totalPips / maxPips, 0, 1),
+          color: shieldedTeam.color || '#22d3ee',
+          pips: intactCount,
+          maxPips: pipSlots
+        };
+      }
+
+      if (mode === 'giant_vs_swarm' && Array.isArray(state.obstacles)) {
+        const barriers = state.obstacles.filter(o => o.kind === 'barrier');
+        if (barriers.length === 0) return null;
+        const totalMax = barriers.reduce((s, o) => s + (o.maxHp || 0), 0);
+        const totalHp = barriers.reduce((s, o) => s + Math.max(0, o.hp || 0), 0);
+        const intact = barriers.filter(o => !o.broken && o.hp > 0).length;
+        const pct = totalMax > 0 ? Math.round((totalHp / totalMax) * 100) : 0;
+        return {
+          label: `FORTRESS HP: ${pct}% (${intact}/${barriers.length} BLOCKS)`,
+          ratio: totalMax > 0 ? clamp(totalHp / totalMax, 0, 1) : 0,
+          color: '#f97316'
+        };
+      }
+
+      if (mode === 'impossible_gate' && Array.isArray(state.gates)) {
+        const narrow = state.gates.filter(g => g.kind === 'narrowing');
+        if (narrow.length === 0) return null;
+        const minW = Math.min(...narrow.map(g => g.width || 0));
+        const pct = clamp(Math.round((minW / 240) * 100), 0, 100);
+        return {
+          label: `NARROWEST GATE: ${Math.round(minW)}px (${pct}%)`,
+          ratio: clamp(minW / 240, 0, 1),
+          color: tok.accentGold
+        };
+      }
+
+      if (mode === 'last_marble_standing' && state.arena && state.arena.safeZone && state.arena.safeZone.active) {
+        const sz = state.arena.safeZone;
+        const ratio = clamp((sz.radius - sz.minRadius) / Math.max(1, 620 - sz.minRadius), 0, 1);
+        return {
+          label: `SAFE RING: ${Math.round(sz.radius)}px`,
+          ratio,
+          color: '#fb7185'
+        };
+      }
+
+      return null;
+    }
+
+    _drawModeOutcomeMeter(ctx, left, width, center, pillY, tok, meter) {
+      const boxW = width - 40;
+      const boxX = left + 20;
+      const boxH = 38;
+      drawRoundedRect(ctx, boxX, pillY - boxH * 0.5, boxW, boxH, 12);
+      ctx.fillStyle = tok.bannerBg;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = hexToRgba(meter.color, 0.55);
+      ctx.stroke();
+
+      if (typeof meter.pips === 'number' && typeof meter.maxPips === 'number' && meter.maxPips > 0) {
+        const pipAreaW = Math.min(260, boxW * 0.34);
+        const pipGap = 5;
+        const pipW = Math.max(8, (pipAreaW - pipGap * (meter.maxPips - 1)) / meter.maxPips);
+        const pipH = 14;
+        const pipStartX = boxX + boxW - pipAreaW - 14;
+        const pipY = pillY - pipH * 0.5;
+        const filledPips = Math.round(meter.ratio * meter.maxPips);
+        for (let i = 0; i < meter.maxPips; i++) {
+          drawRoundedRect(ctx, pipStartX + i * (pipW + pipGap), pipY, pipW, pipH, 4);
+          ctx.fillStyle = i < filledPips ? meter.color : tok.hpTrack;
+          ctx.fill();
+        }
+        this._fitText(ctx, meter.label, boxX + 16, pillY, boxW - pipAreaW - 44, 24, 22, tok.textPrimary, 'left');
+      } else {
+        const barW = Math.min(260, boxW * 0.34);
+        const barX = boxX + boxW - barW - 14;
+        const barH = 12;
+        const barY = pillY - barH * 0.5;
+        drawRoundedRect(ctx, barX, barY, barW, barH, 6);
+        ctx.fillStyle = tok.hpTrack;
+        ctx.fill();
+        if (meter.ratio > 0) {
+          drawRoundedRect(ctx, barX, barY, Math.max(8, barW * meter.ratio), barH, 6);
+          ctx.fillStyle = meter.color;
+          ctx.fill();
+        }
+        this._fitText(ctx, meter.label, boxX + 16, pillY, boxW - barW - 44, 24, 22, tok.textPrimary, 'left');
+      }
+    }
+
     _drawOpeningHookBanner(ctx, w, h, tok, t, concept, competitors, simState) {
       // Fade in quickly (0..0.15s), hold cleanly, fade out over 2.0..2.5s
       const fadeOut = t > 2.0 ? clamp(1 - (t - 2.0) / 0.5, 0, 1) : 1.0;
@@ -589,6 +845,128 @@
       }
 
       ctx.restore();
+    }
+
+    _getModeOutcomeMeter(state, teams, concept, tok) {
+      const mode = state.mode;
+      if (mode === 'comeback_machine' && teams.length >= 2) {
+        const underdog = teams[0];
+        const favorite = teams[1];
+        const threshold = (concept && concept.rules && concept.rules.comebackThreshold) || state.comebackThreshold || 0.35;
+        if (underdog.comebackTriggered) {
+          return {
+            label: 'COMEBACK SURGE ACTIVE!',
+            ratio: 1,
+            color: tok.accentGold
+          };
+        }
+        const lead = favorite.metric || 0;
+        const diff = Math.max(0, lead - (underdog.metric || 0));
+        const deficit = lead > 0 ? diff / lead : 0;
+        const ratio = clamp(deficit / Math.max(0.01, threshold), 0, 1);
+        return {
+          label: `COMEBACK CHARGE: ${Math.round(ratio * 100)}% (AT 35% DEFICIT)`,
+          ratio,
+          color: underdog.color || tok.accentGold
+        };
+      }
+
+      if (mode === 'split_vs_shield' && Array.isArray(state.balls)) {
+        const shieldedTeam = teams.find(t => Array.isArray(t.abilities) && t.abilities.includes('shield')) || teams[1];
+        if (!shieldedTeam) return null;
+        const shieldBalls = state.balls.filter(b => b.teamId === shieldedTeam.id);
+        const totalPips = shieldBalls.reduce((s, b) => s + Math.max(0, b.shield || 0), 0);
+        const maxPips = Math.max(1, shieldBalls.length * 2);
+        const intactCount = shieldBalls.filter(b => (b.shield || 0) > 0).length;
+        const pipSlots = clamp(shieldBalls.length, 2, 12);
+        return {
+          label: `SHIELDS: ${intactCount}/${shieldBalls.length} INTACT`,
+          ratio: clamp(totalPips / maxPips, 0, 1),
+          color: shieldedTeam.color || '#22d3ee',
+          pips: intactCount,
+          maxPips: pipSlots
+        };
+      }
+
+      if (mode === 'giant_vs_swarm' && Array.isArray(state.obstacles)) {
+        const barriers = state.obstacles.filter(o => o.kind === 'barrier');
+        if (barriers.length === 0) return null;
+        const totalMax = barriers.reduce((s, o) => s + (o.maxHp || 0), 0);
+        const totalHp = barriers.reduce((s, o) => s + Math.max(0, o.hp || 0), 0);
+        const intact = barriers.filter(o => !o.broken && o.hp > 0).length;
+        const pct = totalMax > 0 ? Math.round((totalHp / totalMax) * 100) : 0;
+        return {
+          label: `FORTRESS HP: ${pct}% (${intact}/${barriers.length} BLOCKS)`,
+          ratio: totalMax > 0 ? clamp(totalHp / totalMax, 0, 1) : 0,
+          color: '#f97316'
+        };
+      }
+
+      if (mode === 'impossible_gate' && Array.isArray(state.gates)) {
+        const narrow = state.gates.filter(g => g.kind === 'narrowing');
+        if (narrow.length === 0) return null;
+        const minW = Math.min(...narrow.map(g => g.width || 0));
+        const pct = clamp(Math.round((minW / 240) * 100), 0, 100);
+        return {
+          label: `NARROWEST GATE: ${Math.round(minW)}px (${pct}%)`,
+          ratio: clamp(minW / 240, 0, 1),
+          color: tok.accentGold
+        };
+      }
+
+      if (mode === 'last_marble_standing' && state.arena && state.arena.safeZone && state.arena.safeZone.active) {
+        const sz = state.arena.safeZone;
+        const ratio = clamp((sz.radius - sz.minRadius) / Math.max(1, 620 - sz.minRadius), 0, 1);
+        return {
+          label: `SAFE RING: ${Math.round(sz.radius)}px`,
+          ratio,
+          color: '#fb7185'
+        };
+      }
+
+      return null;
+    }
+
+    _drawModeOutcomeMeter(ctx, left, width, center, pillY, tok, meter) {
+      const boxW = width - 40;
+      const boxX = left + 20;
+      const boxH = 38;
+      drawRoundedRect(ctx, boxX, pillY - boxH * 0.5, boxW, boxH, 12);
+      ctx.fillStyle = tok.bannerBg;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = hexToRgba(meter.color, 0.55);
+      ctx.stroke();
+
+      if (typeof meter.pips === 'number' && typeof meter.maxPips === 'number' && meter.maxPips > 0) {
+        const pipAreaW = Math.min(260, boxW * 0.34);
+        const pipGap = 5;
+        const pipW = Math.max(8, (pipAreaW - pipGap * (meter.maxPips - 1)) / meter.maxPips);
+        const pipH = 14;
+        const pipStartX = boxX + boxW - pipAreaW - 14;
+        const pipY = pillY - pipH * 0.5;
+        const filledPips = Math.round(meter.ratio * meter.maxPips);
+        for (let i = 0; i < meter.maxPips; i++) {
+          drawRoundedRect(ctx, pipStartX + i * (pipW + pipGap), pipY, pipW, pipH, 4);
+          ctx.fillStyle = i < filledPips ? meter.color : tok.hpTrack;
+          ctx.fill();
+        }
+        this._fitText(ctx, meter.label, boxX + 16, pillY, boxW - pipAreaW - 44, 24, 22, tok.textPrimary, 'left');
+      } else {
+        const barW = Math.min(260, boxW * 0.34);
+        const barX = boxX + boxW - barW - 14;
+        const barH = 12;
+        const barY = pillY - barH * 0.5;
+        drawRoundedRect(ctx, barX, barY, barW, barH, 6);
+        ctx.fillStyle = tok.hpTrack;
+        ctx.fill();
+        if (meter.ratio > 0) {
+          drawRoundedRect(ctx, barX, barY, Math.max(8, barW * meter.ratio), barH, 6);
+          ctx.fillStyle = meter.color;
+          ctx.fill();
+        }
+        this._fitText(ctx, meter.label, boxX + 16, pillY, boxW - barW - 44, 24, 22, tok.textPrimary, 'left');
+      }
     }
 
     _drawWinnerLoopCard(ctx, w, h, tok, competitors, concept, simState) {
@@ -638,6 +1016,128 @@
       ctx.fillText(String(replayPrompt).slice(0, 58), w * 0.5, cy + 278);
 
       ctx.restore();
+    }
+
+    _getModeOutcomeMeter(state, teams, concept, tok) {
+      const mode = state.mode;
+      if (mode === 'comeback_machine' && teams.length >= 2) {
+        const underdog = teams[0];
+        const favorite = teams[1];
+        const threshold = (concept && concept.rules && concept.rules.comebackThreshold) || state.comebackThreshold || 0.35;
+        if (underdog.comebackTriggered) {
+          return {
+            label: 'COMEBACK SURGE ACTIVE!',
+            ratio: 1,
+            color: tok.accentGold
+          };
+        }
+        const lead = favorite.metric || 0;
+        const diff = Math.max(0, lead - (underdog.metric || 0));
+        const deficit = lead > 0 ? diff / lead : 0;
+        const ratio = clamp(deficit / Math.max(0.01, threshold), 0, 1);
+        return {
+          label: `COMEBACK CHARGE: ${Math.round(ratio * 100)}% (AT 35% DEFICIT)`,
+          ratio,
+          color: underdog.color || tok.accentGold
+        };
+      }
+
+      if (mode === 'split_vs_shield' && Array.isArray(state.balls)) {
+        const shieldedTeam = teams.find(t => Array.isArray(t.abilities) && t.abilities.includes('shield')) || teams[1];
+        if (!shieldedTeam) return null;
+        const shieldBalls = state.balls.filter(b => b.teamId === shieldedTeam.id);
+        const totalPips = shieldBalls.reduce((s, b) => s + Math.max(0, b.shield || 0), 0);
+        const maxPips = Math.max(1, shieldBalls.length * 2);
+        const intactCount = shieldBalls.filter(b => (b.shield || 0) > 0).length;
+        const pipSlots = clamp(shieldBalls.length, 2, 12);
+        return {
+          label: `SHIELDS: ${intactCount}/${shieldBalls.length} INTACT`,
+          ratio: clamp(totalPips / maxPips, 0, 1),
+          color: shieldedTeam.color || '#22d3ee',
+          pips: intactCount,
+          maxPips: pipSlots
+        };
+      }
+
+      if (mode === 'giant_vs_swarm' && Array.isArray(state.obstacles)) {
+        const barriers = state.obstacles.filter(o => o.kind === 'barrier');
+        if (barriers.length === 0) return null;
+        const totalMax = barriers.reduce((s, o) => s + (o.maxHp || 0), 0);
+        const totalHp = barriers.reduce((s, o) => s + Math.max(0, o.hp || 0), 0);
+        const intact = barriers.filter(o => !o.broken && o.hp > 0).length;
+        const pct = totalMax > 0 ? Math.round((totalHp / totalMax) * 100) : 0;
+        return {
+          label: `FORTRESS HP: ${pct}% (${intact}/${barriers.length} BLOCKS)`,
+          ratio: totalMax > 0 ? clamp(totalHp / totalMax, 0, 1) : 0,
+          color: '#f97316'
+        };
+      }
+
+      if (mode === 'impossible_gate' && Array.isArray(state.gates)) {
+        const narrow = state.gates.filter(g => g.kind === 'narrowing');
+        if (narrow.length === 0) return null;
+        const minW = Math.min(...narrow.map(g => g.width || 0));
+        const pct = clamp(Math.round((minW / 240) * 100), 0, 100);
+        return {
+          label: `NARROWEST GATE: ${Math.round(minW)}px (${pct}%)`,
+          ratio: clamp(minW / 240, 0, 1),
+          color: tok.accentGold
+        };
+      }
+
+      if (mode === 'last_marble_standing' && state.arena && state.arena.safeZone && state.arena.safeZone.active) {
+        const sz = state.arena.safeZone;
+        const ratio = clamp((sz.radius - sz.minRadius) / Math.max(1, 620 - sz.minRadius), 0, 1);
+        return {
+          label: `SAFE RING: ${Math.round(sz.radius)}px`,
+          ratio,
+          color: '#fb7185'
+        };
+      }
+
+      return null;
+    }
+
+    _drawModeOutcomeMeter(ctx, left, width, center, pillY, tok, meter) {
+      const boxW = width - 40;
+      const boxX = left + 20;
+      const boxH = 38;
+      drawRoundedRect(ctx, boxX, pillY - boxH * 0.5, boxW, boxH, 12);
+      ctx.fillStyle = tok.bannerBg;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = hexToRgba(meter.color, 0.55);
+      ctx.stroke();
+
+      if (typeof meter.pips === 'number' && typeof meter.maxPips === 'number' && meter.maxPips > 0) {
+        const pipAreaW = Math.min(260, boxW * 0.34);
+        const pipGap = 5;
+        const pipW = Math.max(8, (pipAreaW - pipGap * (meter.maxPips - 1)) / meter.maxPips);
+        const pipH = 14;
+        const pipStartX = boxX + boxW - pipAreaW - 14;
+        const pipY = pillY - pipH * 0.5;
+        const filledPips = Math.round(meter.ratio * meter.maxPips);
+        for (let i = 0; i < meter.maxPips; i++) {
+          drawRoundedRect(ctx, pipStartX + i * (pipW + pipGap), pipY, pipW, pipH, 4);
+          ctx.fillStyle = i < filledPips ? meter.color : tok.hpTrack;
+          ctx.fill();
+        }
+        this._fitText(ctx, meter.label, boxX + 16, pillY, boxW - pipAreaW - 44, 24, 22, tok.textPrimary, 'left');
+      } else {
+        const barW = Math.min(260, boxW * 0.34);
+        const barX = boxX + boxW - barW - 14;
+        const barH = 12;
+        const barY = pillY - barH * 0.5;
+        drawRoundedRect(ctx, barX, barY, barW, barH, 6);
+        ctx.fillStyle = tok.hpTrack;
+        ctx.fill();
+        if (meter.ratio > 0) {
+          drawRoundedRect(ctx, barX, barY, Math.max(8, barW * meter.ratio), barH, 6);
+          ctx.fillStyle = meter.color;
+          ctx.fill();
+        }
+        this._fitText(ctx, meter.label, boxX + 16, pillY, boxW - barW - 44, 24, 22, tok.textPrimary, 'left');
+      }
     }
   }
 

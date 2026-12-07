@@ -85,9 +85,11 @@ data/                   factory memory, git-ignored: history.jsonl, idea-queue.j
 8-mode deterministic physics Shorts pipeline (`ConceptGenerator` → `MarbleLabSimulation` → `NarrativeDirector` → `EditorialEngine` → Headless Chrome + FFmpeg + `AudioDirector` → `MediaValidator`). Full developer & operator reference: **[docs/evolution/MARBLE_LAB_GUIDE.md](docs/evolution/MARBLE_LAB_GUIDE.md)**.
 
 ```bash
+npm run test:marble-lab-v3                                              # Marble Lab V3 integration & evidence gates
 npm run test:marble-lab-quality                                         # Marble Lab quality & contract tests
-npm run qualify:marble-lab -- --mode giant_vs_swarm --seed 2002 --count 12 --profile QUICK
-node scripts/render-marble-lab.js --mode multiplication_vs_speed --seed 1337 --out output/marble-lab --strict-quality
+npm run qualify:marble-lab -- --mode giant_vs_swarm --seed 2018 --count 20 --profile QUICK
+node scripts/render-marble-lab.js --mode multiplication_vs_speed --seed 1003 --profile QUICK --strict-quality
+npm run package:marble-lab-review -- output/review/v3 <evidence1.json> ... <evidence5.json>
 ```
 
 ## Commands
@@ -99,8 +101,10 @@ node scripts/render-marble-lab.js --mode multiplication_vs_speed --seed 1337 --o
 | `npm run drive:auth` | One-time Google Drive authorisation |
 | `npm run docker:up` / `docker:logs` | Run or watch the container |
 | `npm test` / `npm run test:production` | Core tests / factory tests |
+| `npm run test:marble-lab-v3` | Marble Lab V3 integration, materials, camera, fortress, survival & evidence tests |
 | `npm run test:marble-lab-quality` | Marble Lab concept, HUD, timeline, and quality preflight tests |
 | `npm run qualify:marble-lab` | Qualify candidate seeds for Marble Lab (`scripts/qualify-marble-lab.js`) |
+| `npm run package:marble-lab-review` | Package verified V3 render evidence into a portable review directory |
 | `npm run test:all` | Everything: lock check, all suites, render qualification |
 | `npm run lock:status` / `lock:verify` | Which games are locked / prove locked games are unchanged |
 | `npm run render -- --config configs/<file>.json` | Render one scenario by hand |

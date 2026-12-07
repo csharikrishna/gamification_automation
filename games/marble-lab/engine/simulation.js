@@ -42,7 +42,7 @@
       this.gravityMode = rules.gravityMode || this.modeDef.gravityMode || 'normal';
       this.comebackThreshold = rules.comebackThreshold != null ? rules.comebackThreshold : (this.modeDef.comebackThreshold || 4);
 
-      this.baseGravity = config.gravity != null ? config.gravity : (this.scoringVersion === 2 && this.winCondition === 'last_standing' ? 560 : 780);
+      this.baseGravity = config.gravity != null ? config.gravity : (this.scoringVersion === 2 && this.winCondition === 'last_standing' ? (rules.arenaRevision === 3 && this.mode === 'last_marble_standing' ? 130 : 560) : 780);
       this.gravityX = 0;
       this.gravityY = this.baseGravity;
       this.chaosGravityX = 0;
@@ -148,14 +148,6 @@
     }
 
     _updateModeSystems(dt) {
-      // Rotating obstacles
-      for (let i = 0; i < this.obstacles.length; i++) {
-        const obs = this.obstacles[i];
-        if (obs.kind === 'rotator') {
-          obs.angle += obs.angularVelocity * dt;
-        }
-      }
-
       // Sweeper hazards
       for (let i = 0; i < this.hazards.length; i++) {
         const h = this.hazards[i];
@@ -209,7 +201,8 @@
         const lead = this.scoringVersion === 2 ? this._getTeamMetric(t1) : t1.activeCount + t1.score;
         const diff = lead - (this.scoringVersion === 2 ? this._getTeamMetric(t0) : t0.activeCount + t0.score);
         const deficit = this.scoringVersion === 2 ? (lead > 0 ? diff / lead : 0) : diff;
-        if (deficit >= this.comebackThreshold && !t0.comebackTriggered && this.simTime >= 2.5) {
+        const minComebackTime = this.scoringVersion === 2 ? Math.max(4.5, this.durationSeconds * 0.25) : 2.5;
+        if (deficit >= this.comebackThreshold && !t0.comebackTriggered && this.simTime >= minComebackTime) {
           t0.comebackTriggered = true;
           this.emitEvent('comeback_trigger', {
             teamId: t0.id,
@@ -237,6 +230,14 @@
     _stepPhysics(dt) {
       const balls = this.pool.active;
       const arena = this.arena;
+
+      // 0. Advance rotating obstacles per substep to prevent high-speed blade tunneling
+      for (let o = 0; o < this.obstacles.length; o++) {
+        const obs = this.obstacles[o];
+        if (obs.kind === 'rotator') {
+          obs.angle += obs.angularVelocity * dt;
+        }
+      }
 
       // 1. Integrate velocities, angular rotation & positions, handle arena walls
       for (let i = 0; i < balls.length; i++) {
@@ -382,6 +383,49 @@
         this._checkHazards(b);
       }
 
+      // 6. Lightweight position-only relaxation for ball-ball overlaps introduced by obstacle pushes
+      this.grid.clear();
+      for (let i = 0; i < balls.length; i++) {
+        if (balls[i].active && !balls[i].eliminated) {
+          this.grid.insert(balls[i]);
+        }
+      }
+      for (let i = 0; i < balls.length; i++) {
+        const a = balls[i];
+        if (!a.active || a.eliminated) continue;
+        const neighbors = this.grid.query(a.x, a.y, a.radius + this.maxBallRadius + 4, this._queryBuf);
+        for (let j = 0; j < neighbors.length; j++) {
+          const b = neighbors[j];
+          if (b.id <= a.id || !b.active || b.eliminated) continue;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const minDist = a.radius + b.radius;
+          const dSq = dx * dx + dy * dy;
+          if (dSq < minDist * minDist) {
+            let nx, ny, d;
+            if (dSq < 1e-8) {
+              nx = 1; ny = 0; d = 0;
+            } else {
+              d = Math.sqrt(dSq);
+              nx = dx / d; ny = dy / d;
+            }
+            const overlap = minDist - d;
+            if (overlap > 0.05) {
+              const totalMass = a.mass + b.mass;
+              const ratioA = b.mass / totalMass;
+              const ratioB = a.mass / totalMass;
+              const corr = (overlap - 0.02) * 0.65;
+              a.x -= nx * corr * ratioA;
+              a.y -= ny * corr * ratioA;
+              b.x += nx * corr * ratioB;
+              b.y += ny * corr * ratioB;
+              this._clampBallToArena(a);
+              this._clampBallToArena(b);
+            }
+          }
+        }
+      }
+
       // Clean up eliminated balls from active pool
       for (let i = balls.length - 1; i >= 0; i--) {
         if (balls[i].eliminated) {
@@ -413,7 +457,7 @@
 
       const impactSpeed = DetMath.abs(vn);
       const baseE = 0.5 * (b.restitution + (obsRestitution != null ? obsRestitution : 0.85));
-      const e = impactSpeed < 40 ? baseE * (impactSpeed / 40) : baseE;
+      const e = impactSpeed < 18 ? 0 : (impactSpeed < 45 ? baseE * ((impactSpeed - 18) / 27) : baseE);
       const jn = -(1 + e) * vn;
       const jnMass = jn * b.mass;
 
@@ -472,7 +516,7 @@
 
       const impactSpeed = DetMath.abs(velAlongNormal);
       const baseE = 0.5 * (a.restitution + b.restitution);
-      const restitution = impactSpeed < 35 ? baseE * (impactSpeed / 35) : baseE;
+      const restitution = impactSpeed < 18 ? 0 : (impactSpeed < 45 ? baseE * ((impactSpeed - 18) / 27) : baseE);
       const invMassSum = 1 / a.mass + 1 / b.mass;
       const j = -(1 + restitution) * velAlongNormal / invMassSum;
       const impulseX = j * nx;
@@ -531,28 +575,7 @@
       const teamD = this._teamMap.get(defender.teamId);
       const teamA = this._teamMap.get(attacker.teamId);
 
-      // Shield absorption
-      if (defender.shield > 0) {
-        defender.shield--;
-        defender.shieldCooldown = 2.6;
-        if (teamD) teamD.shieldBlocks++;
-        this.emitEvent('shield_block', {
-          teamId: defender.teamId,
-          x: defender.x,
-          y: defender.y,
-          intensity: DetMath.clamp(impactSpeed / 600, 0.3, 1.0),
-          lane: defender.lane,
-          data: {
-            remainingShield: defender.shield,
-            impactSpeed: Number(impactSpeed.toFixed(1)),
-            mass: defender.mass,
-            material: defender.material
-          }
-        });
-        return;
-      }
-
-      // Split on hit (with spawn grace to prevent instant chain-splitting)
+      // Split on hit (attacker ability: still triggers on shielded impacts, with spawn grace)
       if (attacker.abilities.includes('split_on_hit') && attacker.multiplyCooldown <= 0 && (this.simTime - attacker.spawnTime) > 0.4) {
         attacker.multiplyCooldown = 1.4;
         if (attacker.radius >= 11) {
@@ -581,6 +604,27 @@
             });
           }
         }
+      }
+
+      // Shield absorption protects defender from HP/one-life elimination
+      if (defender.shield > 0) {
+        defender.shield--;
+        defender.shieldCooldown = 2.6;
+        if (teamD) teamD.shieldBlocks++;
+        this.emitEvent('shield_block', {
+          teamId: defender.teamId,
+          x: defender.x,
+          y: defender.y,
+          intensity: DetMath.clamp(impactSpeed / 600, 0.3, 1.0),
+          lane: defender.lane,
+          data: {
+            remainingShield: defender.shield,
+            impactSpeed: Number(impactSpeed.toFixed(1)),
+            mass: defender.mass,
+            material: defender.material
+          }
+        });
+        return;
       }
 
       // Unshielded heavy collision HP damage in split_vs_shield
@@ -699,8 +743,14 @@
 
       let nx, ny;
       if (dSq < 1e-8) {
-        nx = -sinA;
-        ny = cosA;
+        const perpDot = b.vx * (-sinA) + b.vy * cosA;
+        if (perpDot <= 0) {
+          nx = -sinA;
+          ny = cosA;
+        } else {
+          nx = sinA;
+          ny = -cosA;
+        }
       } else {
         const d = Math.sqrt(dSq);
         nx = dx / d;
@@ -710,9 +760,12 @@
       b.y = closestWorldY + ny * minDist;
       this._clampBallToArena(b);
 
-      // Tangential velocity of rotating bar at contact
-      const barVx = -rot.angularVelocity * clampedX * sinA;
-      const barVy = rot.angularVelocity * clampedX * cosA;
+      // Tangential velocity of rotating bar at the exact surface contact point
+      const halfThick = rot.thickness * 0.5;
+      const contactRelX = closestWorldX + nx * halfThick - rot.x;
+      const contactRelY = closestWorldY + ny * halfThick - rot.y;
+      const barVx = -rot.angularVelocity * contactRelY;
+      const barVy = rot.angularVelocity * contactRelX;
       const impact = this._resolveStaticSurfaceBounce(b, nx, ny, barVx, barVy, rot.restitution, 0.22);
       if (impact > 0 && this.frameIndex - this.lastBounceEventFrame >= 3) {
         this.lastBounceEventFrame = this.frameIndex;
@@ -733,22 +786,36 @@
       }
     }
 
-    _resolveBarrierCollision(b, bar) {
-      const halfW = bar.width * 0.5;
-      const halfH = bar.height * 0.5;
-      const closestX = DetMath.clamp(b.x, bar.x - halfW, bar.x + halfW);
-      const closestY = DetMath.clamp(b.y, bar.y - halfH, bar.y + halfH);
-
+    _resolveAABBOverlap(b, minX, maxX, minY, maxY) {
+      if (minX > maxX || minY > maxY) return null;
+      const closestX = DetMath.clamp(b.x, minX, maxX);
+      const closestY = DetMath.clamp(b.y, minY, maxY);
       const dx = b.x - closestX;
       const dy = b.y - closestY;
       const dSq = dx * dx + dy * dy;
-      if (dSq >= b.radius * b.radius) return;
+      if (dSq >= b.radius * b.radius) return null;
 
       let nx, ny;
       if (dSq < 1e-8) {
-        nx = 0;
-        ny = b.vy >= 0 ? -1 : 1;
-        b.y = bar.y + ny * (halfH + b.radius);
+        // Ball center is inside the AABB: push out along the minimum-penetration face
+        const penLeft = b.x - minX;
+        const penRight = maxX - b.x;
+        const penTop = b.y - minY;
+        const penBottom = maxY - b.y;
+        const minPen = Math.min(penLeft, penRight, penTop, penBottom);
+        if (minPen === penLeft) {
+          nx = -1; ny = 0;
+          b.x = minX - b.radius;
+        } else if (minPen === penRight) {
+          nx = 1; ny = 0;
+          b.x = maxX + b.radius;
+        } else if (minPen === penTop) {
+          nx = 0; ny = -1;
+          b.y = minY - b.radius;
+        } else {
+          nx = 0; ny = 1;
+          b.y = maxY + b.radius;
+        }
       } else {
         const d = Math.sqrt(dSq);
         nx = dx / d;
@@ -757,39 +824,51 @@
         b.y = closestY + ny * b.radius;
       }
       this._clampBallToArena(b);
+      return { nx, ny };
+    }
+
+    _resolveBarrierCollision(b, bar) {
+      const halfW = bar.width * 0.5;
+      const halfH = bar.height * 0.5;
+      const hit = this._resolveAABBOverlap(b, bar.x - halfW, bar.x + halfW, bar.y - halfH, bar.y + halfH);
+      if (!hit) return;
+      const { nx, ny } = hit;
 
       const vn = b.vx * nx + b.vy * ny;
       if (vn < 0) {
         const impactSpeed = DetMath.abs(vn);
-        const crusherMult = b.abilities.includes('barrier_crusher') ? 2.2 : 1.0;
-        const rawDamage = (b.mass * impactSpeed * crusherMult) / 320;
-        const damageScoring = this.winCondition === 'barrier_damage' || this.winCondition === 'score_threshold';
-        const dmg = damageScoring ? DetMath.max(0.25, Math.round(rawDamage * 10) / 10) : DetMath.max(0.5, rawDamage);
-        const previousHp = bar.hp;
-        bar.hp = Math.max(0, bar.hp - dmg);
-        if (damageScoring) {
-          const team = this._teamMap.get(b.teamId);
-          const credited = previousHp - bar.hp;
-          if (team) {
-            team.score += this.winCondition === 'barrier_damage' ? credited : credited * 0.5;
-          }
-          if (credited >= 2 || Math.floor(previousHp / 10) !== Math.floor(bar.hp / 10)) {
-            this.emitEvent('barrier_hit', {
-              teamId: b.teamId,
-              x: b.x,
-              y: bar.y,
-              intensity: DetMath.clamp(credited / 20, 0.25, 0.9),
-              lane: b.lane,
-              data: {
-                barrierId: bar.id,
-                damage: Number(credited.toFixed(2)),
-                hp: Number(bar.hp.toFixed(1)),
-                maxHp: bar.maxHp,
-                impactSpeed: Number(impactSpeed.toFixed(1)),
-                mass: b.mass,
-                material: b.material
-              }
-            });
+        // Resting contacts (< 18 px/s) should not deal phantom per-substep damage
+        if (impactSpeed >= 18) {
+          const crusherMult = (b.abilities.includes('barrier_crusher') || b.abilities.includes('barrier_crush')) ? 2.2 : 1.0;
+          const rawDamage = (b.mass * impactSpeed * crusherMult) / 320;
+          const damageScoring = this.winCondition === 'barrier_damage' || this.winCondition === 'score_threshold';
+          const dmg = damageScoring ? DetMath.max(0.25, Math.round(rawDamage * 10) / 10) : DetMath.max(0.5, rawDamage);
+          const previousHp = bar.hp;
+          bar.hp = Math.max(0, bar.hp - dmg);
+          if (damageScoring) {
+            const team = this._teamMap.get(b.teamId);
+            const credited = previousHp - bar.hp;
+            if (team) {
+              team.score += this.winCondition === 'barrier_damage' ? credited : credited * 0.5;
+            }
+            if (credited >= 2 || Math.floor(previousHp / 10) !== Math.floor(bar.hp / 10)) {
+              this.emitEvent('barrier_hit', {
+                teamId: b.teamId,
+                x: b.x,
+                y: bar.y,
+                intensity: DetMath.clamp(credited / 20, 0.25, 0.9),
+                lane: b.lane,
+                data: {
+                  barrierId: bar.id,
+                  damage: Number(credited.toFixed(2)),
+                  hp: Number(bar.hp.toFixed(1)),
+                  maxHp: bar.maxHp,
+                  impactSpeed: Number(impactSpeed.toFixed(1)),
+                  mass: b.mass,
+                  material: b.material
+                }
+              });
+            }
           }
         }
         if (bar.hp <= 0) {
@@ -797,7 +876,7 @@
           bar.broken = true;
           const team = this._teamMap.get(b.teamId);
           if (team && this.winCondition !== 'barrier_damage') team.score += 15;
-          const damp = b.abilities.includes('barrier_crusher') ? 0.86 : 0.72;
+          const damp = (b.abilities.includes('barrier_crusher') || b.abilities.includes('barrier_crush')) ? 0.86 : 0.72;
           b.vx *= damp;
           b.vy *= damp;
           this.emitEvent('barrier_break', {
@@ -821,27 +900,9 @@
     }
 
     _resolveAABBWall(b, minX, maxX, minY, maxY, restitution = 0.82, friction = 0.18) {
-      const closestX = DetMath.clamp(b.x, minX, maxX);
-      const closestY = DetMath.clamp(b.y, minY, maxY);
-      const dx = b.x - closestX;
-      const dy = b.y - closestY;
-      const dSq = dx * dx + dy * dy;
-      if (dSq >= b.radius * b.radius) return false;
-
-      let nx, ny;
-      if (dSq < 1e-8) {
-        nx = 0;
-        ny = b.vy >= 0 ? -1 : 1;
-        b.y = ny < 0 ? minY - b.radius : maxY + b.radius;
-      } else {
-        const d = Math.sqrt(dSq);
-        nx = dx / d;
-        ny = dy / d;
-        b.x = closestX + nx * b.radius;
-        b.y = closestY + ny * b.radius;
-      }
-      this._clampBallToArena(b);
-      this._resolveStaticSurfaceBounce(b, nx, ny, 0, 0, restitution, friction);
+      const hit = this._resolveAABBOverlap(b, minX, maxX, minY, maxY);
+      if (!hit) return false;
+      this._resolveStaticSurfaceBounce(b, hit.nx, hit.ny, 0, 0, restitution, friction);
       return true;
     }
 
@@ -861,15 +922,19 @@
           this._resolveAABBWall(b, rightWallMinX, this.arena.rightX, gateMinY, gateMaxY, 0.82, 0.18);
         }
 
-        // Physical crossing verification: center crossed gate.y downward while fitting inside the opening
+        // Physical swept crossing verification: center crossed gate.y downward while fitting inside the opening
         const crossedDown = b.prevY <= gate.y && b.y > gate.y;
-        const fitsOpening = DetMath.abs(b.x - gate.x) <= halfW - b.radius * 0.5;
-        if (!crossedDown || !fitsOpening) return;
+        if (!crossedDown) return;
+        const dyCross = b.y - b.prevY;
+        const tCross = dyCross > 1e-8 ? DetMath.clamp((gate.y - b.prevY) / dyCross, 0, 1) : 1;
+        const crossX = b.prevX + (b.x - b.prevX) * tCross;
+        const fitsOpening = DetMath.abs(crossX - gate.x) <= halfW - b.radius * 0.5;
+        if (!fitsOpening) return;
         if (b._lastGateId === gate.id) return;
         b._lastGateId = gate.id;
         b.gatesPassed++;
         gate.passCount++;
-        const clearance = halfW - DetMath.abs(b.x - gate.x) - b.radius;
+        const clearance = halfW - DetMath.abs(crossX - gate.x) - b.radius;
         if (clearance < 8) {
           this.emitEvent('near_miss', {
             teamId: b.teamId,
@@ -904,11 +969,14 @@
         return;
       }
 
-      const overlapsY = DetMath.abs(b.y - gate.y) <= halfH + b.radius;
-      const crossedY = (b.prevY <= gate.y && b.y >= gate.y) || (b.prevY >= gate.y && b.y <= gate.y);
-      if (!overlapsY && !crossedY) return;
+      // Swept forward (downward) crossing check so grazing or upward bounces never trigger gates
+      const crossedDown = b.prevY <= gate.y && b.y > gate.y;
+      if (!crossedDown) return;
+      const dyCross = b.y - b.prevY;
+      const tCross = dyCross > 1e-8 ? DetMath.clamp((gate.y - b.prevY) / dyCross, 0, 1) : 1;
+      const crossX = b.prevX + (b.x - b.prevX) * tCross;
 
-      const inOpening = DetMath.abs(b.x - gate.x) <= halfW;
+      const inOpening = DetMath.abs(crossX - gate.x) <= halfW;
       if (!inOpening) return;
       if (gate.cooldownByBall) {
         const lastT = gate.cooldownByBall.get(b.id) ?? -10;
@@ -1055,6 +1123,114 @@
       });
     }
 
+    _getSpawnBounds(radius, lane) {
+      const arena = this.arena;
+      let minX = arena.leftX + radius;
+      let maxX = arena.rightX - radius;
+      if (arena.splitLanes) {
+        if (lane === 'left') maxX = arena.centerX - 6 - radius;
+        else minX = arena.centerX + 6 + radius;
+      }
+      if (maxX < minX) {
+        const mid = (minX + maxX) * 0.5;
+        minX = mid;
+        maxX = mid;
+      }
+      return {
+        minX,
+        maxX,
+        minY: arena.topY + radius,
+        maxY: arena.bottomY - radius
+      };
+    }
+
+    _minClearanceAt(x, y, radius) {
+      let minClearance = Infinity;
+      const balls = this.pool.active;
+      for (let i = 0; i < balls.length; i++) {
+        const other = balls[i];
+        if (!other.active || other.eliminated) continue;
+        const d = DetMath.dist(x, y, other.x, other.y);
+        const clearance = d - (radius + other.radius + 2);
+        if (clearance < minClearance) minClearance = clearance;
+      }
+      for (let o = 0; o < this.obstacles.length; o++) {
+        const obs = this.obstacles[o];
+        if (obs.kind === 'peg') {
+          const clearance = DetMath.dist(x, y, obs.x, obs.y) - (radius + obs.radius + 2);
+          if (clearance < minClearance) minClearance = clearance;
+        } else if (obs.kind === 'barrier' && !obs.broken) {
+          const halfW = obs.width * 0.5;
+          const halfH = obs.height * 0.5;
+          const cx = DetMath.clamp(x, obs.x - halfW, obs.x + halfW);
+          const cy = DetMath.clamp(y, obs.y - halfH, obs.y + halfH);
+          const d = DetMath.dist(x, y, cx, cy);
+          const inside = (x >= obs.x - halfW && x <= obs.x + halfW && y >= obs.y - halfH && y <= obs.y + halfH);
+          const clearance = inside ? -(radius + 2) : (d - (radius + 2));
+          if (clearance < minClearance) minClearance = clearance;
+        } else if (obs.kind === 'rotator') {
+          const cosA = DetMath.cos(obs.angle);
+          const sinA = DetMath.sin(obs.angle);
+          const halfLen = obs.length * 0.5;
+          const rx = x - obs.x;
+          const ry = y - obs.y;
+          const clampedX = DetMath.clamp(rx * cosA + ry * sinA, -halfLen, halfLen);
+          const cx = obs.x + clampedX * cosA;
+          const cy = obs.y + clampedX * sinA;
+          const clearance = DetMath.dist(x, y, cx, cy) - (radius + obs.thickness * 0.5 + 2);
+          if (clearance < minClearance) minClearance = clearance;
+        }
+      }
+      for (let g = 0; g < this.gates.length; g++) {
+        const gate = this.gates[g];
+        if (gate.kind === 'narrowing') {
+          const halfH = gate.height * 0.5;
+          const halfW = gate.width * 0.5;
+          if (y + radius + 2 >= gate.y - halfH && y - radius - 2 <= gate.y + halfH) {
+            if (DetMath.abs(x - gate.x) > halfW - radius - 2) {
+              const clearance = (halfW - radius - 2) - DetMath.abs(x - gate.x);
+              if (clearance < minClearance) minClearance = clearance;
+            }
+          }
+        }
+      }
+      return minClearance;
+    }
+
+    _findCollisionFreeSpawnPos(x, y, radius, lane) {
+      const bounds = this._getSpawnBounds(radius, lane);
+      const baseX = DetMath.clamp(x, bounds.minX, bounds.maxX);
+      const baseY = DetMath.clamp(y, bounds.minY, bounds.maxY);
+
+      let bestX = baseX;
+      let bestY = baseY;
+      let bestClearance = this._minClearanceAt(baseX, baseY, radius);
+      if (bestClearance >= 0) {
+        return { x: baseX, y: baseY };
+      }
+
+      const stepDist = radius * 1.15 + 4;
+      const numAngles = 12;
+      for (let ring = 1; ring <= 6; ring++) {
+        const dist = ring * stepDist;
+        for (let a = 0; a < numAngles; a++) {
+          const theta = (a / numAngles) * DetMath.TWO_PI + ring * 0.26;
+          const cx = DetMath.clamp(baseX + DetMath.cos(theta) * dist, bounds.minX, bounds.maxX);
+          const cy = DetMath.clamp(baseY + DetMath.sin(theta) * dist, bounds.minY, bounds.maxY);
+          const clearance = this._minClearanceAt(cx, cy, radius);
+          if (clearance >= 0) {
+            return { x: cx, y: cy };
+          }
+          if (clearance > bestClearance) {
+            bestClearance = clearance;
+            bestX = cx;
+            bestY = cy;
+          }
+        }
+      }
+      return { x: bestX, y: bestY };
+    }
+
     _spawnBallFromTeam(team, x, y, radius, speedScale = 1.0) {
       if (!team) return null;
       // Enforce controlled entity caps across all scoring versions
@@ -1065,16 +1241,10 @@
       const r = radius || team.radius;
       if (r > this.maxBallRadius) this.maxBallRadius = r;
       const arena = this.arena;
-      let sx = x;
-      let sy = y;
-      let minX = arena.leftX + r;
-      let maxX = arena.rightX - r;
-      if (arena.splitLanes) {
-        if (team.lane === 'left') maxX = arena.centerX - 6 - r;
-        else minX = arena.centerX + 6 + r;
-      }
-      sx = DetMath.clamp(sx, minX, maxX);
-      sy = DetMath.clamp(sy, arena.topY + r, arena.bottomY - r);
+      const lane = arena.splitLanes ? team.lane : 'center';
+      const pos = this._findCollisionFreeSpawnPos(x, y, r, lane);
+      const sx = pos.x;
+      const sy = pos.y;
 
       const matProps = getMaterialProps(team.material);
       const ball = this.pool.acquire({
@@ -1266,6 +1436,10 @@
           color: t.color,
           lane: t.lane,
           initialCount: t.initialCount,
+          radius: t.radius,
+          mass: t.mass,
+          speedMultiplier: t.speedMultiplier,
+          material: t.material,
           abilities: t.abilities.slice(),
           metric: this._getTeamMetric(t),
           activeCount: t.activeCount,

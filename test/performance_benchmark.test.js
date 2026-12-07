@@ -85,7 +85,7 @@ function runBenchmarks() {
   const audioDirector = new AudioDirector();
   const cameraDirector = new CameraDirector();
   const fxEngine = new FXEngine();
-  const renderer = new MarbleLabRenderer({ cameraDirector, fxEngine });
+  const renderer = new MarbleLabRenderer({ cameraDirector, fxEngine, requirePremium: true });
   const ctx = createNoopCtx();
 
   const results = [];
@@ -102,6 +102,7 @@ function runBenchmarks() {
     const totalFrames = 1200; // 20s @ 60fps
     const stepTimesMs = [];
     const renderTimesMs = [];
+    const modeRenderer = new MarbleLabRenderer({ requirePremium: true });
     let maxEntitiesObserved = 0;
 
     for (let f = 0; f < totalFrames; f++) {
@@ -116,16 +117,24 @@ function runBenchmarks() {
       }
       for (let bi = 0; bi < state.balls.length; bi++) {
         const b = state.balls[bi];
-        assert.ok(Number.isFinite(b.x) && Number.isFinite(b.y), `${mode}: NaN/Inf ball position`);
+        assert.ok(
+          Number.isFinite(b.x) && Number.isFinite(b.y) &&
+          Number.isFinite(b.vx) && Number.isFinite(b.vy),
+          `${mode}: NaN/Inf ball state`
+        );
       }
 
       const r0 = performance.now();
-      renderer.render(ctx, state, { theme: 'dark_arcade' });
+      modeRenderer.render(ctx, state, { theme: 'dark_arcade' });
       const r1 = performance.now();
       renderTimesMs.push(r1 - r0);
 
       if (sim.isFinished()) break;
     }
+
+    const rStats = modeRenderer.getStats();
+    assert.ok(rStats.production.materialDraws > 0, `${mode}: materialDraws must be > 0`);
+    assert.strictEqual(rStats.production.fallbackDraws, 0, `${mode}: fallbackDraws must be 0`);
 
     const events = sim.getEvents();
     const p0 = performance.now();
@@ -153,6 +162,8 @@ function runBenchmarks() {
       mode,
       frames: stepTimesMs.length,
       maxEntitiesObserved,
+      materialDraws: rStats.production.materialDraws,
+      fallbackDraws: rStats.production.fallbackDraws,
       meanStepMs: Number(meanStepMs.toFixed(3)),
       p99StepMs: Number(p99StepMs.toFixed(3)),
       meanRenderMs: Number(meanRenderMs.toFixed(3)),
@@ -163,6 +174,7 @@ function runBenchmarks() {
     console.log(
       `[BENCH] ${mode.padEnd(24)} frames=${String(row.frames).padStart(4)} ` +
       `entities=${String(row.maxEntitiesObserved).padStart(3)} ` +
+      `matDraws=${String(row.materialDraws).padStart(5)} ` +
       `step_mean=${row.meanStepMs}ms step_p99=${row.p99StepMs}ms ` +
       `render_mean=${row.meanRenderMs}ms post=${row.postPipelineMs}ms`
     );
@@ -192,7 +204,39 @@ function runBenchmarks() {
   assert.ok(heapDeltaMb < 150, `Excessive heap growth: ${heapDeltaMb} MB`);
   assert.ok(stabilityDeltaMb < 60, `Memory leak suspected post-warmup: ${stabilityDeltaMb} MB`);
 
-  return { results, heapDeltaMb, stabilityDeltaMb };
+  // V3 Sprite Cache Hit-Rate Benchmark
+  let spriteCreates = 0;
+  let spriteBlits = 0;
+  const prevDoc = global.document;
+  let spriteCacheHitRate = 0;
+  try {
+    global.document = {
+      createElement(tag) {
+        if (tag === 'canvas') {
+          spriteCreates++;
+          return { width: 0, height: 0, getContext: () => createNoopCtx() };
+        }
+        return {};
+      }
+    };
+    const scSpec = ConceptGenerator.generate({ mode: 'multiplication_vs_speed', seed: 5000 });
+    const scSim = new MarbleLabAdapter(scSpec, scSpec.seed);
+    const scRenderer = new MarbleLabRenderer({ requirePremium: true });
+    const scCtx = createNoopCtx();
+    scCtx.drawImage = () => { spriteBlits++; };
+    for (let f = 0; f < 120; f++) {
+      scSim.step(1 / 60);
+      scRenderer.render(scCtx, scSim.observe(), { theme: 'dark_arcade' });
+    }
+    spriteCacheHitRate = Number(((spriteBlits - spriteCreates) / Math.max(1, spriteBlits)).toFixed(4));
+    console.log(`Sprite cache benchmark: blits=${spriteBlits}, creates=${spriteCreates}, hitRate=${(spriteCacheHitRate * 100).toFixed(1)}%`);
+    assert.ok(spriteCacheHitRate >= 0.80, `Sprite cache hit-rate below 80%: ${(spriteCacheHitRate * 100).toFixed(1)}%`);
+  } finally {
+    if (prevDoc === undefined) delete global.document;
+    else global.document = prevDoc;
+  }
+
+  return { results, heapDeltaMb, stabilityDeltaMb, spriteCacheHitRate };
 }
 
 if (require.main === module) {

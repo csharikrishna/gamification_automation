@@ -1,6 +1,6 @@
 # The Marble Lab — Developer & Operator Guide
 
-**Status:** Single Source of Truth (Branch `review/marble-lab-content-quality-v2`)  
+**Status:** Single Source of Truth (Branch `review/marble-lab-v3-cinematic-integration`)  
 **Game ID:** `marble_lab` (aliases: `marble-lab`, `marble_lab`, `marblelab`)  
 **Resolution & Frame Rate:** `1080×1920` (9:16 vertical), `30` or `60` fps (default `60`)
 
@@ -49,7 +49,7 @@ All contracts are defined in [INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md):
 | `CameraDirective` | `CameraDirector` | `time`, `panX`, `panY`, `zoom` (`1.0..1.25`), `shake` (`0..1`), `focusTeam`, `reason` |
 | `VisualFXDirective` | `FXEngine` | `type` (`burst`\|`flash`\|`shockwave`\|`trail`\|`shield_pulse`\|`floating_text`), `x`, `y`, `color`, `intensity`, `text` |
 | `AudioDirective` | `AudioDirector` | `time`, `cue`, `lane`, `intensity`, `pitchSemitones`, `duckMusicDb` |
-| `EditorialTimeline` | `EditorialEngine` | `conceptId`, `seed`, `totalSimSeconds`, `targetOutputSeconds`, `coverFrameSeconds`, `segments[]`, `cameraMarkers[]`, `audioCues[]`, `captionOverlays[]`, `loopTransition` |
+| `EditorialTimeline` | `EditorialEngine` | `conceptId`, `seed`, `totalSimSeconds`, `targetOutputSeconds`, `coverFrameSeconds`, `coverFrameVideoSeconds`, `segments[]`, `cameraMarkers[]`, `audioCues[]`, `captionOverlays[]`, `loopTransition` (`enabled`, `type`, `fadeSeconds`, `startVideoTime`, `endVideoTime`) |
 
 ### Event & Audio Mapping
 `MarbleLabAdapter.getAudioEvents()` preserves standard `GameAdapter.AUDIO_EVENT_TYPES` (`bounce`, `gate`, `multiplication`, `tally`, `finish`, `tension`, `intro`, `lead`) and maps rich semantic events for backward compatibility:
@@ -80,10 +80,11 @@ Implemented in [mechanics.js](../../games/marble-lab/engine/mechanics.js) and [s
 
 ## 4. Rendering, Materials, Camera & FX
 
-### MarbleLabRenderer (`games/marble-lab/rendering/renderer.js`)
+### MarbleLabRenderer (`games/marble-lab/rendering/renderer.js`) & Materials (`games/marble-lab/rendering/materials.js`)
 - Supports two themes via `ARENA_THEMES`: `dark_arcade` (default) and `light_clean` (alias `light`).
-- Composes `CameraDirector`, `FXEngine`, and `HUDRenderer`.
-- Note: `MarbleLabAdapter.render(ctx, opts)` falls back to a minimal deterministic canvas renderer if `MarbleLabRenderer` is not loaded.
+- Composes `MarbleLabMaterials` (loaded before `renderer.js` in `games/marble-lab/manifest.js` and `index.html`), `CameraDirector`, `FXEngine`, and `HUDRenderer`.
+- Production rendering (`requirePremium: true`) fails closed if `MarbleLabMaterials` is missing or `fallbackDraws > 0`, and exposes `getDiagnostics()` / `getStats()` (`MarbleLabAdapter.getRenderDiagnostics()`).
+- Note: `MarbleLabAdapter.render(ctx, opts)` falls back to a minimal deterministic canvas renderer only when `requirePremium` is false and `MarbleLabRenderer` is not loaded.
 
 ### CameraDirector (`core/visual/camera-director.js`)
 - Smooth-damped `panX` (`±90px`), `panY` (`±140px`), and `zoom` (`1.0..1.25`).
@@ -170,7 +171,7 @@ node scripts/render-marble-lab.js [options]
 3. Build `NarrativePlan` (`NarrativeDirector`).
 4. Build `EditorialTimeline` (`EditorialEngine`) and export `<baseName>_timeline.json` + `<baseName>_quality.json`.
 5. Launch Headless Chrome (`1080×1920`), load `index.html`, step simulation at fixed `1/fps` aligned to `TimelineExporter.videoToSim`, pipe JPEG frames to FFmpeg (`h264_nvenc` if available, else `libx264`, BT.709 `yuv420p`). Verify browser `eventHash` (SHA-256) and `result` match the planning pass.
-6. Synthesize WAV via `AudioDirector` (with `PremiumAudio` fallback), master with FFmpeg (`AUDIO_MASTER_FILTER`: compressor + `-12 LUFS` loudnorm + limiter), mux AAC `160k`, and validate with `MediaValidator.validateVideoFile()`.
+6. Synthesize WAV via `AudioDirector` (with `PremiumAudio` fallback), master with FFmpeg (`AUDIO_MASTER_FILTER`: compressor + `-13 LUFS` loudnorm + limiter), mux AAC `160k`, validate with `MediaValidator.validateVideoFile()`, and write `<baseName>_evidence.json` (`games/marble-lab/production/render-evidence.js`) + `<baseName>_report.json`.
 
 ### Seed Qualification CLI (`scripts/qualify-marble-lab.js`)
 ```bash
@@ -179,6 +180,12 @@ npm run qualify:marble-lab -- --mode giant_vs_swarm --seed 2002 --count 12 --pro
 node scripts/qualify-marble-lab.js --mode giant_vs_swarm --seed 2002 --count 12 --profile QUICK
 ```
 Writes `qualification_<seed>_<count>.json` to `--out` and prints `recommendedSeed` (exits with code `2` if no candidate passes).
+
+### Review Packaging CLI (`scripts/package-marble-lab-review.js`)
+```bash
+npm run package:marble-lab-review -- output/review/v3 <evidence1.json> ... <evidence5.json>
+```
+Validates `schemaVersion: 3` evidence files across all 5 flagship modes (`multiplication_vs_speed`, `giant_vs_swarm`, `gravity_vs_chaos`, `last_marble_standing`, `comeback_machine`), verifies matching clean git `commit`/`tree`, event hashes, media SHA-256/loudness/true-peak, and material/camera diagnostics, and assembles a portable review directory without overwriting existing destinations.
 
 ### Audio Profiles (`core/audio/sound-profiles.js`)
 Three built-in profiles: `marble_lab_arcade` (default), `marble_lab_tension`, and `marble_lab_clean` (music disabled).
@@ -191,13 +198,15 @@ Verified commands from `package.json` and `test/`:
 
 | Command | Scope |
 |---|---|
+| `npm run test:marble-lab-v3` | V3 integration, materials, camera safe layout, fortress, survival & evidence gates (`test/marble_lab_v3.test.js`) |
 | `npm run test:marble-lab-quality` | Marble Lab concept nesting, pool reuse, safe zone, HUD, editorial remapping, quality preflight (`test/marble_lab_content_quality.test.js`) |
+| `node test/marble_lab_physics.test.js` | Physics collisions, cloning separation, mass-weighted impulse & numerical invariants |
 | `node test/visual_camera.test.js` | `CameraDirector`, `FXEngine`, `HUDRenderer`, `MarbleLabRenderer` |
 | `node test/audio_director.test.js` | `SoundProfiles`, `AudioDirector` sync & WAV rendering |
 | `node test/integration_e2e.test.js` | Full pipeline across all 8 modes, contracts, replay determinism |
-| `node test/performance_benchmark.test.js` | Step throughput, entity caps, memory stability |
+| `node --expose-gc test/performance_benchmark.test.js` | Step throughput, entity caps, memory stability |
 | `npm test` | Core simulation & scenario service tests |
-| `npm run test:all` | Lock check + core/legacy/game suites + `qualification_harness.js` |
+| `npm run test:all` | Lock check + core/legacy/game suites + `qualification_harness.js` + `npm run test:marble-lab-v3` |
 | `node scripts/sync-studio-games.js --check` | Verifies `index.html` script block matches `games/*/manifest.js` |
 
 ---
@@ -228,7 +237,7 @@ Verified commands from `package.json` and `test/`:
 - **`Creative preflight failed` (`--strict-quality`)**: Inspect `<baseName>_quality.json` or run `npm run qualify:marble-lab` to find a passing seed.
 
 ### Known Limitations
-- `npm run test:all` does **not** automatically run `test/marble_lab_content_quality.test.js`, `test/visual_camera.test.js`, `test/audio_director.test.js`, `test/integration_e2e.test.js`, or `test/performance_benchmark.test.js`; run them explicitly.
+- `npm run test:all` runs `npm run test:marble-lab-v3`, but does **not** automatically run `test/marble_lab_content_quality.test.js`, `test/marble_lab_physics.test.js`, `test/visual_camera.test.js`, `test/audio_director.test.js`, `test/integration_e2e.test.js`, or `test/performance_benchmark.test.js`; run them explicitly.
 - `npm run render:marble` in `package.json` targets the legacy `configs/marble_run_sample.json` prototype via `render.js`, not Marble Lab (`scripts/render-marble-lab.js`).
 - `qualifyCandidates` is capped at `MAX_CANDIDATES = 100` per invocation and evaluates seeds sequentially.
 - `evaluateQuality` is a heuristic preflight check, not a guarantee of viewer retention or visual quality; always inspect rendered MP4s before publishing.

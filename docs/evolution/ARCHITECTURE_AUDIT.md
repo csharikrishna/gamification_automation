@@ -1,25 +1,26 @@
-# Marble Lab Architecture Audit
+# Marble Lab Architecture Audit (V3)
 
-**Scope:** Marble Lab end-to-end pipeline (`review/marble-lab-content-quality-v2`)  
-**Auditor:** Agent 06 (`arch-quality`)
+**Scope:** Marble Lab end-to-end V3 pipeline (`review/marble-lab-v3-cinematic-integration`)  
+**Auditor:** Agent 09 (`arch-docs-v3`)
 
 ---
 
-## 1. End-to-End Pipeline & Module Ownership
+## 1. End-to-End Pipeline & Separation of Concerns
 
 ```
-ConceptGenerator (core/content/concept-generator.js)
-  └─▶ ConceptSpec
+ConceptGenerator (core/content/concept-generator.js) + ConceptSchema (core/content/concept-schema.js)
+  └─▶ ConceptSpec (validated, seeded matchup & rules)
         │
         ▼
 MarbleLabAdapter (games/marble-lab/game-adapter.js)
   ├─▶ MarbleLabSimulation (games/marble-lab/engine/simulation.js + mechanics.js)
-  │     └─▶ SimulationEvent[] + Authoritative Result (physics-only, deterministic PRNG)
+  │     └─▶ SimulationEvent[] + Authoritative Result (pure physics, deterministic PRNG + DetMath)
   │
-  └─▶ MarbleLabRenderer (games/marble-lab/rendering/renderer.js + materials.js)
-        ├─▶ CameraDirector (core/visual/camera-director.js)   [isolated fxRng]
-        ├─▶ FXEngine (core/visual/fx-engine.js)               [isolated fxRng]
-        └─▶ HUDRenderer (core/visual/hud-renderer.js)         [1080x1920 Shorts safe area]
+  └─▶ MarbleLabRenderer (games/marble-lab/rendering/renderer.js)
+        ├─▶ MarbleLabMaterials (games/marble-lab/rendering/materials.js)  [sprite cache + diagnostics]
+        ├─▶ CameraDirector (core/visual/camera-director.js)               [isolated fxRng + markers]
+        ├─▶ FXEngine (core/visual/fx-engine.js)                           [isolated fxRng + pools]
+        └─▶ HUDRenderer (core/visual/hud-renderer.js)                     [1080x1920 Shorts safe area]
         │
         ▼
 NarrativeDirector (core/narrative/narrative-director.js + beat-detector.js)
@@ -27,71 +28,60 @@ NarrativeDirector (core/narrative/narrative-director.js + beat-detector.js)
         │
         ▼
 EditorialEngine (core/production/editorial-engine.js)
-  └─▶ EditorialTimeline (segments, cameraMarkers, audioCues, captionOverlays, coverFrame)
+  └─▶ EditorialTimeline (segments, cameraMarkers, audioCues, captionOverlays, coverFrame, loopTransition)
         │
         ▼
 TimelineExporter (core/production/timeline-exporter.js)
-  └─▶ Monotonic invertible simTime <-> videoTime mapping + JSON export
+  └─▶ Monotonic invertible simTime <-> videoTime mapping, directive queries & JSON export
         │
         ├─▶ AudioDirector (core/audio/audio-director.js + sound-profiles.js) -> WAV
         ├─▶ render-marble-lab.js (Chrome + FFmpeg 1080x1920 @ 60fps + MediaValidator) -> MP4
-        └─▶ quality.js + candidate-selector.js + qualify-marble-lab.js -> Preflight & Seed Selection
+        ├─▶ render-evidence.js (games/marble-lab/production/render-evidence.js) -> schemaVersion 3 evidence
+        ├─▶ quality.js + candidate-selector.js + qualify-marble-lab.js -> Preflight & Seed Selection
+        └─▶ package-marble-lab-review.js (scripts/package-marble-lab-review.js) -> Verified Review Bundle
 ```
 
 ---
 
 ## 2. Architecture Boundaries & Invariants
 
-| Boundary | Rule | Enforcement |
-| --- | --- | --- |
-| **Physics != Rendering** | `MarbleLabSimulation` must never depend on canvas, DOM, `CameraDirector`, `FXEngine`, or `HUDRenderer`. `MarbleLabRenderer` must never mutate simulation state. | `MarbleLabAdapter.observe()` returns a fresh snapshot object (`{ ...state, concept, competitors, finished, winner }`); `MarbleLabRenderer` consumes read-only state and `events`. |
-| **Sim PRNG != Visual PRNG** | Visual micro-shake and particle jitter must never consume simulation `PRNG` state. | `CameraDirector` and `FXEngine` use isolated `fxRng` seeded independently of `MarbleLabSimulation.rng`. |
-| **Editorial != Physics Outcomes** | `EditorialEngine`, `NarrativeDirector`, `quality.js`, and `candidate-selector.js` must never alter physics `dt`, fabricate reversals, or override outcomes. | `EditorialEngine` only remaps presentation `videoTime` via `segments[].playbackRate`; `render-marble-lab.js` steps physics at fixed `dt = 1 / fps` and aborts if browser replay `SHA-256(events)` or `result` differs from the planning pass. |
-| **Adapter Contract** | `MarbleLabAdapter` conforms to `core/contracts/game-adapter.js` and `docs/evolution/INTERFACE_CONTRACTS.md`. | Exposes `init`, `reset`, `step`, `observe`, `getState`, `getEvents`, `getAudioEvents`, `getResult`, `getReplay`, `isFinished`, `render`, `destroy`. |
-| **Audio Backward Compatibility** | `GameAdapter.AUDIO_EVENT_TYPES` is preserved for legacy mixers while rich semantic events are supported by `AudioDirector`. | `MarbleLabAdapter.getAudioEvents()` maps `barrier_hit`, `shield_block`, `elimination`, `comeback_trigger`, `gravity_shift`, `barrier_break`, and `near_miss` onto core audio types. |
+| Layer | Modules | Boundary Rule | Enforcement |
+|---|---|---|---|
+| **Simulation** | `games/marble-lab/engine/simulation.js`, `mechanics.js` | Pure deterministic physics and scoring; never touches Canvas, DOM, `Math.random()`, or audio synthesis. | Uses `PRNG` (`core/simulation/prng.js`), `DetMath`, `SpatialHashGrid`, and `BallPool`. |
+| **Adapter** | `games/marble-lab/game-adapter.js` | Conforms to `core/contracts/game-adapter.js` and `docs/evolution/INTERFACE_CONTRACTS.md`. | `observe()` returns a shallow snapshot (`{ ...state, concept, competitors, finished, winner }`); exposes `getAudioEvents()`, `getReplay()`, `getRenderDiagnostics()`. |
+| **Narrative** | `core/narrative/narrative-director.js`, `beat-detector.js` | Derives beats and dead zones strictly from observed `SimulationEvent[]` (`verifiedTruth: true`). | Never fabricates reversals or overrides simulation outcomes. |
+| **Editorial** | `core/production/editorial-engine.js`, `timeline-exporter.js` | Remaps presentation `videoTime` via `segments[].playbackRate`; emits `cameraMarkers`, `captionOverlays`, `coverFrameSeconds`, `coverFrameVideoSeconds`, `audioCues`, and `loopTransition`. | `render-marble-lab.js` steps physics at fixed `dt = 1 / fps` and aborts if browser replay `SHA-256(events)` or `result` differs from planning. |
+| **Materials** | `games/marble-lab/rendering/materials.js` | Loaded before `renderer.js` via `games/marble-lab/manifest.js` (`index.html` synced by `npm run games:sync`). | Production mode (`requirePremium: true`) fails closed if `MarbleLabMaterials` is missing or `fallbackDraws > 0`. |
+| **Rendering & Camera** | `games/marble-lab/rendering/renderer.js`, `core/visual/camera-director.js`, `fx-engine.js`, `hud-renderer.js` | Read-only consumers of `observe()` state, `events`, and `EditorialTimeline`. | Isolated `fxRng` prevents visual/camera jitter from touching physics PRNG; `computeSafeWorldLayout` preserves HUD & Shorts safe areas. |
+| **Audio** | `core/audio/audio-director.js`, `sound-profiles.js` | Synchronizes cues to editorial speed ramps via `TimelineExporter` and masters to `-13 LUFS` / `<= -1 dBTP`. | Verified by `MediaValidator` loudness/true-peak checks and `test/audio_director.test.js`. |
+| **Evidence & Packaging** | `games/marble-lab/production/render-evidence.js`, `core/production/media-validator.js`, `scripts/package-marble-lab-review.js` | Certifies clean git `commit`/`tree`, deterministic replay hashes, media bitstream/loudness, and material/camera diagnostics. | `package-marble-lab-review.js` fails closed on dirty repos, mixed revisions, or missing diagnostics. |
 
 ---
 
-## 3. Audit Findings & Actions Taken
+## 3. V3 Audit Findings & Actions Taken
 
-### 3.1 Eliminated Duplication
-1. **`EditorialEngine` segment time-remapping (`core/production/editorial-engine.js`)**:
-   - *Finding:* `computeVideoTimeFromSegments()` duplicated `TimelineExporter.simTimeToVideoTime()`.
-   - *Fix:* `EditorialEngine` now resolves `TimelineExporter` (UMD global or Node `require('./timeline-exporter')`) and delegates `computeVideoTimeFromSegments()` to `TimelineExporter.simTimeToVideoTime({ segments }, simTime)`.
-2. **`render-marble-lab.js` browser replay time-remapping (`scripts/render-marble-lab.js`)**:
-   - *Finding:* `page.evaluate(...)` contained an inline `videoToSim()` loop duplicating `TimelineExporter.videoTimeToSimTime()`.
-   - *Fix:* Replaced inline loop with `window.TimelineExporter.videoTimeToSimTime(tl, videoTime)` (clamped to `tl.totalSimSeconds`), leveraging `timeline-exporter.js` already loaded by `index.html`.
+### 3.1 Actionable Editorial Directives (`EditorialEngine` & `TimelineExporter`)
+- **`core/production/editorial-engine.js`**:
+  - Enriched `cameraMarkers[]` with `simTime`, `duration` (`0.7..1.15s`), and world focal coordinates (`x`, `y`) alongside `time` (videoTime), `panX`, `panY`, `zoom`, `shake`, `focusTeam`, and `reason`; added `gravity_shift` major-event coverage.
+  - Added `coverFrameVideoSeconds` directly to the returned `EditorialTimeline` object.
+  - Enriched `captionOverlays[]` with `kind` (`'hook'`, beat `beatType`, or `'replay_prompt'`) so HUD/renderers can style or avoid collisions without guessing.
+  - Enriched `loopTransition` with `type` (`'fade'` | `'none'`), `startVideoTime`, and `endVideoTime` alongside `enabled` and `fadeSeconds`.
+- **`core/production/timeline-exporter.js`**:
+  - Added canonical static query helpers `getCameraMarkerAtVideoTime(timeline, videoTime)`, `getCaptionOverlaysAtVideoTime(timeline, videoTime)`, and `getLoopTransitionState(timeline, videoTime)` so `CameraDirector`, `HUDRenderer`, and `scripts/render-marble-lab.js` share one authoritative timeline evaluation path.
 
-### 3.2 Magic Numbers & Completeness Fixes
-1. **`games/marble-lab/game-adapter.js`**:
-   - Extracted `DEFAULT_ARENA_WIDTH`, `DEFAULT_ARENA_HEIGHT`, and `FALLBACK_COLORS`.
-   - Added `barrier_hit: 'bounce'` to `RICH_TO_AUDIO_MAP` so barrier impacts map cleanly for legacy audio consumers.
-   - Changed `observe()` to return a shallow clone `{ ...state, ... }` instead of mutating `state` via `Object.assign(state, ...)`.
-   - Updated `destroy()` to call `this.renderer.reset()` before clearing `this.renderer`.
-2. **`core/production/editorial-engine.js`**:
-   - Extracted `CANVAS_WIDTH`, `CANVAS_HEIGHT`, `CANVAS_CENTER_X`, `CANVAS_CENTER_Y`, `DEFAULT_SEED`, `CLIMAX_FALLBACK_RATIO`, `CAMERA_MARKER_MIN_GAP_SEC`, `COVER_DENSITY_WINDOW_SEC`, and `TIME_EPSILON`.
-   - Added `barrier_hit` to `EVENT_TO_AUDIO_CUE` and `COVER_EVENT_WEIGHTS` to align with `games/marble-lab/production/quality.js`.
-3. **`core/production/timeline-exporter.js`**:
-   - Simplified directory creation in `exportToFile()` by removing the redundant `fs.existsSync(dir)` guard before `fs.mkdirSync(dir, { recursive: true })`.
-4. **`scripts/render-marble-lab.js`**:
-   - Extracted `OUTPUT_WIDTH`, `OUTPUT_HEIGHT`, `DEFAULT_FPS`, `DEFAULT_JPEG_QUALITY`, `POST_FINISH_HOLD_SECONDS`, `REPLAY_TICK_EPSILON`, and `MATERIALS_REL_PATH`.
-   - Added conditional browser loading of `games/marble-lab/rendering/materials.js` via `page.addScriptTag({ url: '/games/marble-lab/rendering/materials.js' })` when the file exists on disk and `window.MarbleLabMaterials` is not already loaded.
-   - Moved `ffmpegProc` spawn inside the `try` block and hardened `finally` cleanup: awaits `ffmpegProc` exit (up to 3s) after `SIGKILL` before unlinking temp files (preventing Windows `EBUSY` file-lock leaks) and calls `server.closeAllConnections?.()` before awaiting `server.close()`.
-5. **`scripts/qualify-marble-lab.js`**:
-   - Extracted `DEFAULT_CANDIDATE_COUNT = 12`.
+### 3.2 Adapter Diagnostics (`MarbleLabAdapter`)
+- **`games/marble-lab/game-adapter.js`**:
+  - Added `getRenderDiagnostics()` delegating to `this.renderer.getDiagnostics()` / `this.renderer.getStats()` so render-evidence callers do not reach into private renderer fields.
+
+### 3.3 Previous V2 Consolidation (Retained)
+- `EditorialEngine` delegates `computeVideoTimeFromSegments()` to `TimelineExporter.simTimeToVideoTime()`.
+- `scripts/render-marble-lab.js` delegates browser `videoToSim()` to `window.TimelineExporter.videoTimeToSimTime()`.
+- `MarbleLabAdapter.observe()` returns a fresh snapshot rather than mutating simulation state, and `destroy()` resets `this.renderer` and `this.engine.pool`.
 
 ---
 
-## 4. Cross-Module Consolidation Backlog (Outside Current File Ownership)
+## 4. Cross-Module Consolidation Backlog
 
-The following duplications span modules owned by other agents and are recorded here for coordinated follow-up:
-
-1. **Visual canvas helpers (`clamp`, `hexToRgba`, `drawRoundedRect`)**:
-   - Currently duplicated across `games/marble-lab/rendering/renderer.js`, `core/visual/fx-engine.js`, `core/visual/hud-renderer.js`, and `core/visual/camera-director.js`.
-   - *Recommendation:* Extract a small UMD utility `core/visual/canvas-utils.js`.
-2. **Audio time-mapper (`core/audio/audio-director.js`)**:
-   - `AudioDirector.buildTimeMapper()` reimplements `simTimeToVideoTime` / `playbackRateAt` locally when `editorialTimeline` is a plain object instead of delegating to `TimelineExporter.simTimeToVideoTime` / `TimelineExporter.getPlaybackRateAtSimTime`.
-   - *Recommendation:* Delegate to `TimelineExporter` in `AudioDirector.buildTimeMapper()`.
-3. **FFmpeg master filter & static server (`core/production/render-manager.js` vs `scripts/render-marble-lab.js`)**:
-   - `AUDIO_MASTER_FILTER` and the loopback HTTP static server with path-traversal protection are defined in both files because `render-manager.js` does not export them.
-   - *Recommendation:* Export `AUDIO_MASTER_FILTER` and `createLoopbackStaticServer` from `core/production/render-manager.js` and import them in `scripts/render-marble-lab.js`.
+1. **Visual canvas helpers (`clamp`, `hexToRgba`, `drawRoundedRect`)**: Still duplicated across `games/marble-lab/rendering/renderer.js`, `core/visual/fx-engine.js`, `core/visual/hud-renderer.js`, and `core/visual/camera-director.js`. Extracting `core/visual/canvas-utils.js` remains a clean follow-up.
+2. **Audio time-mapper (`core/audio/audio-director.js`)**: `buildTimeMapper()` can delegate directly to `TimelineExporter.simTimeToVideoTime` / `getPlaybackRateAtSimTime` when `editorialTimeline` is a plain object.
+3. **FFmpeg master filter & loopback static server (`core/production/render-manager.js` vs `scripts/render-marble-lab.js`)**: Exporting `AUDIO_MASTER_FILTER` and `createLoopbackStaticServer` from `render-manager.js` would remove the remaining duplication in `render-marble-lab.js`.

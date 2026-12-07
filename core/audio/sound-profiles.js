@@ -19,6 +19,7 @@
     'rise_tone',
     'barrier_break',
     'powerup',
+    'gravity',
     'shield',
     'elimination',
     'tension_riser',
@@ -95,15 +96,16 @@
     }
   };
 
-  // Target surface modifiers (peg, tile, barrier, wall, ball, floor, gate)
+  // Target surface modifiers (peg, tile, barrier, fortress, wall, ball, floor, gate)
   const TARGET_MATERIALS = {
-    peg:     { freqMul: 1.05, subGain: 0.00, decayMul: 1.00, clickMul: 1.00, reverbSend: 0.30 },
-    tile:    { freqMul: 0.68, subGain: 0.40, decayMul: 1.15, clickMul: 1.15, reverbSend: 0.22 },
-    barrier: { freqMul: 0.55, subGain: 0.55, decayMul: 1.30, clickMul: 1.25, reverbSend: 0.34 },
-    wall:    { freqMul: 1.20, subGain: 0.05, decayMul: 0.72, clickMul: 0.90, reverbSend: 0.18 },
-    ball:    { freqMul: 1.15, subGain: 0.00, decayMul: 0.65, clickMul: 1.20, reverbSend: 0.20 },
-    floor:   { freqMul: 0.48, subGain: 0.50, decayMul: 1.10, clickMul: 1.30, reverbSend: 0.15 },
-    gate:    { freqMul: 0.85, subGain: 0.35, decayMul: 1.20, clickMul: 1.00, reverbSend: 0.40 }
+    peg:      { freqMul: 1.05, subGain: 0.00, decayMul: 1.00, clickMul: 1.00, reverbSend: 0.30 },
+    tile:     { freqMul: 0.68, subGain: 0.40, decayMul: 1.15, clickMul: 1.15, reverbSend: 0.22 },
+    barrier:  { freqMul: 0.55, subGain: 0.55, decayMul: 1.30, clickMul: 1.25, reverbSend: 0.34 },
+    fortress: { freqMul: 0.50, subGain: 0.65, decayMul: 1.40, clickMul: 1.20, reverbSend: 0.36 },
+    wall:     { freqMul: 1.20, subGain: 0.05, decayMul: 0.72, clickMul: 0.90, reverbSend: 0.18 },
+    ball:     { freqMul: 1.15, subGain: 0.00, decayMul: 0.65, clickMul: 1.20, reverbSend: 0.20 },
+    floor:    { freqMul: 0.48, subGain: 0.50, decayMul: 1.10, clickMul: 1.30, reverbSend: 0.15 },
+    gate:     { freqMul: 0.85, subGain: 0.35, decayMul: 1.20, clickMul: 1.00, reverbSend: 0.40 }
   };
 
   function clamp(v, min, max) {
@@ -120,15 +122,21 @@
       events: {
         bounce:           { cue: 'click',         baseIntensity: 0.45, pitchSemitones: 2,  duckMusicDb: 0 },
         tile_impact:      { cue: 'click',         baseIntensity: 0.62, pitchSemitones: -1, duckMusicDb: -1.5 },
+        tile_break:       { cue: 'barrier_break', baseIntensity: 0.88, pitchSemitones: 1,  duckMusicDb: -5 },
+        tile_destroy:     { cue: 'barrier_break', baseIntensity: 0.88, pitchSemitones: 1,  duckMusicDb: -5 },
         barrier_impact:   { cue: 'click',         baseIntensity: 0.72, pitchSemitones: -3, duckMusicDb: -2.5 },
+        barrier_hit:      { cue: 'click',         baseIntensity: 0.72, pitchSemitones: -3, duckMusicDb: -2.5 },
+        fortress_hit:     { cue: 'click',         baseIntensity: 0.78, pitchSemitones: -4, duckMusicDb: -3 },
+        fortress_break:   { cue: 'barrier_break', baseIntensity: 0.96, pitchSemitones: -2, duckMusicDb: -7 },
         tally:            { cue: 'click',         baseIntensity: 0.50, pitchSemitones: 5,  duckMusicDb: -1 },
         multiplication:   { cue: 'rise_tone',     baseIntensity: 0.78, pitchSemitones: 4,  duckMusicDb: -3 },
         gate:             { cue: 'barrier_break', baseIntensity: 0.90, pitchSemitones: 0,  duckMusicDb: -6 },
         barrier_break:    { cue: 'barrier_break', baseIntensity: 0.94, pitchSemitones: 2,  duckMusicDb: -6 },
         shield_block:     { cue: 'shield',        baseIntensity: 0.76, pitchSemitones: 3,  duckMusicDb: -4 },
         elimination:      { cue: 'elimination',   baseIntensity: 0.86, pitchSemitones: -2, duckMusicDb: -6 },
+        powerup:          { cue: 'powerup',       baseIntensity: 0.88, pitchSemitones: 4,  duckMusicDb: -5 },
         comeback_trigger: { cue: 'powerup',       baseIntensity: 0.92, pitchSemitones: 5,  duckMusicDb: -6 },
-        gravity_shift:    { cue: 'powerup',       baseIntensity: 0.80, pitchSemitones: -4, duckMusicDb: -5 },
+        gravity_shift:    { cue: 'gravity',       baseIntensity: 0.82, pitchSemitones: -3, duckMusicDb: -5 },
         near_miss:        { cue: 'tension_riser', baseIntensity: 0.70, pitchSemitones: 2,  duckMusicDb: -4 },
         tension:          { cue: 'tension_riser', baseIntensity: 0.88, pitchSemitones: 0,  duckMusicDb: -5 },
         finish:           { cue: 'payoff',        baseIntensity: 1.00, pitchSemitones: 0,  duckMusicDb: -8 },
@@ -145,15 +153,21 @@
       events: {
         bounce:           { cue: 'click',         baseIntensity: 0.40, pitchSemitones: -2, duckMusicDb: 0 },
         tile_impact:      { cue: 'click',         baseIntensity: 0.58, pitchSemitones: -4, duckMusicDb: -2 },
+        tile_break:       { cue: 'barrier_break', baseIntensity: 0.90, pitchSemitones: -2, duckMusicDb: -6 },
+        tile_destroy:     { cue: 'barrier_break', baseIntensity: 0.90, pitchSemitones: -2, duckMusicDb: -6 },
         barrier_impact:   { cue: 'click',         baseIntensity: 0.70, pitchSemitones: -5, duckMusicDb: -3 },
+        barrier_hit:      { cue: 'click',         baseIntensity: 0.70, pitchSemitones: -5, duckMusicDb: -3 },
+        fortress_hit:     { cue: 'click',         baseIntensity: 0.76, pitchSemitones: -6, duckMusicDb: -4 },
+        fortress_break:   { cue: 'barrier_break', baseIntensity: 0.98, pitchSemitones: -4, duckMusicDb: -8 },
         tally:            { cue: 'click',         baseIntensity: 0.45, pitchSemitones: 0,  duckMusicDb: -1 },
         multiplication:   { cue: 'rise_tone',     baseIntensity: 0.72, pitchSemitones: -1, duckMusicDb: -4 },
         gate:             { cue: 'barrier_break', baseIntensity: 0.92, pitchSemitones: -3, duckMusicDb: -7 },
         barrier_break:    { cue: 'barrier_break', baseIntensity: 0.96, pitchSemitones: -2, duckMusicDb: -7 },
         shield_block:     { cue: 'shield',        baseIntensity: 0.78, pitchSemitones: -2, duckMusicDb: -5 },
         elimination:      { cue: 'elimination',   baseIntensity: 0.92, pitchSemitones: -5, duckMusicDb: -8 },
+        powerup:          { cue: 'powerup',       baseIntensity: 0.86, pitchSemitones: 1,  duckMusicDb: -6 },
         comeback_trigger: { cue: 'powerup',       baseIntensity: 0.90, pitchSemitones: 2,  duckMusicDb: -7 },
-        gravity_shift:    { cue: 'powerup',       baseIntensity: 0.86, pitchSemitones: -6, duckMusicDb: -6 },
+        gravity_shift:    { cue: 'gravity',       baseIntensity: 0.88, pitchSemitones: -5, duckMusicDb: -6 },
         near_miss:        { cue: 'tension_riser', baseIntensity: 0.82, pitchSemitones: -1, duckMusicDb: -6 },
         tension:          { cue: 'tension_riser', baseIntensity: 0.95, pitchSemitones: -2, duckMusicDb: -7 },
         finish:           { cue: 'payoff',        baseIntensity: 1.00, pitchSemitones: -2, duckMusicDb: -9 },
@@ -170,15 +184,21 @@
       events: {
         bounce:           { cue: 'click',         baseIntensity: 0.35, pitchSemitones: 0,  duckMusicDb: 0 },
         tile_impact:      { cue: 'click',         baseIntensity: 0.50, pitchSemitones: -2, duckMusicDb: -1 },
+        tile_break:       { cue: 'barrier_break', baseIntensity: 0.78, pitchSemitones: 0,  duckMusicDb: -4 },
+        tile_destroy:     { cue: 'barrier_break', baseIntensity: 0.78, pitchSemitones: 0,  duckMusicDb: -4 },
         barrier_impact:   { cue: 'click',         baseIntensity: 0.60, pitchSemitones: -3, duckMusicDb: -2 },
+        barrier_hit:      { cue: 'click',         baseIntensity: 0.60, pitchSemitones: -3, duckMusicDb: -2 },
+        fortress_hit:     { cue: 'click',         baseIntensity: 0.68, pitchSemitones: -4, duckMusicDb: -2.5 },
+        fortress_break:   { cue: 'barrier_break', baseIntensity: 0.86, pitchSemitones: -2, duckMusicDb: -5 },
         tally:            { cue: 'click',         baseIntensity: 0.40, pitchSemitones: 2,  duckMusicDb: 0 },
         multiplication:   { cue: 'rise_tone',     baseIntensity: 0.65, pitchSemitones: 2,  duckMusicDb: -2 },
         gate:             { cue: 'barrier_break', baseIntensity: 0.80, pitchSemitones: 0,  duckMusicDb: -4 },
         barrier_break:    { cue: 'barrier_break', baseIntensity: 0.82, pitchSemitones: 0,  duckMusicDb: -4 },
         shield_block:     { cue: 'shield',        baseIntensity: 0.68, pitchSemitones: 0,  duckMusicDb: -3 },
         elimination:      { cue: 'elimination',   baseIntensity: 0.76, pitchSemitones: -1, duckMusicDb: -4 },
+        powerup:          { cue: 'powerup',       baseIntensity: 0.78, pitchSemitones: 2,  duckMusicDb: -4 },
         comeback_trigger: { cue: 'powerup',       baseIntensity: 0.82, pitchSemitones: 3,  duckMusicDb: -4 },
-        gravity_shift:    { cue: 'powerup',       baseIntensity: 0.72, pitchSemitones: -2, duckMusicDb: -3 },
+        gravity_shift:    { cue: 'gravity',       baseIntensity: 0.74, pitchSemitones: -2, duckMusicDb: -3 },
         near_miss:        { cue: 'tension_riser', baseIntensity: 0.60, pitchSemitones: 0,  duckMusicDb: -2 },
         tension:          { cue: 'tension_riser', baseIntensity: 0.75, pitchSemitones: 0,  duckMusicDb: -3 },
         finish:           { cue: 'payoff',        baseIntensity: 0.92, pitchSemitones: 0,  duckMusicDb: -5 },
@@ -230,16 +250,21 @@
   }
 
   function resolveTargetMaterial(event, evType) {
-    const raw = (event && (
-      (event.data && (event.data.targetMaterial || event.data.mat || event.data.surface)) ||
-      event.mat
-    ));
+    const data = (event && event.data) || {};
+    const raw = (data.targetMaterial || data.mat || data.surface || (event && event.mat));
     if (typeof raw === 'string') {
       const key = raw.trim().toLowerCase();
       if (TARGET_MATERIALS[key]) return key;
+      if (key === 'brick' || key === 'block') return 'tile';
     }
-    if (evType === 'barrier_break' || evType === 'barrier_impact') return 'barrier';
-    if (evType === 'tile_impact') return 'tile';
+    if (evType === 'fortress_hit' || evType === 'fortress_break') return 'fortress';
+    if (evType === 'barrier_break' || evType === 'barrier_impact' || evType === 'barrier_hit') {
+      if (data.fortress || (typeof data.barrierId === 'string' && data.barrierId.includes('fortress'))) {
+        return 'fortress';
+      }
+      return 'barrier';
+    }
+    if (evType === 'tile_impact' || evType === 'tile_break' || evType === 'tile_destroy') return 'tile';
     if (evType === 'gate') return 'gate';
     return 'peg';
   }
@@ -266,8 +291,12 @@
     if (evType === 'gate') {
       return (data.broken || data.destroyed) ? 'break' : 'activate';
     }
-    if (evType === 'barrier_break') {
+    if (evType === 'barrier_break' || evType === 'tile_break' || evType === 'tile_destroy' || evType === 'fortress_break') {
       return 'break';
+    }
+    if (evType === 'gravity_shift') {
+      if (data.subType) return data.subType;
+      return (typeof data.gy === 'number' && data.gy < 0) ? 'invert' : 'shift';
     }
     return data.subType || null;
   }

@@ -66,11 +66,11 @@
       premiseTemplates: [
         '{leftCount} {leftLabel} can clone while {rightCount} {rightLabel} race for laps.',
         'Can cloning beat {rightCount} {rightLabel} in completed laps before time runs out?',
-        '{leftLabel} starts alone vs {rightCount} {rightLabel} at {rightSpeed}x speed.'
+        '{leftCount} {leftLabel} vs {rightCount} {rightLabel} at {rightSpeed}x speed.'
       ],
       curiosityQuestions: [
         'Can pure speed beat exponential growth?',
-        'How many hits does it take for 1 ball to overtake a swarm?',
+        'How many hits does it take for {leftCount} {leftLabel} to overtake a swarm?',
         'Does an early lead survive exponential multiplication?'
       ],
       firstFrameActions: [
@@ -250,13 +250,13 @@
 
     last_marble_standing: {
       id: 'last_marble_standing',
-      name: 'Last Marble Standing',
+      name: 'Survival Arena',
       series: 'last_one_standing',
-      description: 'Progressive elimination hazards and a shrinking safe zone leave only one survivor.',
+      description: 'Two teams compete inside a low-gravity shrinking safe zone with moving paddles.',
       winCondition: 'last_standing',
       defaultDurationProfile: 'EXTENDED',
       gravityMode: 'normal',
-      gateMode: 'narrowing',
+      gateMode: 'standard',
       comebackThreshold: null,
       maxEntities: 160,
       competitorArchetypes: [

@@ -27,11 +27,11 @@ const DEFAULT_FPS = 60;
 const DEFAULT_JPEG_QUALITY = 0.84;
 const POST_FINISH_HOLD_SECONDS = 0.75;
 const REPLAY_TICK_EPSILON = 1e-8;
-const MATERIALS_REL_PATH = 'games/marble-lab/rendering/materials.js';
+const { buildRenderEvidence, sourceIdentity } = require('../games/marble-lab/production/render-evidence');
 
 const AUDIO_MASTER_FILTER =
   'acompressor=threshold=0.125:ratio=3:attack=4:release=120:makeup=1,' +
-  'loudnorm=I=-12:TP=-2:LRA=11,volume=1.6dB,aresample=192000,' +
+  'loudnorm=I=-13:TP=-2:LRA=11,aresample=192000,' +
   'alimiter=limit=0.7:attack=1:release=40:level=false,aresample=48000';
 
 function parseArgs(argv = process.argv.slice(2)) {
@@ -141,7 +141,7 @@ function runHeadlessSimulation(MarbleLabAdapter, conceptSpec, fps) {
   const simDuration = framesRun * dt + POST_FINISH_HOLD_SECONDS;
   const result = typeof game.getResult === 'function' ? game.getResult() : { winner: game.winner || null };
 
-  return { events, simDuration, result, adapterConfig };
+  return { events, simDuration, result, adapterConfig, normalizedConfig: game.engine.config };
 }
 
 function startStaticServer(rootDir, onFrame, onFinish) {
@@ -225,6 +225,7 @@ async function runMarbleLabRender(options = {}) {
   if (!Number.isFinite(opts.quality) || opts.quality <= 0 || opts.quality > 1) throw new Error('quality must be in (0, 1]');
   fs.mkdirSync(opts.out, { recursive: true });
 
+  const identity = opts.dryRun ? null : sourceIdentity(path.resolve(__dirname, '..'));
   const ConceptGenerator = loadConceptGenerator();
   const MarbleLabAdapter = loadMarbleLabAdapter();
   const NarrativeDirector = loadNarrativeDirector();
@@ -233,7 +234,7 @@ async function runMarbleLabRender(options = {}) {
   const conceptSpec = generateConcept(ConceptGenerator, opts);
 
   console.log(`[2/6] Running headless MarbleLab simulation...`);
-  const { events, simDuration, result, adapterConfig } = runHeadlessSimulation(MarbleLabAdapter, conceptSpec, opts.fps);
+  const { events, simDuration, result, adapterConfig, normalizedConfig } = runHeadlessSimulation(MarbleLabAdapter, conceptSpec, opts.fps);
   console.log(`      Captured ${events.length} events over ${simDuration.toFixed(2)}s simTime.`);
 
   console.log(`[3/6] Generating NarrativePlan...`);
@@ -365,12 +366,11 @@ async function runMarbleLabRender(options = {}) {
     await page.setCacheEnabled(false);
     await page.goto(`http://127.0.0.1:${srv.port}/index.html`, { waitUntil: 'domcontentloaded' });
 
-    if (fs.existsSync(path.join(rootDir, MATERIALS_REL_PATH))) {
-      const hasMaterials = await page.evaluate(() => typeof window.MarbleLabMaterials !== 'undefined');
-      if (!hasMaterials) {
-        await page.addScriptTag({ url: `/${MATERIALS_REL_PATH}` });
-      }
-    }
+    // The official manifest must load materials before the renderer. No
+    // late-script fallback is permitted in the production renderer.
+    const ready = await page.evaluate(() => !!window.MarbleLabMaterials?.drawMarble &&
+      !!window.MarbleLabRenderer && !!window.TimelineExporter?.videoTimeToSimTime);
+    if (!ready) throw new Error('Browser production dependencies missing: check games:sync');
 
     const browserProof = await page.evaluate(async (cfg, tl, frameCount, outFps, jpegQual, renderTheme, outW, outH, tickEps) => {
       if (document.fonts && document.fonts.load) {
@@ -394,7 +394,7 @@ async function runMarbleLabRender(options = {}) {
         if (window.TimelineExporter && typeof window.TimelineExporter.videoTimeToSimTime === 'function') {
           return Math.min(tl.totalSimSeconds, window.TimelineExporter.videoTimeToSimTime(tl, videoTime));
         }
-        return Math.min(tl.totalSimSeconds, Math.max(0, videoTime));
+        throw new Error('Canonical TimelineExporter is unavailable in browser');
       };
 
       // Editorial speed changes alter presentation time, never physics dt.
@@ -402,14 +402,139 @@ async function runMarbleLabRender(options = {}) {
       const baseDt = 1 / outFps;
       let ticks = 0;
       let pendingUpload = null;
+      let markersWired = false;
+      const isLightTheme = renderTheme === 'light' || renderTheme === 'light_clean';
+
+      const loopCfg = tl && tl.loopTransition;
+      const loopEnabled = !!(loopCfg && loopCfg.enabled && Number.isFinite(loopCfg.fadeSeconds) && loopCfg.fadeSeconds > 0);
+      let loopStartCanvas = null;
+      if (loopEnabled) {
+        loopStartCanvas = document.createElement('canvas');
+        loopStartCanvas.width = outW;
+        loopStartCanvas.height = outH;
+      }
+
+      const drawCaptionPill = (overlay, vt) => {
+        if (!overlay || !overlay.text) return;
+        const fadeIn = Math.min(1, Math.max(0, (vt - overlay.startTime) / 0.18));
+        const fadeOut = Math.min(1, Math.max(0, (overlay.endTime - vt) / 0.18));
+        const alpha = Math.min(fadeIn, fadeOut);
+        if (alpha <= 0.02) return;
+
+        const safeLeft = outW * 0.045;
+        const safeW = outW * 0.81;
+        const cx = safeLeft + safeW * 0.5;
+        const pillW = Math.min(safeW - 24, 760);
+        const pillH = 52;
+        const px = cx - pillW * 0.5;
+        const py = overlay.position === 'bottom'
+          ? Math.round(outH * 0.845 - pillH * 0.5)
+          : (overlay.position === 'center' ? Math.round(outH * 0.50 - pillH * 0.5) : Math.round(outH * 0.215 - pillH * 0.5));
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = isLightTheme ? 'rgba(255, 255, 255, 0.92)' : 'rgba(8, 12, 24, 0.88)';
+        ctx.strokeStyle = isLightTheme ? 'rgba(15, 23, 42, 0.22)' : 'rgba(250, 204, 21, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        const r = 14;
+        ctx.moveTo(px + r, py);
+        ctx.lineTo(px + pillW - r, py);
+        ctx.quadraticCurveTo(px + pillW, py, px + pillW, py + r);
+        ctx.lineTo(px + pillW, py + pillH - r);
+        ctx.quadraticCurveTo(px + pillW, py + pillH, px + pillW - r, py + pillH);
+        ctx.lineTo(px + r, py + pillH);
+        ctx.quadraticCurveTo(px, py + pillH, px, py + pillH - r);
+        ctx.lineTo(px, py + r);
+        ctx.quadraticCurveTo(px, py, px + r, py);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = isLightTheme ? '#0f172a' : '#f8fafc';
+        ctx.font = '800 24px "Inter", "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(overlay.text).slice(0, 56), cx, py + pillH * 0.5, pillW - 32);
+        ctx.restore();
+      };
+
+      const getLoopState = (vt) => {
+        if (window.TimelineExporter && typeof window.TimelineExporter.getLoopTransitionState === 'function') {
+          return window.TimelineExporter.getLoopTransitionState(tl, vt);
+        }
+        if (!loopEnabled) return { active: false, fadeAlpha: 0 };
+        const totalOut = frameCount * baseDt;
+        const start = Number.isFinite(loopCfg.startVideoTime) ? loopCfg.startVideoTime : Math.max(0, totalOut - loopCfg.fadeSeconds);
+        if (vt < start) return { active: false, fadeAlpha: 0 };
+        const alpha = Math.max(0, Math.min(1, (vt - start) / loopCfg.fadeSeconds));
+        return { active: true, fadeAlpha: alpha };
+      };
 
       for (let f = 0; f < frameCount; f++) {
+        const videoTime = f * baseDt;
         const targetTicks = Math.ceil(videoToSim((f + 1) * baseDt) * outFps - tickEps);
         while (ticks < targetTicks && !game.isFinished()) {
           game.step(baseDt);
           ticks++;
         }
-        game.render(ctx, { theme: renderTheme, timeline: tl, videoTime: f * baseDt, dt: baseDt });
+
+        const camDir = game.renderer && game.renderer.cameraDirector;
+        if (camDir) {
+          if (!markersWired && typeof camDir.setEditorialMarkers === 'function') {
+            camDir.setEditorialMarkers(tl.cameraMarkers || []);
+            markersWired = true;
+          }
+          if (typeof camDir.applyEditorialHint === 'function') {
+            camDir.applyEditorialHint(videoTime);
+          }
+        }
+
+        game.render(ctx, {
+          theme: renderTheme,
+          timeline: tl,
+          cameraMarkers: tl.cameraMarkers || [],
+          videoTime,
+          dt: baseDt,
+          requirePremium: true
+        });
+
+        if (!markersWired && game.renderer && game.renderer.cameraDirector &&
+            typeof game.renderer.cameraDirector.setEditorialMarkers === 'function') {
+          game.renderer.cameraDirector.setEditorialMarkers(tl.cameraMarkers || []);
+          markersWired = true;
+        }
+
+        const activeOverlays = (window.TimelineExporter && typeof window.TimelineExporter.getCaptionOverlaysAtVideoTime === 'function')
+          ? window.TimelineExporter.getCaptionOverlaysAtVideoTime(tl, videoTime)
+          : (Array.isArray(tl.captionOverlays)
+              ? tl.captionOverlays.filter(o => o && videoTime >= o.startTime && videoTime <= o.endTime)
+              : []);
+        const drawnPositions = new Set();
+        for (let i = 0; i < activeOverlays.length; i++) {
+          const ov = activeOverlays[i];
+          if (!ov || (ov.kind === 'hook' && videoTime < 2.2)) continue;
+          const pos = ov.position || 'top';
+          if (drawnPositions.has(pos)) continue;
+          drawnPositions.add(pos);
+          drawCaptionPill(ov, videoTime);
+        }
+
+        if (loopStartCanvas) {
+          if (f === 0) {
+            loopStartCanvas.getContext('2d').drawImage(canvas, 0, 0);
+          } else {
+            const loopState = getLoopState(videoTime);
+            if (loopState.active && loopState.fadeAlpha > 0.005) {
+              const t = loopState.fadeAlpha;
+              const smoothAlpha = t * t * (3 - 2 * t);
+              ctx.save();
+              ctx.globalAlpha = smoothAlpha;
+              ctx.drawImage(loopStartCanvas, 0, 0);
+              ctx.restore();
+            }
+          }
+        }
 
         const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', jpegQual));
         if (!blob) throw new Error('Canvas frame encoding failed');
@@ -426,6 +551,9 @@ async function runMarbleLabRender(options = {}) {
       const digest = await crypto.subtle.digest('SHA-256', bytes);
       return {
         result: game.getResult(),
+        renderer: (typeof game.getRenderDiagnostics === 'function' ? game.getRenderDiagnostics() : null) || game.renderer?.getStats?.() || null,
+        cameraDiagnostics: game.renderer?.cameraDirector?.getDiagnostics?.() || null,
+        materialDiagnostics: window.MarbleLabMaterials?.getDiagnostics?.() || null,
         eventHash: Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')
       };
     }, adapterConfig, timeline, totalOutputFrames, fps, opts.quality, opts.theme, OUTPUT_WIDTH, OUTPUT_HEIGHT, REPLAY_TICK_EPSILON);
@@ -435,6 +563,12 @@ async function runMarbleLabRender(options = {}) {
     const expectedHash = createHash('sha256').update(JSON.stringify(events)).digest('hex');
     if (browserProof.eventHash !== expectedHash || JSON.stringify(browserProof.result) !== JSON.stringify(result)) {
       throw new Error('Browser replay differs from planning simulation; refusing to export mismatched audio or outcome');
+    }
+
+    const renderStats = browserProof.renderer?.production;
+    if (!renderStats || renderStats.frames !== totalOutputFrames || !renderStats.materialDraws ||
+        renderStats.fallbackDraws !== 0 || !browserProof.renderer.cachedSprites) {
+      throw new Error('Production material rendering proof missing or fallback detected');
     }
 
     if (!opts.noAudio) {
@@ -456,13 +590,20 @@ async function runMarbleLabRender(options = {}) {
       targetDuration: frameDuration,
       durationTolerance: 0.15,
       minFrames: totalOutputFrames,
-      requireLoudness: !opts.noAudio
+      requireLoudness: !opts.noAudio,
+      requireTruePeak: !opts.noAudio
     });
 
     if (validation.exactFrameCount !== totalOutputFrames) throw new Error('Unexpected decoded frame count');
-    fs.renameSync(atomicFinalPath, finalMp4Path);
     validation.filePath = finalMp4Path;
     const reportPath = path.join(opts.out, `${baseName}_report.json`);
+    const evidencePath = path.join(opts.out, `${baseName}_evidence.json`);
+    const finalIdentity = sourceIdentity(path.resolve(__dirname, '..'));
+    if (JSON.stringify(identity) !== JSON.stringify(finalIdentity)) throw new Error('Source changed during render');
+    const evidence = buildRenderEvidence({ identity, conceptSpec, adapterConfig, normalizedConfig, events, result, timeline,
+      qualityReport, validation, browserProof, fps, frameCount: totalOutputFrames, theme: opts.theme });
+    fs.renameSync(atomicFinalPath, finalMp4Path);
+    fs.writeFileSync(evidencePath, JSON.stringify(evidence, null, 2) + '\n');
     fs.writeFileSync(reportPath, JSON.stringify({
       conceptId: conceptSpec.id,
       mode: opts.mode,
@@ -475,11 +616,14 @@ async function runMarbleLabRender(options = {}) {
       qualityPath,
       qualityReport,
       replayVerified: true,
+      evidencePath,
+      result,
+      conceptSpec,
       validation
     }, null, 2));
 
     console.log(`✅ Render & validation passed: ${finalMp4Path} (${validation.fileSizeMb} MB)`);
-    return { mp4Path: finalMp4Path, timelinePath, reportPath, validation, timeline };
+    return { mp4Path: finalMp4Path, timelinePath, reportPath, evidencePath, validation, timeline };
   } finally {
     if (ffmpegProc && ffmpegProc.exitCode === null && ffmpegProc.signalCode === null) {
       try { ffmpegProc.stdin.destroy(); } catch (e) {}

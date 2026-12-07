@@ -1,0 +1,284 @@
+'use strict';
+// Assemble a portable, verified V3 review directory from actual render evidence.
+// Usage: node scripts/package-marble-lab-review.js DEST EVIDENCE1 ... EVIDENCE5 [--artifacts-dir DIR] [--strict-v3]
+// Archive the resulting directory using your operating system's ZIP tool.
+const fs = require('fs');
+const path = require('path');
+const { createHash } = require('crypto');
+const { hashJSON } = require('../games/marble-lab/production/render-evidence');
+
+const MODES = ['multiplication_vs_speed', 'giant_vs_swarm', 'gravity_vs_chaos', 'last_marble_standing', 'comeback_machine'];
+const CORE_DIRS = [
+  'videos',
+  'evidence',
+  'configs',
+  'timelines',
+  'quality_reports',
+  'media_validation',
+  'simulation_results',
+  'event_logs',
+  'material_diagnostics',
+  'camera_diagnostics'
+];
+const SUPPLEMENTAL_DIRS = [
+  'individual_contact_sheets',
+  'before_after',
+  'seed_qualification',
+  'benchmarks',
+  'test_results',
+  'code_review'
+];
+const ALL_ARCHIVE_DIRS = [...CORE_DIRS, ...SUPPLEMENTAL_DIRS];
+
+function requireCondition(value, message) {
+  if (!value) throw new Error(message);
+}
+
+function validateEvidence(e) {
+  requireCondition(e && typeof e === 'object' && !Array.isArray(e), 'Empty or invalid evidence payload');
+  requireCondition(e.schemaVersion === 3, 'Unsupported evidence schema');
+  requireCondition(MODES.includes(e.mode), 'Unexpected review mode');
+  requireCondition(Number.isInteger(e.seed) && e.conceptSpec?.seed === e.seed &&
+    e.conceptSpec?.mode === e.mode && e.adapterConfig?.seed === e.seed &&
+    e.normalizedConfig?.seed === e.seed, 'Missing or inconsistent exact configuration');
+  requireCondition(e.source?.dirty === false && /^[a-f0-9]{40}$/i.test(e.source.commit) &&
+    /^[a-f0-9]{40}$/i.test(e.source.tree), 'Review requires a clean source revision');
+  requireCondition(Array.isArray(e.events) && e.events.length > 1 &&
+    e.events.every(ev => ev && typeof ev.type === 'string' && Number.isFinite(ev.time)) &&
+    hashJSON(e.events) === e.eventHash && e.eventHash === e.browserEventHash, 'Event replay proof mismatch');
+  requireCondition(e.result?.isFinished && (e.result.isDraw || e.result.winnerId) &&
+    Number.isFinite(e.result.winningScore) && Number.isFinite(e.result.losingScore) &&
+    e.result.winningScore >= e.result.losingScore, 'Missing or invalid authoritative result');
+  const finish = e.events.findLast(event => event.type === 'finish');
+  requireCondition(finish && finish.data?.winnerId === e.result.winnerId &&
+    finish.data?.winningScore === e.result.winningScore &&
+    finish.data?.losingScore === e.result.losingScore, 'Finish event disagrees with result');
+  requireCondition(e.qualityReport?.passed && Array.isArray(e.qualityReport.issues) && !e.qualityReport.issues.length, 'Creative qualification failed');
+  const v = e.validation;
+  requireCondition(v?.valid && v.bitstreamVerified && v.width === 1080 && v.height === 1920 &&
+    v.fps === 60 && e.fps === 60 && e.dt === 1 / 60 &&
+    Number.isInteger(e.frameCount) && e.frameCount > 0 && v.exactFrameCount === e.frameCount &&
+    v.hasAudio && Number.isFinite(v.loudnessLufs) && Number.isFinite(v.truePeakDbtp) &&
+    v.truePeakDbtp <= -1 && /^[a-f0-9]{64}$/i.test(v.sha256), 'Missing or failed media validation');
+  requireCondition(typeof v.filePath === 'string' && path.basename(v.filePath) === v.filePath &&
+    v.filePath.endsWith('.mp4'), 'Invalid relative video path');
+  const p = e.renderer?.production;
+  requireCondition(p?.frames === e.frameCount && p.materialDraws > 0 && p.fallbackDraws === 0 &&
+    e.renderer.cachedSprites > 0 && p.cameraFrames > 0 &&
+    p.materialTypes && typeof p.materialTypes === 'object' && Object.keys(p.materialTypes).length > 0 &&
+    Number.isFinite(p.minScale) && Number.isFinite(p.maxScale) && p.maxScale >= p.minScale &&
+    Number.isFinite(p.maxPan), 'Missing premium rendering, material, or camera diagnostics');
+  requireCondition(Array.isArray(e.timeline?.segments) && e.timeline.segments.length > 0, 'Missing editorial timeline');
+  return e;
+}
+
+function readSample(evidencePath) {
+  const raw = fs.readFileSync(evidencePath, 'utf8');
+  requireCondition(raw.trim().length > 0, 'Empty evidence file: ' + evidencePath);
+  const e = validateEvidence(JSON.parse(raw));
+  const videoPath = path.join(path.dirname(evidencePath), e.validation.filePath);
+  requireCondition(fs.existsSync(videoPath), 'Missing video file: ' + videoPath);
+  const hash = createHash('sha256').update(fs.readFileSync(videoPath)).digest('hex');
+  requireCondition(hash === e.validation.sha256.toLowerCase(), 'Video checksum mismatch: ' + e.mode);
+  return { evidence: e, videoPath, hash };
+}
+
+function copyValidatedFile(srcPath, destPath) {
+  requireCondition(fs.existsSync(srcPath) && fs.statSync(srcPath).isFile(), 'Missing artifact file: ' + srcPath);
+  const stat = fs.statSync(srcPath);
+  requireCondition(stat.size > 0, 'Empty artifact file: ' + srcPath);
+  if (srcPath.toLowerCase().endsWith('.json')) {
+    const parsed = JSON.parse(fs.readFileSync(srcPath, 'utf8'));
+    requireCondition(parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0, 'Empty JSON artifact: ' + srcPath);
+  }
+  fs.mkdirSync(path.dirname(destPath), { recursive: true });
+  fs.copyFileSync(srcPath, destPath);
+}
+
+function copySupplementalInto(staged, subdir, items) {
+  if (!items) return 0;
+  const destDir = path.join(staged, subdir);
+  let count = 0;
+  const list = Array.isArray(items) ? items : [items];
+  for (const item of list) {
+    if (!item) continue;
+    if (typeof item === 'string' && fs.existsSync(item) && fs.statSync(item).isDirectory()) {
+      for (const entry of fs.readdirSync(item)) {
+        const full = path.join(item, entry);
+        if (fs.statSync(full).isFile()) {
+          copyValidatedFile(full, path.join(destDir, entry));
+          count++;
+        }
+      }
+    } else if (typeof item === 'string') {
+      copyValidatedFile(item, path.join(destDir, path.basename(item)));
+      count++;
+    } else if (item.src) {
+      copyValidatedFile(item.src, path.join(destDir, item.name || path.basename(item.src)));
+      count++;
+    }
+  }
+  return count;
+}
+
+function parseCliArgs(argv) {
+  const positionals = [];
+  const options = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--artifacts-dir' && argv[i + 1]) options.artifactsDir = path.resolve(argv[++i]);
+    else if (a === '--audio-audit' && argv[i + 1]) options.audioAuditPath = path.resolve(argv[++i]);
+    else if (a === '--strict-v3') options.requireCompleteV3 = true;
+    else positionals.push(a);
+  }
+  return { destination: positionals[0], inputs: positionals.slice(1), options };
+}
+
+function packageReview(destination, evidencePaths, options = {}) {
+  requireCondition(Array.isArray(evidencePaths) && evidencePaths.length === MODES.length, 'Exactly five evidence files required');
+  const samples = evidencePaths.map(readSample);
+  const ordered = MODES.map(mode => {
+    const matches = samples.filter(s => s.evidence.mode === mode);
+    requireCondition(matches.length === 1, 'Expected one sample for ' + mode);
+    return matches[0];
+  });
+  const source = ordered[0].evidence.source;
+  requireCondition(ordered.every(s => s.evidence.source.commit === source.commit &&
+    s.evidence.source.tree === source.tree), 'All videos must use the same source revision');
+  requireCondition(!fs.existsSync(destination), 'Refusing to overwrite existing review directory');
+  const parent = path.dirname(path.resolve(destination));
+  fs.mkdirSync(parent, { recursive: true });
+  const staged = fs.mkdtempSync(path.join(parent, '.marble-review-'));
+  const entries = [];
+  try {
+    for (const folder of ALL_ARCHIVE_DIRS) {
+      fs.mkdirSync(path.join(staged, folder), { recursive: true });
+    }
+    const json = (file, value) => fs.writeFileSync(path.join(staged, file), JSON.stringify(value, null, 2) + '\n');
+    ordered.forEach(({ evidence: e, videoPath, hash }, i) => {
+      const name = String(i + 1).padStart(2, '0') + '_' + e.mode;
+      const video = 'videos/' + name + '.mp4';
+      const p = e.renderer.production;
+      fs.copyFileSync(videoPath, path.join(staged, video));
+      json('evidence/' + name + '.json', e);
+      json('configs/' + name + '.json', e.normalizedConfig);
+      json('timelines/' + name + '.json', e.timeline);
+      json('quality_reports/' + name + '.json', e.qualityReport);
+      json('media_validation/' + name + '.json', { ...e.validation, filePath: video });
+      json('simulation_results/' + name + '.json', { result: e.result, eventHash: e.eventHash });
+      json('event_logs/' + name + '.json', {
+        mode: e.mode,
+        seed: e.seed,
+        eventHash: e.eventHash,
+        eventCount: e.events.length,
+        events: e.events
+      });
+      json('material_diagnostics/' + name + '.json', e.materialDiagnostics || {
+        materialDraws: p.materialDraws,
+        fallbackDraws: p.fallbackDraws,
+        cachedSprites: e.renderer.cachedSprites,
+        materialTypes: p.materialTypes
+      });
+      json('camera_diagnostics/' + name + '.json', e.cameraDiagnostics || {
+        cameraFrames: p.cameraFrames,
+        minScale: p.minScale,
+        maxScale: p.maxScale,
+        maxPan: p.maxPan,
+        lastDirective: e.renderer.camera || null
+      });
+      entries.push({
+        mode: e.mode,
+        seed: e.seed,
+        video,
+        sha256: hash,
+        fps: e.fps,
+        resolution: '1080x1920',
+        durationSeconds: e.validation.durationSeconds,
+        frameCount: e.frameCount,
+        winner: e.result.winner,
+        winnerId: e.result.winnerId,
+        winningScore: e.result.winningScore,
+        losingScore: e.result.losingScore,
+        qualityPassed: true,
+        mediaPassed: true,
+        evidence: 'evidence/' + name + '.json'
+      });
+    });
+
+    const supplementalCounts = {};
+    for (const dir of SUPPLEMENTAL_DIRS) {
+      let count = 0;
+      if (options.artifactsDir) {
+        const candidateDir = path.join(options.artifactsDir, dir);
+        if (fs.existsSync(candidateDir) && fs.statSync(candidateDir).isDirectory()) {
+          count += copySupplementalInto(staged, dir, candidateDir);
+        }
+      }
+      const optMap = {
+        individual_contact_sheets: options.contactSheets,
+        before_after: options.beforeAfter,
+        seed_qualification: options.seedQualification,
+        benchmarks: options.benchmarks,
+        test_results: options.testResults,
+        code_review: options.codeReview
+      };
+      if (optMap[dir]) {
+        count += copySupplementalInto(staged, dir, optMap[dir]);
+      }
+      supplementalCounts[dir] = count;
+    }
+
+    if (options.audioAuditPath) {
+      copyValidatedFile(options.audioAuditPath, path.join(staged, 'code_review', 'AUDIO_AUDIT.md'));
+      supplementalCounts.code_review = fs.readdirSync(path.join(staged, 'code_review')).length;
+    }
+
+    const hasAudioAudit = fs.existsSync(path.join(staged, 'code_review', 'AUDIO_AUDIT.md'));
+    const completeV3 = supplementalCounts.individual_contact_sheets > 0 &&
+      supplementalCounts.seed_qualification > 0 &&
+      supplementalCounts.benchmarks > 0 &&
+      supplementalCounts.test_results > 0 &&
+      hasAudioAudit;
+
+    if (options.requireCompleteV3) {
+      requireCondition(supplementalCounts.individual_contact_sheets > 0, 'Missing individual_contact_sheets artifacts');
+      requireCondition(supplementalCounts.seed_qualification > 0, 'Missing seed_qualification artifacts');
+      requireCondition(supplementalCounts.benchmarks > 0, 'Missing benchmarks artifacts');
+      requireCondition(supplementalCounts.test_results > 0, 'Missing test_results artifacts');
+      requireCondition(hasAudioAudit, 'Missing code_review/AUDIO_AUDIT.md');
+    }
+
+    json('REVIEW_MANIFEST.json', {
+      schemaVersion: 3,
+      source,
+      entries,
+      directories: ALL_ARCHIVE_DIRS,
+      supplementalArtifacts: { ...supplementalCounts, hasAudioAudit },
+      visualReview: completeV3 ? 'PENDING_HUMAN_INSPECTION' : 'NOT_CERTIFIED',
+      notes: completeV3
+        ? 'Complete V3 technical & diagnostic archive. Inspect contact sheets and playback before final sign-off.'
+        : 'Technical evidence only. Add contact sheets, seed qualification, benchmarks, test logs, and code_review/AUDIO_AUDIT.md before final ZIP delivery.'
+    });
+    fs.writeFileSync(
+      path.join(staged, 'README.md'),
+      '# Marble Lab V3 Review Archive\n\nVerified V3 render evidence, event logs, material/camera diagnostics, and review artifacts.\n'
+    );
+    fs.renameSync(staged, destination);
+  } catch (error) {
+    fs.rmSync(staged, { recursive: true, force: true });
+    throw error;
+  }
+  return entries;
+}
+
+if (require.main === module) {
+  try {
+    const { destination, inputs, options } = parseCliArgs(process.argv.slice(2));
+    if (!destination) throw new Error('Usage: package-marble-lab-review.js DEST EVIDENCE1 ... EVIDENCE5 [--artifacts-dir DIR] [--strict-v3]');
+    console.log('Packaged ' + packageReview(destination, inputs, options).length + ' verified samples');
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+}
+module.exports = { validateEvidence, readSample, packageReview, ALL_ARCHIVE_DIRS };

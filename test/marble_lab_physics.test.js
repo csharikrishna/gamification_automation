@@ -356,6 +356,238 @@ console.log('\n▶ Test 10: Controlled entity caps, one-life grace, and enriched
   console.log('  ✔ Entity caps, bounce event payloads, and one-life spawn grace verified');
 }
 
+// 11. Energy Bounds & Stable Resting Contact (No Energy Gain / No Phantom Damage)
+console.log('\n▶ Test 11: Energy bounds & stable resting contact on fortress barrier');
+{
+  const sim = new MarbleLabSimulation({
+    mode: 'giant_vs_swarm',
+    seed: 4242,
+    gravity: 780,
+    rules: { targetDurationSeconds: 10 }
+  });
+  sim.gates.length = 0;
+  sim.obstacles = [{
+    id: 'rest_barrier',
+    kind: 'barrier',
+    x: 540,
+    y: 1000,
+    width: 600,
+    height: 40,
+    hp: 500,
+    maxHp: 500,
+    broken: false,
+    restitution: 0.65,
+    lane: 'center'
+  }];
+  sim.pool.reset();
+  const ball = sim.pool.acquire({
+    teamId: 'left', lane: 'center', x: 540, y: 800, vx: 0, vy: 0,
+    radius: 16, mass: 2.0, material: 'stone', color: '#fb923c', speedMultiplier: 1.0, abilities: []
+  });
+
+  const g = 780;
+  const refY = 1000 - 20 - ball.radius; // resting surface y
+  const totalEnergy = () => {
+    const keLin = 0.5 * ball.mass * (ball.vx * ball.vx + ball.vy * ball.vy);
+    const keRot = 0.5 * ball.inertia * (ball.spin * ball.spin);
+    const pe = ball.mass * g * Math.max(0, refY - ball.y);
+    return keLin + keRot + pe;
+  };
+  const initialE = totalEnergy();
+  let maxE = initialE;
+  for (let f = 0; f < 300; f++) {
+    sim.step(1 / 60);
+    const e = totalEnergy();
+    if (e > maxE) maxE = e;
+    assert.ok(Number.isFinite(e), 'energy must remain finite');
+  }
+  assert.ok(maxE <= initialE * 1.02, `mechanical energy exceeded initial bound (${maxE.toFixed(1)} > ${(initialE * 1.02).toFixed(1)})`);
+
+  // Once settled, resting on the barrier for 120 frames must not deal phantom damage
+  const settledHp = sim.obstacles[0].hp;
+  for (let f = 0; f < 120; f++) sim.step(1 / 60);
+  assert.strictEqual(sim.obstacles[0].hp, settledHp, `resting ball dealt phantom barrier damage (${settledHp} -> ${sim.obstacles[0].hp})`);
+  assert.ok(Math.abs(ball.vy) < 5, `resting ball should settle cleanly (vy=${ball.vy.toFixed(2)})`);
+  console.log(`  ✔ Energy bounded (max=${maxE.toFixed(1)} <= ${(initialE * 1.02).toFixed(1)}), settled vy=${ball.vy.toFixed(2)}, 0 phantom resting damage`);
+}
+
+// 12. Max Penetration Depth & Zero NaN/Inf Across High-Density Modes
+console.log('\n▶ Test 12: Max penetration depth & zero NaN/Inf invariants across dense modes');
+{
+  const denseModes = ['multiplication_vs_speed', 'giant_vs_swarm', 'split_vs_shield', 'last_marble_standing'];
+  for (const mode of denseModes) {
+    const sim = new MarbleLabSimulation({ mode, seed: 8181, rules: { targetDurationSeconds: 10, maxEntities: 140 } });
+    let worstOverlap = 0;
+    for (let f = 0; f < 360 && !sim.isFinished; f++) {
+      sim.step(1 / 60);
+      const balls = sim.pool.active;
+      for (let i = 0; i < balls.length; i++) {
+        const a = balls[i];
+        if (!a.active || a.eliminated) continue;
+        assert.ok(
+          Number.isFinite(a.x) && Number.isFinite(a.y) &&
+          Number.isFinite(a.vx) && Number.isFinite(a.vy) &&
+          Number.isFinite(a.angle) && Number.isFinite(a.spin),
+          `${mode} frame ${f}: non-finite ball state`
+        );
+        assert.ok(a.x >= sim.arena.leftX + a.radius - 0.5 && a.x <= sim.arena.rightX - a.radius + 0.5,
+          `${mode} frame ${f}: ball x out of arena (${a.x})`);
+        assert.ok(a.y >= sim.arena.topY + a.radius - 0.5 && a.y <= sim.arena.bottomY - a.radius + 0.5,
+          `${mode} frame ${f}: ball y out of arena (${a.y})`);
+        for (let j = i + 1; j < balls.length; j++) {
+          const b = balls[j];
+          if (!b.active || b.eliminated) continue;
+          const d = Math.hypot(a.x - b.x, a.y - b.y);
+          const overlap = (a.radius + b.radius) - d;
+          if (overlap > worstOverlap) worstOverlap = overlap;
+        }
+      }
+    }
+    assert.ok(worstOverlap <= 4.0, `${mode}: excessive ball-to-ball penetration (${worstOverlap.toFixed(2)}px > 4.0px)`);
+    console.log(`  ✔ ${mode.padEnd(24)} maxOverlap=${worstOverlap.toFixed(3)}px, 0 NaN/Inf`);
+  }
+}
+
+// 13. Non-Overlapping Runtime Clones Near Walls, Neighbors & Obstacles
+console.log('\n▶ Test 13: Runtime clones spawn collision-free away from neighbors, walls & barriers');
+{
+  const sim = new MarbleLabSimulation({
+    mode: 'multiplication_vs_speed',
+    seed: 1313,
+    gravity: 0,
+    rules: { targetDurationSeconds: 10, maxEntities: 80 }
+  });
+  sim.gates.length = 0;
+  sim.obstacles = [
+    { id: 'peg_block', kind: 'peg', x: sim.arena.leftX + 60, y: 400, radius: 18, restitution: 0.9, lane: 'left' },
+    { id: 'wall_block', kind: 'barrier', x: sim.arena.leftX + 120, y: 460, width: 120, height: 30, hp: 500, maxHp: 500, broken: false, restitution: 0.8, lane: 'left' }
+  ];
+  sim.pool.reset();
+  const team = sim.teams[0];
+  team.activeCount = 0;
+  const parent = sim._spawnBallFromTeam(team, sim.arena.leftX + 25, 400, 14, 1.0);
+  assert.ok(parent, 'parent ball should spawn');
+
+  for (let k = 0; k < 10; k++) {
+    const child = sim._spawnBallFromTeam(team, parent.x, parent.y, 14, 1.0);
+    assert.ok(child, `clone ${k} should spawn`);
+    // Verify child does not overlap any other active ball
+    for (const other of sim.pool.active) {
+      if (other.id === child.id) continue;
+      const d = Math.hypot(child.x - other.x, child.y - other.y);
+      assert.ok(d >= child.radius + other.radius - 0.01,
+        `runtime clone ${child.id} overlaps ball ${other.id} (d=${d.toFixed(2)} < ${(child.radius + other.radius).toFixed(2)})`);
+    }
+    // Verify child does not overlap peg or barrier
+    const dPeg = Math.hypot(child.x - sim.obstacles[0].x, child.y - sim.obstacles[0].y);
+    assert.ok(dPeg >= child.radius + sim.obstacles[0].radius - 0.01, `runtime clone overlaps peg (d=${dPeg.toFixed(2)})`);
+    const bar = sim.obstacles[1];
+    const cx = Math.max(bar.x - bar.width * 0.5, Math.min(bar.x + bar.width * 0.5, child.x));
+    const cy = Math.max(bar.y - bar.height * 0.5, Math.min(bar.y + bar.height * 0.5, child.y));
+    const dBar = Math.hypot(child.x - cx, child.y - cy);
+    assert.ok(dBar >= child.radius - 0.01, `runtime clone overlaps barrier (d=${dBar.toFixed(2)})`);
+  }
+  console.log('  ✔ 10 consecutive runtime clones at wall/peg/barrier corner placed with zero overlap');
+}
+
+// 14. Heavy vs Small Marble Fortress Block Damage & Rotational Inertia
+console.log('\n▶ Test 14: Heavy vs small marble fortress block damage & inertia resistance');
+{
+  const sim = new MarbleLabSimulation({
+    mode: 'giant_vs_swarm',
+    seed: 6060,
+    gravity: 0,
+    rules: { targetDurationSeconds: 6 }
+  });
+  sim.gates.length = 0;
+  sim.obstacles = [
+    { id: 'fort_heavy', kind: 'barrier', x: 300, y: 1000, width: 166, height: 48, hp: 500, maxHp: 500, broken: false, restitution: 0.64, lane: 'center' },
+    { id: 'fort_small', kind: 'barrier', x: 780, y: 1000, width: 166, height: 48, hp: 500, maxHp: 500, broken: false, restitution: 0.64, lane: 'center' }
+  ];
+  sim.pool.reset();
+  const heavy = sim.pool.acquire({
+    teamId: 'left', lane: 'center', x: 300, y: 900, vx: 0, vy: 450,
+    radius: 40, mass: 18.0, material: 'metal', color: '#f97316', speedMultiplier: 1.0, abilities: ['giant', 'barrier_crush']
+  });
+  const small = sim.pool.acquire({
+    teamId: 'right', lane: 'center', x: 780, y: 900, vx: 0, vy: 450,
+    radius: 12, mass: 0.45, material: 'glass', color: '#79ef43', speedMultiplier: 1.0, abilities: []
+  });
+  for (let f = 0; f < 25; f++) sim.step(1 / 60);
+  const dmgHeavy = 500 - sim.obstacles[0].hp;
+  const dmgSmall = 500 - sim.obstacles[1].hp;
+  assert.ok(dmgHeavy > dmgSmall * 20, `heavy marble damage (${dmgHeavy.toFixed(2)}) must greatly exceed small marble damage (${dmgSmall.toFixed(2)})`);
+  assert.ok(heavy.inertia > small.inertia * 100, `heavy inertia (${heavy.inertia}) must greatly exceed small inertia (${small.inertia})`);
+  console.log(`  ✔ Heavy damage=${dmgHeavy.toFixed(1)} vs Small damage=${dmgSmall.toFixed(1)}, inertia ratio=${(heavy.inertia / small.inertia).toFixed(0)}:1`);
+}
+
+// 15. Swept Gate Crossing Direction (Upward & Grazing Must Not Trigger)
+console.log('\n▶ Test 15: Swept gate crossing direction rejects upward & grazing passes');
+{
+  const sim = new MarbleLabSimulation({
+    mode: 'multiplication_vs_speed',
+    seed: 7171,
+    gravity: 0,
+    rules: { targetDurationSeconds: 6 }
+  });
+  sim.obstacles.length = 0;
+  sim.gates = [{
+    id: 'test_finish',
+    kind: 'finish',
+    x: 540,
+    y: 1000,
+    width: 400,
+    height: 26,
+    lane: 'center',
+    label: 'FINISH'
+  }];
+  sim.pool.reset();
+  // Ball moving UPWARD across finish gate must NOT trigger finish
+  const upBall = sim.pool.acquire({
+    teamId: 'left', lane: 'center', x: 540, y: 1040, vx: 0, vy: -400,
+    radius: 14, mass: 1.0, material: 'glass', color: '#38bdf8', speedMultiplier: 1.0, abilities: []
+  });
+  for (let f = 0; f < 15; f++) sim.step(1 / 60);
+  assert.strictEqual(upBall.finished, false, 'upward crossing must NOT trigger finish gate');
+
+  // Now move downward across finish gate -> MUST trigger finish
+  upBall.vy = 400;
+  for (let f = 0; f < 20; f++) sim.step(1 / 60);
+  assert.strictEqual(upBall.finished, true, 'downward swept crossing MUST trigger finish gate');
+  console.log('  ✔ Upward crossing rejected, downward swept crossing triggered');
+}
+
+// 16. Fast Rotator Substep Stability & AABB Side Minimum-Penetration Pushout
+console.log('\n▶ Test 16: Fast rotator substep stability & AABB minimum-penetration pushout');
+{
+  const sim = new MarbleLabSimulation({
+    mode: 'giant_vs_swarm',
+    seed: 9191,
+    gravity: 0,
+    rules: { targetDurationSeconds: 6 }
+  });
+  sim.gates.length = 0;
+  sim.obstacles = [
+    { id: 'fast_rot', kind: 'rotator', x: 540, y: 600, length: 220, thickness: 18, angle: 0, angularVelocity: 12.0, restitution: 0.9, lane: 'center' },
+    { id: 'side_bar', kind: 'barrier', x: 540, y: 1100, width: 200, height: 120, hp: 500, maxHp: 500, broken: false, restitution: 0.8, lane: 'center' }
+  ];
+  sim.pool.reset();
+  const bRot = sim.pool.acquire({
+    teamId: 'left', lane: 'center', x: 540, y: 540, vx: 0, vy: 220,
+    radius: 14, mass: 1.0, material: 'glass', color: '#38bdf8', speedMultiplier: 1.0, abilities: []
+  });
+  // Place ball center 3px inside the LEFT face of side_bar (left face at x=440, y=1100)
+  const bSide = sim.pool.acquire({
+    teamId: 'right', lane: 'center', x: 443, y: 1100, vx: 200, vy: 10,
+    radius: 14, mass: 1.0, material: 'glass', color: '#f97316', speedMultiplier: 1.0, abilities: []
+  });
+  sim.step(1 / 60);
+  assert.ok(Number.isFinite(bRot.x) && Number.isFinite(bRot.y), 'fast rotator contact must remain finite');
+  assert.ok(bSide.x <= 440 - bSide.radius + 0.5, `ball inside left face should push out horizontally (x=${bSide.x.toFixed(1)})`);
+  assert.ok(Math.abs(bSide.y - 1100) < 10, `ball inside left face must NOT teleport vertically (y=${bSide.y.toFixed(1)})`);
+  console.log(`  ✔ Fast rotator stable, AABB side pushout horizontal (x=${bSide.x.toFixed(1)}, y=${bSide.y.toFixed(1)})`);
+}
+
 console.log('\n' + '='.repeat(70));
 console.log('🎉 ALL MARBLE LAB PHYSICS TESTS PASSED (100%)');
 console.log('='.repeat(70));

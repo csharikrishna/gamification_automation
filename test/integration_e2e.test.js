@@ -150,6 +150,18 @@ function assertFiniteState(state, mode, maxEntities) {
       `${mode}: NaN/Inf or invalid ball state for ${b.id}`
     );
   }
+  if (Array.isArray(state.obstacles)) {
+    for (const o of state.obstacles) {
+      assert.ok(Number.isFinite(o.x) && Number.isFinite(o.y), `${mode}: NaN/Inf obstacle coords`);
+      if (o.hp !== undefined) assert.ok(Number.isFinite(o.hp), `${mode}: NaN/Inf obstacle hp`);
+    }
+  }
+  if (Array.isArray(state.gates)) {
+    for (const g of state.gates) {
+      assert.ok(Number.isFinite(g.x) && Number.isFinite(g.y), `${mode}: NaN/Inf gate coords`);
+      if (g.width !== undefined) assert.ok(Number.isFinite(g.width), `${mode}: NaN/Inf gate width`);
+    }
+  }
   for (const t of state.teams) {
     assert.ok(
       Number.isFinite(t.metric) && Number.isFinite(t.activeCount) &&
@@ -234,7 +246,8 @@ function runE2E() {
   const { NarrativeDirector } = requireModule('core/narrative/narrative-director.js');
   const { CameraDirector } = requireModule('core/visual/camera-director.js');
   const { FXEngine } = requireModule('core/visual/fx-engine.js');
-  const { MarbleLabRenderer } = requireModule('games/marble-lab/rendering/renderer.js');
+  const { MarbleLabRenderer, computeSafeWorldLayout } = requireModule('games/marble-lab/rendering/renderer.js');
+  const MarbleLabMaterials = requireModule('games/marble-lab/rendering/materials.js');
   const { AudioDirector } = requireModule('core/audio/audio-director.js');
   const { EditorialEngine } = requireModule('core/production/editorial-engine.js');
   const { TimelineExporter } = requireModule('core/production/timeline-exporter.js');
@@ -271,7 +284,7 @@ function runE2E() {
 
     const camera = new CameraDirector();
     const fx = new FXEngine();
-    const renderer = new MarbleLabRenderer({ cameraDirector: camera, fxEngine: fx });
+    const renderer = new MarbleLabRenderer({ cameraDirector: camera, fxEngine: fx, requirePremium: true });
 
     for (let f = 0; f < maxFrames; f++) {
       sim1.step(dt);
@@ -280,11 +293,30 @@ function runE2E() {
       assertFiniteState(state1, mode, specA.rules.maxEntities);
       const ballSnapshot = state1.balls.length > 0 ? { x: state1.balls[0].x, y: state1.balls[0].y } : null;
       renderer.render(mockCtx, state1, { theme: 'dark_arcade' });
+      const dir = camera.getDirective();
+      assert.ok(
+        Number.isFinite(dir.panX) && Number.isFinite(dir.panY) &&
+        Number.isFinite(dir.zoom) && Number.isFinite(dir.shake),
+        `${mode}: camera directive contains NaN/Inf`
+      );
       if (ballSnapshot && state1.balls.length > 0) {
         assert.strictEqual(state1.balls[0].x, ballSnapshot.x, `${mode}: renderer mutated ball x`);
         assert.strictEqual(state1.balls[0].y, ballSnapshot.y, `${mode}: renderer mutated ball y`);
       }
       if (sim1.isFinished() && sim2.isFinished()) break;
+    }
+
+    const rStats = renderer.getStats();
+    assert.ok(rStats.production.frames > 0, `${mode}: renderer recorded 0 frames`);
+    assert.ok(rStats.production.materialDraws > 0, `${mode}: materialDraws must be > 0`);
+    assert.strictEqual(rStats.production.fallbackDraws, 0, `${mode}: fallbackDraws must be 0 in V3`);
+    assert.ok(Object.keys(rStats.production.materialTypes || {}).length > 0, `${mode}: materialTypes diagnostics empty`);
+    assert.ok(Number.isFinite(rStats.production.minScale) && Number.isFinite(rStats.production.maxScale), `${mode}: camera scale diagnostics not finite`);
+    if (typeof camera.getDiagnostics === 'function') {
+      const camDiag = camera.getDiagnostics();
+      assert.ok(camDiag.samples > 0, `${mode}: camera diagnostics samples must be > 0`);
+      assert.ok(Number.isFinite(camDiag.minZoom) && Number.isFinite(camDiag.maxZoom) && camDiag.minZoom <= camDiag.maxZoom, `${mode}: invalid camera zoom diagnostics`);
+      assert.ok(Number.isFinite(camDiag.maxPanX) && Number.isFinite(camDiag.maxPanY), `${mode}: invalid camera pan diagnostics`);
     }
 
     assert.strictEqual(sim1.isFinished(), true, `${mode}: simulation did not finish within ${maxFrames} frames`);
@@ -324,6 +356,88 @@ function runE2E() {
     // 5. Audio Directives
     const audioCues = audioDirector.direct(events, plan, timeline);
     assert.ok(Array.isArray(audioCues) && audioCues.length > 0, `AudioDirector produced no cues for ${mode}`);
+    for (const ac of audioCues) {
+      assert.ok(Number.isFinite(ac.time) && Number.isFinite(ac.intensity), `${mode}: NaN/Inf in audio cue`);
+    }
+  }
+
+  // 5a. V3 Camera Transform & Safe Bounds Verification
+  const camState = { arena: { leftX: 60, rightX: 1020, topY: 280, bottomY: 1740 } };
+  const camNormal = computeSafeWorldLayout(camState, 1080, 1920, { zoom: 1.0, panX: 0, panY: 0 });
+  const camZoomed = computeSafeWorldLayout(camState, 1080, 1920, { zoom: 1.12, panX: 80, panY: -90 });
+  assert.ok(camZoomed.scale > camNormal.scale, 'Camera zoom must increase world layout scale');
+  assert.ok(camZoomed.pan > 0, 'Camera pan must shift world layout');
+  assert.ok(camZoomed.x >= 1080 * 0.045 - 1e-6 && camZoomed.y >= 1920 * 0.23 - 1e-6, 'Camera transform violated top-left safe bounds');
+
+  // 5b. V3 Sprite Cache Hit-Rate Verification (with mock offscreen canvas)
+  let offscreenCreates = 0;
+  let drawImageCalls = 0;
+  const prevDoc = global.document;
+  try {
+    global.document = {
+      createElement(tag) {
+        if (tag === 'canvas') {
+          offscreenCreates++;
+          return { width: 0, height: 0, getContext: () => createMockCanvasContext() };
+        }
+        return {};
+      }
+    };
+    const cacheSpec = ConceptGenerator.generate({ mode: 'multiplication_vs_speed', seed: 1001 });
+    const cacheSim = new MarbleLabAdapter(cacheSpec, cacheSpec.seed);
+    const cacheRenderer = new MarbleLabRenderer({ requirePremium: true });
+    const cacheCtx = createMockCanvasContext();
+    cacheCtx.drawImage = () => { drawImageCalls++; };
+    for (let f = 0; f < 90; f++) {
+      cacheSim.step(1 / 60);
+      cacheRenderer.render(cacheCtx, cacheSim.observe(), { theme: 'dark_arcade' });
+    }
+    const cacheStats = cacheRenderer.getStats();
+    assert.ok(cacheStats.cachedSprites > 0, 'Sprite cache must populate entries when offscreen canvas is available');
+    assert.ok(drawImageCalls > 0, 'Renderer must blit cached marble sprites via drawImage');
+    const hitRate = (drawImageCalls - offscreenCreates) / Math.max(1, drawImageCalls);
+    assert.ok(hitRate >= 0.75, `Sprite cache hit-rate too low: ${(hitRate * 100).toFixed(1)}%`);
+  } finally {
+    if (prevDoc === undefined) delete global.document;
+    else global.document = prevDoc;
+  }
+  assert.ok(MarbleLabMaterials && MarbleLabMaterials.MATERIAL_PRESETS, 'MarbleLabMaterials presets must be exported');
+
+  // 5c. V3 Security & Hygiene Checks (scoped to Marble Lab / V3 modules)
+  const scanDirs = [
+    'games/marble-lab',
+    'core/content',
+    'core/narrative',
+    'core/visual',
+    'core/audio',
+    'core/production'
+  ];
+  const secretPattern = /(?:AIza[0-9A-Za-z_-]{30,}|sk-[0-9A-Za-z]{20,}|ghp_[0-9A-Za-z]{30,}|AKIA[0-9A-Z]{16})/;
+  const dangerousPattern = /\b(?:eval|new\s+Function)\s*\(/;
+  const absWinPathPattern = /['"][A-Za-z]:\\(?:Gamification|Users)/;
+  function walkFiles(dir) {
+    const out = [];
+    if (!fs.existsSync(dir)) return out;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) out.push(...walkFiles(full));
+      else if (entry.name.endsWith('.js')) out.push(full);
+    }
+    return out;
+  }
+  const v3Files = [];
+  for (const relDir of scanDirs) {
+    v3Files.push(...walkFiles(path.join(ROOT, relDir)));
+  }
+  for (const file of walkFiles(path.join(ROOT, 'scripts'))) {
+    if (path.basename(file).includes('marble-lab')) v3Files.push(file);
+  }
+  for (const file of v3Files) {
+    const src = fs.readFileSync(file, 'utf8');
+    const rel = path.relative(ROOT, file);
+    assert.ok(!secretPattern.test(src), `Security hygiene failure: potential secret in ${rel}`);
+    assert.ok(!dangerousPattern.test(src), `Security hygiene failure: eval/Function in ${rel}`);
+    assert.ok(!absWinPathPattern.test(src), `Portability hygiene failure: hardcoded Windows path in ${rel}`);
   }
 
   // 5b. Tie / Draw Invariant (scoringVersion=2) & Tight Entity Cap Invariant

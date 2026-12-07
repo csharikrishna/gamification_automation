@@ -54,7 +54,7 @@
 
   const HOOK_HEADLINES_BY_MODE = Object.freeze({
     multiplication_vs_speed: {
-      unexpected_mechanics: ['CLONING ON HIT', 'EXPONENTIAL CLONING', '1 BALL MULTIPLIES'],
+      unexpected_mechanics: ['CLONING ON HIT', 'CLONES vs TURBO', '{leftCount} STARTING CLONERS'],
       direct_prediction: ['SPEED OR MATH?', 'WHO WINS IN {duration}s?', 'CAN {leftCount} BEAT {rightCount}?']
     },
     giant_vs_swarm: {
@@ -67,7 +67,7 @@
     },
     gravity_vs_chaos: {
       unexpected_mechanics: ['GRAVITY SHIFTS LIVE', 'CHAOS GRAVITY ON', 'SHIFTING PHYSICS'],
-      direct_prediction: ['STEADY OR CHAOS?', 'WHO LAPS FIRST?', 'CAN CHAOS WIN?']
+      direct_prediction: ['STEADY OR CHAOS?', 'MOST LAPS WINS', 'CAN CHAOS WIN?']
     },
     last_marble_standing: {
       unexpected_mechanics: ['SHRINKING DEATH RING', 'NO SECOND CHANCES', 'ARENA CLOSES IN'],
@@ -169,6 +169,22 @@
 
       const left = competitors[0];
       const right = competitors[1];
+      // New generated experiments match starting conditions. Only the declared
+      // gravity law differs; color and labels are cosmetic.
+      if (modeId === 'gravity_vs_chaos' || modeId === 'last_marble_standing') {
+        for (const key of ['initialCount', 'radius', 'mass', 'speedMultiplier']) right[key] = left[key];
+        left.material = right.material = 'glass';
+        if (modeId === 'gravity_vs_chaos') {
+          left.abilities = ['gravity_anchor'];
+          right.abilities = ['chaos_gravity'];
+          left.label = 'STEADY';
+          right.label = 'CHAOS';
+        }
+      }
+      if (modeId === 'giant_vs_swarm') {
+        left.material = 'metal';
+        right.material = 'glass';
+      }
       const vars = {
         leftLabel: left.label,
         rightLabel: right.label,
@@ -223,6 +239,7 @@
           targetDurationSeconds,
           winCondition: modeSpec.winCondition,
           scoringVersion: 2,
+          arenaRevision: 3,
           maxEntities: modeSpec.maxEntities,
           gravityMode: modeSpec.gravityMode,
           gateMode: modeSpec.gateMode,
