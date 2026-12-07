@@ -1,0 +1,48 @@
+'use strict';
+
+// Cheap editorial qualification before spending time on video encoding.
+// Usage: node scripts/qualify-marble-lab.js --mode giant_vs_swarm --seed 2002 --count 12 --profile QUICK
+const fs = require('fs');
+const path = require('path');
+const { parseArgs, runMarbleLabRender } = require('./render-marble-lab');
+const { qualifyCandidates, validateOptions } = require('../games/marble-lab/production/candidate-selector');
+
+function parseQualificationArgs(argv) {
+  const renderArgs = [];
+  let count = 12;
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--count') {
+      const value = argv[++i];
+      if (!value || !/^\d+$/.test(value)) throw new Error('--count requires an integer');
+      count = Number(value);
+    } else {
+      renderArgs.push(argv[i]);
+    }
+  }
+  const options = { ...parseArgs(renderArgs), count };
+  validateOptions(options);
+  return options;
+}
+
+async function main(argv = process.argv.slice(2)) {
+  const options = parseQualificationArgs(argv);
+  const report = await qualifyCandidates(options, runMarbleLabRender);
+  fs.mkdirSync(options.out, { recursive: true });
+  const output = path.join(options.out, 'qualification_' + options.seed + '_' + options.count + '.json');
+  fs.writeFileSync(output, JSON.stringify(report, null, 2) + '\n');
+  console.log('Qualification: ' + report.passedCount + '/' + report.requested + ' passed');
+  console.log('Report: ' + output);
+  if (report.recommendedSeed === null) {
+    console.error('No candidate passed. Revise gameplay or try a different seed range.');
+    process.exitCode = 2;
+    return report;
+  }
+  console.log('Recommended seed: ' + report.recommendedSeed);
+  console.log('Render this seed with --strict-quality, then inspect the video before publishing.');
+  return report;
+}
+
+if (require.main === module) {
+  main().catch(error => { console.error(error.message); process.exitCode = 1; });
+}
+module.exports = { parseQualificationArgs, main };

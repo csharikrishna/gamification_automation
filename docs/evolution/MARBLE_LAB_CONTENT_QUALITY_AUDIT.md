@@ -175,3 +175,7 @@ Executed actual fetched modules with an in-memory CommonJS loader, not the full 
   }
 ]
 ```
+
+## Candidate qualification before encoding
+
+Run `npm run qualify:marble-lab -- --mode giant_vs_swarm --seed 2002 --count 12 --profile QUICK`. This runs the existing pipeline in dry-run mode for a bounded seed range, records failures, excludes draws and recommends only a passing candidate. A report with no passing candidate is a real failure (exit 2), not a request to invent a winner. Render the selected seed with `--strict-quality`, inspect frames and audio, then publish manually. Scores are transparent editorial heuristics, not a viewer-retention model.

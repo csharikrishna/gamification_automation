@@ -106,3 +106,60 @@ test('well-paced synthetic event sequence passes editorial preflight', () => {
   });
   assert.equal(report.passed, true);
 });
+
+const { qualifyCandidates, validateOptions } = require('../games/marble-lab/production/candidate-selector');
+
+test('generated timed lap scoring agrees with completed lap count', () => {
+  const concept = ConceptGenerator.generate({ mode: 'multiplication_vs_speed', seed: 1001, durationProfile: 'QUICK' });
+  const game = new MarbleLabAdapter({ conceptSpec: concept, seed: concept.seed, mode: concept.mode });
+  while (!game.isFinished()) game.step(1 / 60);
+  const state = game.observe();
+  assert.equal(state.winCondition, 'most_laps');
+  for (const team of state.teams) assert.equal(team.metric, team.finishedCount);
+  assert.equal(game.getResult().winningScore, Math.max(...state.teams.map(team => team.finishedCount)));
+});
+
+test('generated giant scoring conserves barrier damage', () => {
+  const concept = ConceptGenerator.generate({ mode: 'giant_vs_swarm', seed: 2002, durationProfile: 'QUICK' });
+  const game = new MarbleLabAdapter({ conceptSpec: concept, seed: concept.seed, mode: concept.mode });
+  while (!game.isFinished()) game.step(1 / 60);
+  const state = game.observe();
+  const removed = state.obstacles.filter(o => o.kind === 'barrier').reduce((sum, o) => sum + o.maxHp - o.hp, 0);
+  const credited = state.teams.reduce((sum, t) => sum + t.metric, 0);
+  assert.ok(Math.abs(removed - credited) <= 0.2);
+});
+
+function planFixture(seed, passed, draw = false) {
+  return {
+    conceptSpec: { seed }, outputDuration: 14,
+    result: { isFinished: true, winnerId: draw ? null : 'left', winner: draw ? null : 'Left', isDraw: draw },
+    qualityReport: {
+      profile: 'QUICK', passed,
+      metrics: { outputDuration: 14, firstPayoffSeconds: passed ? 1 : 0.1, longestGapSeconds: 1, marginRatio: 0.1 },
+      issues: passed ? [] : [{ code: 'TOO_SHORT', severity: 'warning' }]
+    }
+  };
+}
+
+test('candidate selection never recommends a rejected candidate or a draw', async () => {
+  const report = await qualifyCandidates({ seed: 10, count: 4, profile: 'QUICK' }, async opts => {
+    assert.equal(opts.dryRun, true);
+    assert.equal(opts.strictQuality, false);
+    if (opts.seed === 13) throw new Error('fixture failure');
+    return planFixture(opts.seed, opts.seed !== 10, opts.seed === 11);
+  });
+  assert.equal(report.recommendedSeed, 12);
+  assert.equal(report.passedCount, 1);
+  assert.ok(report.candidates.some(c => c.issues.some(i => i.code === 'PLANNING_FAILED')));
+});
+
+test('candidate selection returns no recommendation when everything fails', async () => {
+  const report = await qualifyCandidates({ seed: 5, count: 2 }, async opts => planFixture(opts.seed, false));
+  assert.equal(report.recommendedSeed, null);
+  assert.equal(report.passedCount, 0);
+});
+
+test('candidate selection has bounded deterministic seed range', () => {
+  assert.throws(() => validateOptions({ count: 101 }), /Candidate count/);
+  assert.throws(() => validateOptions({ seed: 0xffffffff, count: 2 }), /overflow/);
+});
