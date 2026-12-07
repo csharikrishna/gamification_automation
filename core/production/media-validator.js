@@ -165,15 +165,18 @@ class MediaValidator {
 
     // 3. Measure Integrated Loudness (EBU R128)
     let loudnessLufs = null;
+    let truePeakDbtp = null;
     let loudnessStatus = 'NOT_MEASURED';
     try {
       const loudRes = spawnSync(
         'ffmpeg',
-        ['-i', filePath, '-filter:a', 'ebur128', '-f', 'null', '-'],
+        ['-i', filePath, '-filter:a', 'ebur128=peak=true:framelog=verbose', '-f', 'null', '-'],
         { encoding: 'utf8' }
       );
       const loudMatch = (loudRes.stderr || '').match(/Integrated loudness:\s+I:\s+([-0-9.]+)\s+LUFS/i);
-      if (loudMatch) {
+      const peakMatch = (loudRes.stderr || '').match(/True peak:\s+Peak:\s+([-0-9.]+)\s+dBFS/i);
+      if (peakMatch) truePeakDbtp = Number(peakMatch[1]);
+      if (loudMatch && loudRes.status === 0) {
         loudnessLufs = parseFloat(loudMatch[1]);
         loudnessStatus = 'MEASURED';
       }
@@ -195,6 +198,7 @@ class MediaValidator {
       audioRate,
       audioChannels,
       loudnessLufs,
+      truePeakDbtp,
       loudnessStatus
     };
   }
@@ -290,6 +294,9 @@ class MediaValidator {
       throw new Error(`Media validation failed: Audio loudness could not be measured via EBU R128.`);
     }
 
+    if (expected.requireTruePeak && (!Number.isFinite(info.truePeakDbtp) || info.truePeakDbtp > -1)) {
+      throw new Error('Media validation failed: missing true peak or peak above -1 dBTP');
+    }
     const sha256 = await this.calculateSha256(filePath);
 
     return {
@@ -311,6 +318,7 @@ class MediaValidator {
       audioRate: info.audioRate,
       audioChannels: info.audioChannels,
       loudnessLufs: info.loudnessLufs,
+      truePeakDbtp: info.truePeakDbtp,
       loudnessStatus: info.loudnessStatus,
       sha256,
       bitstreamVerified: true

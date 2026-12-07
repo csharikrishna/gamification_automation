@@ -761,7 +761,7 @@
       const vn = b.vx * nx + b.vy * ny;
       if (vn < 0) {
         const impactSpeed = DetMath.abs(vn);
-        const crusherMult = b.abilities.includes('barrier_crusher') ? 2.2 : 1.0;
+        const crusherMult = (b.abilities.includes('barrier_crusher') || b.abilities.includes('barrier_crush')) ? 2.2 : 1.0;
         const rawDamage = (b.mass * impactSpeed * crusherMult) / 320;
         const damageScoring = this.winCondition === 'barrier_damage' || this.winCondition === 'score_threshold';
         const dmg = damageScoring ? DetMath.max(0.25, Math.round(rawDamage * 10) / 10) : DetMath.max(0.5, rawDamage);
@@ -797,7 +797,7 @@
           bar.broken = true;
           const team = this._teamMap.get(b.teamId);
           if (team && this.winCondition !== 'barrier_damage') team.score += 15;
-          const damp = b.abilities.includes('barrier_crusher') ? 0.86 : 0.72;
+          const damp = (b.abilities.includes('barrier_crusher') || b.abilities.includes('barrier_crush')) ? 0.86 : 0.72;
           b.vx *= damp;
           b.vy *= damp;
           this.emitEvent('barrier_break', {
@@ -1266,6 +1266,10 @@
           color: t.color,
           lane: t.lane,
           initialCount: t.initialCount,
+          radius: t.radius,
+          mass: t.mass,
+          speedMultiplier: t.speedMultiplier,
+          material: t.material,
           abilities: t.abilities.slice(),
           metric: this._getTeamMetric(t),
           activeCount: t.activeCount,

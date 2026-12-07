@@ -382,7 +382,7 @@
 
     // 4. Subtle rotation cue (deterministic from position + id, zero sim mutation)
     if (r >= 9 && preset.rotationCueAlpha > 0) {
-      const phase = ((x * 0.055 + y * 0.042) + ((ball.id || 0) * 1.37)) % (Math.PI * 2);
+      const phase = Number.isFinite(ball.angle) ? ball.angle : ((ball.id || 0) * 1.37) % (Math.PI * 2);
       const cueOrbit = r * 0.46;
       const cueX = x + Math.cos(phase) * cueOrbit;
       const cueY = y + Math.sin(phase) * cueOrbit;

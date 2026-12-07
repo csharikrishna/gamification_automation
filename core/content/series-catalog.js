@@ -250,13 +250,13 @@
 
     last_marble_standing: {
       id: 'last_marble_standing',
-      name: 'Last Marble Standing',
+      name: 'Survival Arena',
       series: 'last_one_standing',
-      description: 'Progressive elimination hazards and a shrinking safe zone leave only one survivor.',
+      description: 'Two teams compete to retain the most survivors inside a shrinking safe zone.',
       winCondition: 'last_standing',
       defaultDurationProfile: 'EXTENDED',
       gravityMode: 'normal',
-      gateMode: 'narrowing',
+      gateMode: 'standard',
       comebackThreshold: null,
       maxEntities: 160,
       competitorArchetypes: [

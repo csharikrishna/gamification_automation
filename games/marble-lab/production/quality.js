@@ -25,7 +25,8 @@ function evaluateQuality({ concept = {}, events = [], result = null, timeline = 
   const validEvents = events.filter(event => event && Number.isFinite(event.time));
   const finish = validEvents.find(event => event.type === 'finish');
   const profile = String(timeline.durationProfile || concept.rules?.durationProfile || 'STANDARD').toUpperCase();
-  const minimum = PROFILE_MIN[profile] || PROFILE_MIN.STANDARD;
+  const v3 = concept.rules?.arenaRevision === 3;
+  const minimum = v3 && profile === 'QUICK' ? 11.5 : (PROFILE_MIN[profile] || PROFILE_MIN.STANDARD);
   const maximum = PROFILE_MAX[profile] || PROFILE_MAX.STANDARD;
   const validDuration = Number.isFinite(outputDuration) && outputDuration > 0;
   if (!validDuration) add('INVALID_DURATION', 'Output duration must be finite and positive', 'error');
@@ -66,12 +67,15 @@ function evaluateQuality({ concept = {}, events = [], result = null, timeline = 
   const right = result?.losingScore;
   const marginRatio = Number.isFinite(left) && Number.isFinite(right)
     ? Math.abs(left - right) / Math.max(1, Math.abs(left), Math.abs(right)) : null;
-  if (concept?.rules?.winCondition !== 'last_standing' && marginRatio !== null && marginRatio > 0.85) {
+  const limit = v3 ? ({ giant_vs_swarm: 0.55, multiplication_vs_speed: 0.55,
+    gravity_vs_chaos: 0.65, comeback_machine: 0.60, impossible_gate: 0.65 }[concept.mode] ?? 0.65) : 0.85;
+  if (concept?.rules?.winCondition !== 'last_standing' && marginRatio !== null && marginRatio > limit) {
     add('ONE_SIDED', 'Final score is highly one-sided; consider another concept or seed, not a fabricated reversal.');
   }
   if (Number.isFinite(left) && Number.isFinite(right) && left <= 0 && right <= 0) {
     add('ZERO_SCORE_STALL', 'Both competitors finished with zero score; race stalled.', 'error');
   }
+  if (v3 && result?.isDraw) add('DRAW', 'Winner-reveal format ended in a draw.');
   if (moments.length < 3) {
     add('LOW_EVENT_DENSITY', 'Race has fewer than three meaningful gameplay events.');
   }
@@ -101,6 +105,8 @@ function evaluateQuality({ concept = {}, events = [], result = null, timeline = 
       finishSeconds,
       longestGapSeconds: Number(longestGap.toFixed(3)),
       marginRatio,
+      marginLimit: limit,
+      minimumDurationSeconds: minimum,
       leadChanges,
       meaningfulEventCount: moments.length,
       eventCounts

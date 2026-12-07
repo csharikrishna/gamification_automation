@@ -307,15 +307,18 @@
         giant_vs_swarm: 'GIANT vs SWARM',
         split_vs_shield: 'SPLIT vs SHIELD',
         gravity_vs_chaos: 'GRAVITY vs CHAOS',
-        last_marble_standing: 'LAST MARBLE STANDING',
+        last_marble_standing: 'SURVIVAL ARENA',
         comeback_machine: 'CAN THE UNDERDOG WIN?',
         impossible_gate: 'THE SHRINKING GATE',
         one_life_challenge: 'ONE LIFE ONLY'
       };
       const result = state.result || {};
       const winner = teams.find(team => team.id === result.winnerId);
+      const videoTime = Number.isFinite(opts.videoTime) ? opts.videoTime : state.simTime;
+      const opening = !done && videoTime < 2.2;
       const headline = done ? (winner ? winner.label + ' WINS' : 'DRAW')
-        : (modeTitles[state.mode] || concept.openingHook?.headline || 'WHO WINS?');
+        : (opening && concept.openingHook?.headline ? concept.openingHook.headline
+          : modeTitles[state.mode] || 'WHO WINS?');
       ctx.save();
       this._fitText(ctx, headline, center, y + 6, width, 60, 34,
         done && winner ? winner.color : tok.textPrimary);
@@ -379,7 +382,6 @@
         : state.winCondition === 'score_threshold' ? '1 / BALL  •  15 / BARRIER'
         : '1 / BALL  •  10 / FINISH';
       if (state.mode === 'impossible_gate') rule = 'FIRST TO ' + state.finishTarget + ' FINISHERS';
-      const videoTime = Number.isFinite(opts.videoTime) ? opts.videoTime : state.simTime;
       const counts = teams.map(team => team.initialCount).join(' vs ');
       const clock = remaining.toFixed(1) + 's LEFT';
       const status = done ? 'FINAL RESULT' : videoTime < 2.2 ? 'START: ' + counts + '  •  ' + clock :

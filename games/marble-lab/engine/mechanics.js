@@ -441,7 +441,8 @@
     const hazards = [];
 
     // Build peg grid / rotating bars / breakable barriers
-    const pegRows = mode === 'last_marble_standing' ? 4 : 6;
+    const v3 = rules.arenaRevision === 3;
+    const pegRows = v3 && mode === 'giant_vs_swarm' ? 0 : mode === 'last_marble_standing' ? 4 : 6;
     const startPegY = arena.topY + 170;
     const rowSpacing = 175;
 
@@ -453,7 +454,7 @@
           const minX = side === 0 ? arena.leftX + 55 : arena.centerX + 55;
           const maxX = side === 0 ? arena.centerX - 55 : arena.rightX - 55;
           const step = (maxX - minX) / (cols - 1);
-          const offset = (r % 2 === 1) ? step * 0.35 : 0;
+          const offset = (r % 2 === 1 && !(v3 && mode === 'gravity_vs_chaos')) ? step * 0.35 : 0;
           for (let c = 0; c < cols; c++) {
             const px = DetMath.clamp(minX + c * step + (c === cols - 1 ? -offset * 0.5 : offset * 0.5), minX, maxX);
             obstacles.push({
@@ -517,8 +518,29 @@
       });
     }
 
+    // For a controlled gravity experiment, both lanes have the same geometry.
+    if (v3 && mode === 'gravity_vs_chaos') {
+      for (const ob of obstacles.filter(o => o.kind === 'rotator')) {
+        obstacles.push({ ...ob, id: ob.id + '_matched', x: ob.x - 480, lane: 'left' });
+      }
+    }
+
     // Breakable barriers for giant_vs_swarm or breakable gateMode
-    if (mode === 'giant_vs_swarm' || rules.gateMode === 'breakable') {
+    if (v3 && mode === 'giant_vs_swarm') {
+      // A fortress of individual blocks rather than three thin full-width bars.
+      // Keep a gap wide enough for the titan at alternating sides. Both teams
+      // can damage the same physical blocks, and every removed HP is scored.
+      for (let row = 0; row < 3; row++) {
+        const y = 690 + row * 350;
+        const start = row % 2 === 0 ? 255 : 185;
+        for (let col = 0; col < 4; col++) {
+          const hp = 65 + row * 15;
+          obstacles.push({ id: 'fortress_' + row + '_' + col, kind: 'barrier',
+            x: start + col * 175, y, width: 166, height: 48, hp, maxHp: hp,
+            broken: false, restitution: 0.64, lane: 'center' });
+        }
+      }
+    } else if (mode === 'giant_vs_swarm' || rules.gateMode === 'breakable') {
       const barrierYs = [720, 1080, 1440];
       for (let i = 0; i < barrierYs.length; i++) {
         obstacles.push({
@@ -555,7 +577,7 @@
           label: 'NARROWING GATE'
         });
       }
-    } else if (arena.splitLanes) {
+    } else if (arena.splitLanes && !(v3 && mode === 'gravity_vs_chaos')) {
       const gateYs = rules.scoringVersion === 2 && (mode === 'multiplication_vs_speed' || mode === 'comeback_machine') ? [520, 920, 1320] : [640, 1020, 1380];
       for (let i = 0; i < gateYs.length; i++) {
         const leftMult = mode === 'multiplication_vs_speed' || mode === 'comeback_machine';

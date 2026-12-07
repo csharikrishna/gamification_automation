@@ -186,6 +186,7 @@
         }
       }
 
+      if (opts.requirePremium) throw new Error('MarbleLabRenderer is required for production');
       // Minimal deterministic fallback renderer when MarbleLabRenderer is not loaded
       const state = this.observe();
       const w = state.arena ? state.arena.width : DEFAULT_ARENA_WIDTH;

@@ -12,6 +12,7 @@
     browserScripts: [
       'engine/mechanics.js',
       'engine/simulation.js',
+      'rendering/materials.js',
       'rendering/renderer.js',
       'game-adapter.js'
     ],

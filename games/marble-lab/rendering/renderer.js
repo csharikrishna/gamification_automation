@@ -145,11 +145,44 @@
     }
   };
 
+  // Camera coordinates are world-space. Project them into the reserved
+  // gameplay viewport, not the full canvas. Clamp the *applied* transform,
+  // including pan, so that HUD, platform controls and the arena never overlap.
+  function computeSafeWorldLayout(state, w, h, directive = {}) {
+    const a = state.arena || {};
+    const left = (a.leftX ?? 60) - 12;
+    const top = (a.topY ?? 280) - 12;
+    const right = (a.rightX ?? 1020) + 12;
+    const bottom = (a.bottomY ?? 1740) + 12;
+    const vw = w * 0.81, vh = h * 0.59;
+    const vx = w * 0.045, vy = h * 0.23;
+    const aw = right - left, ah = bottom - top;
+    const fit = Math.min(vw / aw, vh / ah);
+    const base = fit * 0.92;
+    const finite = (value, fallback) => Number.isFinite(value) ? value : fallback;
+    const scale = Math.min(fit, base * clamp(finite(directive.zoom, 1), 0.96, 1.22));
+    const centeredX = vx + (vw - aw * scale) / 2;
+    const centeredY = vy + (vh - ah * scale) / 2;
+    const x = clamp(centeredX + finite(directive.panX, 0) * scale, vx, vx + vw - aw * scale);
+    const y = clamp(centeredY + finite(directive.panY, 0) * scale, vy, vy + vh - ah * scale);
+    return { left, top, scale, x, y, relativeZoom: scale / base,
+      pan: Math.hypot(x - centeredX, y - centeredY) };
+  }
+
   class MarbleLabRenderer {
     constructor(options = {}) {
       if (!_CameraDirector || !_FXEngine || !_HUDRenderer) {
         throw new Error('[MarbleLabRenderer] Missing required visual dependencies (CameraDirector, FXEngine, HUDRenderer).');
       }
+      // Resolve at instance creation as well as module initialization, so the
+      // studio can recover from a lazy load. Production still checks ordering.
+      _Materials = _Materials || (root && root.MarbleLabMaterials);
+      this.requirePremium = options.requirePremium === true;
+      if (this.requirePremium && !_Materials?.drawMarble) {
+        throw new Error('Premium marble materials are required for production');
+      }
+      this._diagnostics = { frames: 0, materialDraws: 0, fallbackDraws: 0,
+        cameraFrames: 0, minScale: null, maxScale: null, maxPan: 0, materialTypes: {} };
       this._eventCursor = 0;
       this._lastVisualEvent = new Map();
       this._impactFlashes = new Map();
@@ -183,6 +216,8 @@
     }
 
     reset() {
+      this._diagnostics = { frames: 0, materialDraws: 0, fallbackDraws: 0,
+        cameraFrames: 0, minScale: null, maxScale: null, maxPan: 0, materialTypes: {} };
       this._eventCursor = 0;
       this._lastVisualEvent.clear();
       this._impactFlashes.clear();
@@ -197,7 +232,8 @@
         theme: this.theme,
         camera: this.cameraDirector.getDirective(),
         fx: this.fxEngine.getActiveCounts(),
-        cachedSprites: this._spriteCache ? this._spriteCache.size : 0
+        cachedSprites: this._spriteCache ? this._spriteCache.size : 0,
+        production: JSON.parse(JSON.stringify(this._diagnostics))
       };
     }
 
@@ -226,8 +262,14 @@
       this._drawBackground(ctx, w, h, tok);
 
       // 2. Camera Director update & mobile-first safe framing
-      this.cameraDirector.update(simState, dt);
-      const layout = this._worldLayout(simState, w, h);
+      const directive = this.cameraDirector.update(simState, dt);
+      const layout = this._worldLayout(simState, w, h, directive);
+      const proof = this._diagnostics;
+      proof.frames++;
+      if (Math.abs(layout.relativeZoom - 1) > 0.001 || layout.pan > 0.5) proof.cameraFrames++;
+      proof.minScale = proof.minScale === null ? layout.scale : Math.min(proof.minScale, layout.scale);
+      proof.maxScale = proof.maxScale === null ? layout.scale : Math.max(proof.maxScale, layout.scale);
+      proof.maxPan = Math.max(proof.maxPan, layout.pan);
       ctx.save();
       ctx.translate(layout.x, layout.y);
       ctx.scale(layout.scale, layout.scale);
@@ -266,20 +308,8 @@
       });
     }
 
-    _worldLayout(state, w, h) {
-      const a = state.arena || {};
-      const left = a.leftX ?? 60;
-      const top = a.topY ?? 280;
-      const right = a.rightX ?? 1020;
-      const bottom = a.bottomY ?? 1740;
-      const scale = Math.min((w * 0.82) / (right - left), (h * 0.63) / (bottom - top));
-      return {
-        left,
-        top,
-        scale,
-        x: w * 0.045 + (w * 0.82 - (right - left) * scale) / 2,
-        y: h * 0.19 + (h * 0.63 - (bottom - top) * scale) / 2
-      };
+    _worldLayout(state, w, h, directive = {}) {
+      return computeSafeWorldLayout(state, w, h, directive);
     }
 
     _decayImpacts(dt) {
@@ -954,12 +984,18 @@
         if (!b || b.eliminated) continue;
 
         if (_Materials && typeof _Materials.drawMarble === 'function') {
+          const material = _Materials.resolveBallMaterial(b, teamMap);
+          this._diagnostics.materialDraws++;
+          this._diagnostics.materialTypes[material] = (this._diagnostics.materialTypes[material] || 0) + 1;
           _Materials.drawMarble(ctx, b, {
+            material,
             themeName,
             teamMap,
             spriteCache: this._spriteCache
           });
         } else {
+          if (this.requirePremium) throw new Error('Premium material draw unavailable');
+          this._diagnostics.fallbackDraws++;
           // Lightweight fallback when MarbleLabMaterials is not loaded
           const r = b.radius || 14;
           const color = b.color || '#c084fc';
@@ -1001,6 +1037,6 @@
     window.MarbleLabRenderer = MarbleLabRenderer;
   }
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { MarbleLabRenderer };
+    module.exports = { MarbleLabRenderer, computeSafeWorldLayout };
   }
 })(typeof globalThis !== 'undefined' ? globalThis : this);

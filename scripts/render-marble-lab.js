@@ -27,11 +27,11 @@ const DEFAULT_FPS = 60;
 const DEFAULT_JPEG_QUALITY = 0.84;
 const POST_FINISH_HOLD_SECONDS = 0.75;
 const REPLAY_TICK_EPSILON = 1e-8;
-const MATERIALS_REL_PATH = 'games/marble-lab/rendering/materials.js';
+const { buildRenderEvidence, sourceIdentity } = require('../games/marble-lab/production/render-evidence');
 
 const AUDIO_MASTER_FILTER =
   'acompressor=threshold=0.125:ratio=3:attack=4:release=120:makeup=1,' +
-  'loudnorm=I=-12:TP=-2:LRA=11,volume=1.6dB,aresample=192000,' +
+  'loudnorm=I=-13:TP=-2:LRA=11,aresample=192000,' +
   'alimiter=limit=0.7:attack=1:release=40:level=false,aresample=48000';
 
 function parseArgs(argv = process.argv.slice(2)) {
@@ -225,6 +225,7 @@ async function runMarbleLabRender(options = {}) {
   if (!Number.isFinite(opts.quality) || opts.quality <= 0 || opts.quality > 1) throw new Error('quality must be in (0, 1]');
   fs.mkdirSync(opts.out, { recursive: true });
 
+  const identity = opts.dryRun ? null : sourceIdentity(path.resolve(__dirname, '..'));
   const ConceptGenerator = loadConceptGenerator();
   const MarbleLabAdapter = loadMarbleLabAdapter();
   const NarrativeDirector = loadNarrativeDirector();
@@ -365,12 +366,11 @@ async function runMarbleLabRender(options = {}) {
     await page.setCacheEnabled(false);
     await page.goto(`http://127.0.0.1:${srv.port}/index.html`, { waitUntil: 'domcontentloaded' });
 
-    if (fs.existsSync(path.join(rootDir, MATERIALS_REL_PATH))) {
-      const hasMaterials = await page.evaluate(() => typeof window.MarbleLabMaterials !== 'undefined');
-      if (!hasMaterials) {
-        await page.addScriptTag({ url: `/${MATERIALS_REL_PATH}` });
-      }
-    }
+    // The official manifest must load materials before the renderer. No
+    // late-script fallback is permitted in the production renderer.
+    const ready = await page.evaluate(() => !!window.MarbleLabMaterials?.drawMarble &&
+      !!window.MarbleLabRenderer && !!window.TimelineExporter?.videoTimeToSimTime);
+    if (!ready) throw new Error('Browser production dependencies missing: check games:sync');
 
     const browserProof = await page.evaluate(async (cfg, tl, frameCount, outFps, jpegQual, renderTheme, outW, outH, tickEps) => {
       if (document.fonts && document.fonts.load) {
@@ -394,7 +394,7 @@ async function runMarbleLabRender(options = {}) {
         if (window.TimelineExporter && typeof window.TimelineExporter.videoTimeToSimTime === 'function') {
           return Math.min(tl.totalSimSeconds, window.TimelineExporter.videoTimeToSimTime(tl, videoTime));
         }
-        return Math.min(tl.totalSimSeconds, Math.max(0, videoTime));
+        throw new Error('Canonical TimelineExporter is unavailable in browser');
       };
 
       // Editorial speed changes alter presentation time, never physics dt.
@@ -409,7 +409,7 @@ async function runMarbleLabRender(options = {}) {
           game.step(baseDt);
           ticks++;
         }
-        game.render(ctx, { theme: renderTheme, timeline: tl, videoTime: f * baseDt, dt: baseDt });
+        game.render(ctx, { theme: renderTheme, timeline: tl, videoTime: f * baseDt, dt: baseDt, requirePremium: true });
 
         const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', jpegQual));
         if (!blob) throw new Error('Canvas frame encoding failed');
@@ -426,6 +426,7 @@ async function runMarbleLabRender(options = {}) {
       const digest = await crypto.subtle.digest('SHA-256', bytes);
       return {
         result: game.getResult(),
+        renderer: game.renderer?.getStats?.() || null,
         eventHash: Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')
       };
     }, adapterConfig, timeline, totalOutputFrames, fps, opts.quality, opts.theme, OUTPUT_WIDTH, OUTPUT_HEIGHT, REPLAY_TICK_EPSILON);
@@ -435,6 +436,12 @@ async function runMarbleLabRender(options = {}) {
     const expectedHash = createHash('sha256').update(JSON.stringify(events)).digest('hex');
     if (browserProof.eventHash !== expectedHash || JSON.stringify(browserProof.result) !== JSON.stringify(result)) {
       throw new Error('Browser replay differs from planning simulation; refusing to export mismatched audio or outcome');
+    }
+
+    const renderStats = browserProof.renderer?.production;
+    if (!renderStats || renderStats.frames !== totalOutputFrames || !renderStats.materialDraws ||
+        renderStats.fallbackDraws !== 0 || !browserProof.renderer.cachedSprites) {
+      throw new Error('Production material rendering proof missing or fallback detected');
     }
 
     if (!opts.noAudio) {
@@ -456,13 +463,18 @@ async function runMarbleLabRender(options = {}) {
       targetDuration: frameDuration,
       durationTolerance: 0.15,
       minFrames: totalOutputFrames,
-      requireLoudness: !opts.noAudio
+      requireLoudness: !opts.noAudio,
+      requireTruePeak: !opts.noAudio
     });
 
     if (validation.exactFrameCount !== totalOutputFrames) throw new Error('Unexpected decoded frame count');
     fs.renameSync(atomicFinalPath, finalMp4Path);
     validation.filePath = finalMp4Path;
     const reportPath = path.join(opts.out, `${baseName}_report.json`);
+    const evidencePath = path.join(opts.out, `${baseName}_evidence.json`);
+    const evidence = buildRenderEvidence({ identity, conceptSpec, adapterConfig, events, result, timeline,
+      qualityReport, validation, browserProof, fps, frameCount: totalOutputFrames, theme: opts.theme });
+    fs.writeFileSync(evidencePath, JSON.stringify(evidence, null, 2) + '\n');
     fs.writeFileSync(reportPath, JSON.stringify({
       conceptId: conceptSpec.id,
       mode: opts.mode,
@@ -475,11 +487,14 @@ async function runMarbleLabRender(options = {}) {
       qualityPath,
       qualityReport,
       replayVerified: true,
+      evidencePath,
+      result,
+      conceptSpec,
       validation
     }, null, 2));
 
     console.log(`✅ Render & validation passed: ${finalMp4Path} (${validation.fileSizeMb} MB)`);
-    return { mp4Path: finalMp4Path, timelinePath, reportPath, validation, timeline };
+    return { mp4Path: finalMp4Path, timelinePath, reportPath, evidencePath, validation, timeline };
   } finally {
     if (ffmpegProc && ffmpegProc.exitCode === null && ffmpegProc.signalCode === null) {
       try { ffmpegProc.stdin.destroy(); } catch (e) {}
