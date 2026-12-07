@@ -37,7 +37,7 @@
       name: 'Multiplication vs Speed',
       series: 'impossible_races',
       description: 'One multiplying marble faces a swarm of ultra-fast non-multiplying racers.',
-      winCondition: 'highest_count',
+      winCondition: 'most_laps',
       defaultDurationProfile: 'QUICK',
       gravityMode: 'normal',
       gateMode: 'standard',
@@ -64,8 +64,8 @@
         }
       ],
       premiseTemplates: [
-        '{leftCount} {leftLabel} doubles on impact against {rightCount} relentless {rightLabel}.',
-        'Can exponential cloning overtake {rightCount} {rightLabel} before the clock hits zero?',
+        '{leftCount} {leftLabel} can clone while {rightCount} {rightLabel} race for laps.',
+        'Can cloning beat {rightCount} {rightLabel} in completed laps before time runs out?',
         '{leftLabel} starts alone vs {rightCount} {rightLabel} at {rightSpeed}x speed.'
       ],
       curiosityQuestions: [
@@ -91,7 +91,7 @@
       name: 'Giant vs Swarm',
       series: 'physics_experiments',
       description: 'A single massive high-momentum titan battles a dense swarm of tiny marbles.',
-      winCondition: 'score_threshold',
+      winCondition: 'barrier_damage',
       defaultDurationProfile: 'STANDARD',
       gravityMode: 'normal',
       gateMode: 'breakable',
@@ -123,7 +123,7 @@
         'Can {rightCount} {rightLabel} outscore a single {leftRadius}px {leftLabel}?'
       ],
       curiosityQuestions: [
-        'Does one giant wrecking ball beat 80 tiny marbles?',
+        'Can one giant do more barrier damage than {rightCount} tiny marbles?',
         'What happens when mass collides with sheer numbers?',
         'Can the swarm chip the barrier faster than the Titan crushes it?'
       ],
@@ -145,7 +145,7 @@
       name: 'Split vs Shield',
       series: 'physics_experiments',
       description: 'Splitter marbles divide on collision against armored shield-bearing contenders.',
-      winCondition: 'highest_count',
+      winCondition: 'last_standing',
       defaultDurationProfile: 'STANDARD',
       gravityMode: 'normal',
       gateMode: 'standard',
@@ -199,7 +199,7 @@
       name: 'Gravity vs Chaos',
       series: 'physics_experiments',
       description: 'Steady-gravity racers compete against alternating/chaotic gravity & rotating obstacles.',
-      winCondition: 'first_to_finish',
+      winCondition: 'most_laps',
       defaultDurationProfile: 'STANDARD',
       gravityMode: 'chaos',
       gateMode: 'standard',
@@ -222,7 +222,7 @@
           radiusRange: [12, 14],
           massRange: [0.9, 1.2],
           speedMultiplierRange: [1.2, 1.5],
-          abilities: ['gravity_chaos', 'spin_boost']
+          abilities: ['chaos_gravity', 'spin_boost']
         }
       ],
       premiseTemplates: [
@@ -307,7 +307,7 @@
       name: 'Comeback Machine',
       series: 'impossible_races',
       description: 'Falling behind triggers an emergency multiplier and speed surge at the comeback threshold.',
-      winCondition: 'highest_count',
+      winCondition: 'most_laps',
       defaultDurationProfile: 'STANDARD',
       gravityMode: 'normal',
       gateMode: 'standard',
@@ -335,8 +335,8 @@
       ],
       premiseTemplates: [
         '{leftLabel} starts down {leftCount} to {rightCount} — until the Comeback Machine activates.',
-        'Fall below 35% and trigger an unstoppable surge: {leftLabel} vs {rightLabel}.',
-        'The bigger the lead, the harder the {leftLabel} comeback hits.'
+        'Fall 35% behind on laps to activate a one-time boost: {leftLabel} vs {rightLabel}.',
+        'Can a one-time boost help {leftLabel} catch up before time runs out?'
       ],
       curiosityQuestions: [
         'Can the Comeback Machine erase a {rightCount}-marble lead?',
@@ -349,7 +349,7 @@
       ],
       revealStyles: ['comeback_surge_climax', 'lead_change_freeze', 'photo_finish_counter'],
       replayPrompts: [
-        'Watch the comeback bar hit 35% — everything flips in 2 seconds!',
+        'Watch whether the one-time comeback boost changes the race!',
         'Did you doubt the underdog? Rewatch the surge!',
         'Spot the exact frame the lead changed.'
       ],
@@ -425,7 +425,7 @@
         {
           id: 'left',
           labelPool: ['SURVIVOR A', 'GOLD RUNNER', 'GHOST', 'ACE'],
-          initialCountRange: [1, 3],
+          initialCountRange: [8, 12],
           radiusRange: [13, 16],
           massRange: [1.1, 1.4],
           speedMultiplierRange: [1.25, 1.5],

@@ -38,10 +38,11 @@
       this.durationSeconds = config.durationSeconds || rules.targetDurationSeconds || this.modeDef.defaultDuration || 18;
       this.maxEntities = rules.maxEntities || config.maxEntities || 240;
       this.winCondition = rules.winCondition || this.modeDef.winCondition || 'highest_count';
+      this.scoringVersion = rules.scoringVersion === 2 ? 2 : 1;
       this.gravityMode = rules.gravityMode || this.modeDef.gravityMode || 'normal';
       this.comebackThreshold = rules.comebackThreshold != null ? rules.comebackThreshold : (this.modeDef.comebackThreshold || 4);
 
-      this.baseGravity = config.gravity != null ? config.gravity : 780;
+      this.baseGravity = config.gravity != null ? config.gravity : (this.scoringVersion === 2 && this.winCondition === 'last_standing' ? 560 : 780);
       this.gravityX = 0;
       this.gravityY = this.baseGravity;
       this.chaosGravityX = 0;
@@ -189,8 +190,10 @@
       if (this.mode === 'comeback_machine' && this.teams.length >= 2) {
         const t0 = this.teams[0];
         const t1 = this.teams[1];
-        const diff = (t1.activeCount + t1.score) - (t0.activeCount + t0.score);
-        if (diff >= this.comebackThreshold && !t0.comebackTriggered && this.simTime >= 2.5) {
+        const lead = this._getTeamMetric(t1);
+        const diff = lead - this._getTeamMetric(t0);
+        const deficit = this.scoringVersion === 2 ? (lead > 0 ? diff / lead : 0) : diff;
+        if (deficit >= this.comebackThreshold && !t0.comebackTriggered && this.simTime >= 2.5) {
           t0.comebackTriggered = true;
           this.emitEvent('comeback_trigger', {
             teamId: t0.id,
@@ -198,7 +201,7 @@
             y: 900,
             intensity: 0.95,
             lane: t0.lane,
-            data: { deficit: diff, boost: 1.45 }
+            data: { deficit: diff, deficitRatio: this.scoringVersion === 2 ? deficit : null, boost: 1.4 }
           });
           // Boost existing balls and spawn 2 comeback reinforcements
           const balls = this.pool.active;
@@ -290,6 +293,10 @@
           } else {
             // Recycle to top for continuous race modes unless already finished
             b.y = arena.topY + b.radius + 10;
+            if (this.winCondition === 'most_laps') {
+              b.finished = false;
+              b._lastGateId = null;
+            }
             b.vy = 180 * b.speedMultiplier;
             b.vx += this.rng.range(-80, 80);
           }
@@ -568,13 +575,27 @@
 
       const vn = b.vx * nx + b.vy * ny;
       if (vn < 0) {
-        const dmg = DetMath.max(1, (b.mass * DetMath.abs(vn)) / 320);
-        bar.hp -= dmg;
+        const rawDamage = (b.mass * DetMath.abs(vn)) / 320;
+        const damageScoring = this.winCondition === 'barrier_damage';
+        const dmg = damageScoring ? Math.max(0.1, Math.round(rawDamage * 10) / 10) : DetMath.max(1, rawDamage);
+        const previousHp = bar.hp;
+        bar.hp = Math.max(0, bar.hp - dmg);
+        if (damageScoring) {
+          const team = this._teamMap.get(b.teamId);
+          const credited = previousHp - bar.hp;
+          if (team) team.score += credited;
+          if (credited >= 4 || Math.floor(previousHp / 10) !== Math.floor(bar.hp / 10)) {
+            this.emitEvent('barrier_hit', {
+              teamId: b.teamId, x: b.x, y: bar.y, intensity: Math.min(0.9, credited / 20), lane: b.lane,
+              data: { barrierId: bar.id, damage: credited, hp: bar.hp }
+            });
+          }
+        }
         if (bar.hp <= 0) {
           bar.hp = 0;
           bar.broken = true;
           const team = this._teamMap.get(b.teamId);
-          if (team) team.score += 15;
+          if (team && !damageScoring) team.score += 15;
           this.emitEvent('barrier_break', {
             teamId: b.teamId,
             x: b.x,
@@ -695,7 +716,7 @@
           b.finishTime = this.simTime;
           if (team) {
             team.finishedCount++;
-            team.score += 10;
+            team.score += this.winCondition === 'most_laps' ? 1 : 10;
           }
           this.emitEvent('gate', {
             teamId: b.teamId,
@@ -785,6 +806,8 @@
 
     _spawnBallFromTeam(team, x, y, radius, speedScale = 1.0) {
       if (!team) return null;
+      // Growth must not monopolize the global pool or hide the entire track.
+      if (this.scoringVersion === 2 && team.activeCount >= Math.max(team.initialCount, Math.min(64, Math.floor(this.maxEntities / this.teams.length)))) return null;
       const ball = this.pool.acquire({
         teamId: team.id,
         lane: this.arena.splitLanes ? team.lane : 'center',
@@ -810,6 +833,9 @@
     }
 
     _getTeamMetric(team) {
+      if (this.winCondition === 'most_laps') return team.finishedCount;
+      if (this.winCondition === 'barrier_damage') return Math.round(team.score * 10) / 10;
+      if (this.scoringVersion === 2 && this.winCondition === 'last_standing') return team.activeCount;
       if (this.winCondition === 'last_standing') {
         return team.activeCount * 100 + team.score;
       }
@@ -895,6 +921,10 @@
       if (this.simTime >= this.durationSeconds) {
         shouldFinish = true;
       }
+      if (this.winCondition === 'barrier_damage') {
+        const barriers = this.arena.obstacles ? this.arena.obstacles.filter(o => o.kind === 'barrier') : [];
+        if (barriers.length && barriers.every(o => o.broken)) shouldFinish = true;
+      }
 
       if (shouldFinish && !this.isFinished) {
         this.isFinished = true;
@@ -903,7 +933,9 @@
         if (t0 && t1) {
           const m0 = this._getTeamMetric(t0);
           const m1 = this._getTeamMetric(t1);
-          if (m0 >= m1) {
+          if (this.scoringVersion === 2 && m0 === m1) {
+            // A tied race is a draw, not an arbitrary left-side victory.
+          } else if (m0 >= m1) {
             winnerTeam = t0;
             loserTeam = t1;
           } else {
@@ -922,8 +954,9 @@
           winnerId: winnerTeam ? winnerTeam.id : null,
           winnerSide: winnerTeam ? winnerTeam.lane : null,
           winnerColor: winnerTeam ? winnerTeam.color : '#ffffff',
-          winningScore: winnerTeam ? this._getTeamMetric(winnerTeam) : 0,
-          losingScore: loserTeam ? this._getTeamMetric(loserTeam) : 0,
+          winningScore: winnerTeam ? this._getTeamMetric(winnerTeam) : (t0 ? this._getTeamMetric(t0) : 0),
+          losingScore: loserTeam ? this._getTeamMetric(loserTeam) : (t1 ? this._getTeamMetric(t1) : 0),
+          isDraw: !winnerTeam,
           leadChanges: this.leadChanges,
           finishTime: Number(this.simTime.toFixed(3)),
           isFinished: true
@@ -947,6 +980,8 @@
         mode: this.mode,
         durationSeconds: this.durationSeconds,
         winCondition: this.winCondition,
+        scoringVersion: this.scoringVersion,
+        gravity: { x: this.chaosGravityX, y: this.chaosGravityY },
         finishTarget: this.winCondition === 'first_to_finish' && this.teams.length >= 2
           ? Math.max(2, Math.floor(Math.min(this.teams[0].initialCount, this.teams[1].initialCount) * 0.5)) : null,
         arena: this.arena,

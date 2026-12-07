@@ -369,7 +369,7 @@
       centerX: 540,
       splitLanes: config.splitLanes !== undefined ? !!config.splitLanes : def.splitLanes,
       safeZone: {
-        active: mode === 'last_marble_standing' || mode === 'one_life_challenge',
+        active: mode === 'last_marble_standing' || mode === 'one_life_challenge' || (rules.scoringVersion === 2 && mode === 'split_vs_shield'),
         x: 540,
         y: 1010,
         radius: 620,
@@ -499,8 +499,8 @@
           y: barrierYs[i],
           width: 780,
           height: 24,
-          hp: 24 + i * 16,
-          maxHp: 24 + i * 16,
+          hp: rules.scoringVersion === 2 ? 80 + i * 40 : 24 + i * 16,
+          maxHp: rules.scoringVersion === 2 ? 80 + i * 40 : 24 + i * 16,
           broken: false,
           restitution: 0.82,
           lane: 'center'
@@ -527,7 +527,7 @@
         });
       }
     } else if (arena.splitLanes) {
-      const gateYs = [640, 1020, 1380];
+      const gateYs = rules.scoringVersion === 2 && (mode === 'multiplication_vs_speed' || mode === 'comeback_machine') ? [520, 920, 1320] : [640, 1020, 1380];
       for (let i = 0; i < gateYs.length; i++) {
         const leftMult = mode === 'multiplication_vs_speed' || mode === 'comeback_machine';
         gates.push({
@@ -543,7 +543,7 @@
           label: leftMult ? '×2' : 'BOOST',
           cooldownByBall: new Map()
         });
-        const rightSpeed = mode === 'multiplication_vs_speed';
+        const rightSpeed = mode === 'multiplication_vs_speed' || (rules.scoringVersion === 2 && mode === 'comeback_machine');
         gates.push({
           id: `gate_right_${i}`,
           kind: rightSpeed ? 'speed' : 'add',
@@ -575,7 +575,7 @@
     }
 
     // Hazards for last_marble_standing & one_life_challenge
-    if (mode === 'last_marble_standing' || mode === 'one_life_challenge') {
+    if (arena.safeZone.active) {
       hazards.push({
         id: 'hazard_left_spike',
         kind: 'spike_wall',

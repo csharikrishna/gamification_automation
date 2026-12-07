@@ -7,11 +7,11 @@ const { TimelineExporter } = require('../../../core/production/timeline-exporter
 const PROFILE_MIN = Object.freeze({ QUICK: 8, STANDARD: 12, EXTENDED: 20 });
 const PROFILE_MAX = Object.freeze({ QUICK: 22, STANDARD: 42, EXTENDED: 75 });
 const MEANINGFUL_TYPES = new Set([
-  'multiplication', 'barrier_break', 'elimination', 'shield_block',
+  'multiplication', 'barrier_hit', 'barrier_break', 'elimination', 'shield_block',
   'gravity_shift', 'comeback_trigger', 'near_miss', 'lead', 'gate'
 ]);
 const PAYOFF_TYPES = new Set([
-  'multiplication', 'barrier_break', 'elimination', 'shield_block',
+  'multiplication', 'barrier_hit', 'barrier_break', 'elimination', 'shield_block',
   'gravity_shift', 'comeback_trigger', 'gate'
 ]);
 
@@ -66,7 +66,7 @@ function evaluateQuality({ concept = {}, events = [], result = null, timeline = 
   const right = result?.losingScore;
   const marginRatio = Number.isFinite(left) && Number.isFinite(right)
     ? Math.abs(left - right) / Math.max(1, Math.abs(left), Math.abs(right)) : null;
-  if (marginRatio !== null && marginRatio > 0.85) {
+  if (concept?.rules?.winCondition !== 'last_standing' && marginRatio !== null && marginRatio > 0.85) {
     add('ONE_SIDED', 'Final score is highly one-sided; consider another concept or seed, not a fabricated reversal.');
   }
   const eventCounts = {};

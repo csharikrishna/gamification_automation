@@ -221,6 +221,7 @@
           durationProfile,
           targetDurationSeconds,
           winCondition: modeSpec.winCondition,
+          scoringVersion: 2,
           maxEntities: modeSpec.maxEntities,
           gravityMode: modeSpec.gravityMode,
           gateMode: modeSpec.gateMode,

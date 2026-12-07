@@ -41,7 +41,9 @@
     'highest_count',
     'first_to_finish',
     'last_standing',
-    'score_threshold'
+    'score_threshold',
+    'most_laps',
+    'barrier_damage'
   ]);
 
   const VALID_GRAVITY_MODES = Object.freeze([

@@ -221,7 +221,9 @@
       const done = !!state.isFinished;
       const isSurvival = state.winCondition === 'last_standing';
       const isFinish = state.winCondition === 'first_to_finish';
-      const scoreLabel = isSurvival ? 'ALIVE' : isFinish ? 'FINISHED' : 'POINTS';
+      const laps = state.winCondition === 'most_laps';
+      const damage = state.winCondition === 'barrier_damage';
+      const scoreLabel = isSurvival ? 'ALIVE' : laps ? 'LAPS' : damage ? 'DAMAGE' : isFinish ? 'FINISHED' : 'POINTS';
       const value = team => isSurvival ? team.activeCount : isFinish ? team.finishedCount : team.metric;
       const modeTitles = {
         multiplication_vs_speed: 'MULTIPLY vs SPEED',
@@ -270,14 +272,19 @@
       // State the actual rule rather than displaying a vague slogan or a
       // misleading count. The HUD does not cover the starting position.
       const remaining = Math.max(0, state.durationSeconds - state.simTime);
-      let rule = isSurvival ? 'LAST TEAM ALIVE'
+      let rule = isSurvival ? (state.scoringVersion === 2 ? 'MOST SURVIVORS WIN' : 'LAST TEAM ALIVE')
+        : laps ? 'MOST COMPLETED LAPS WINS'
+        : damage ? 'MOST BARRIER DAMAGE WINS'
         : isFinish ? 'FIRST TO ' + state.finishTarget + ' FINISHERS'
         : state.winCondition === 'score_threshold' ? '1 / BALL  •  15 / BARRIER'
         : '1 / BALL  •  10 / FINISH';
       if (state.mode === 'impossible_gate') rule = 'FIRST TO ' + state.finishTarget + ' FINISHERS';
       const videoTime = Number.isFinite(opts.videoTime) ? opts.videoTime : state.simTime;
       const counts = teams.map(team => team.initialCount).join(' vs ');
-      const status = done ? 'FINAL RESULT' : videoTime < 2.2 ? 'START: ' + counts : remaining.toFixed(1) + 's LEFT';
+      const clock = remaining.toFixed(1) + 's LEFT';
+      const status = done ? 'FINAL RESULT' : videoTime < 2.2 ? 'START: ' + counts :
+        state.scoringVersion === 2 && state.mode === 'comeback_machine' ? (teams[0].comebackTriggered ? 'BOOST ACTIVE • ' : '35% DEFICIT = BOOST • ') + clock :
+        state.scoringVersion === 2 && state.mode === 'gravity_vs_chaos' && state.gravity ? (state.gravity.y < 0 ? 'CHAOS: UP ↑ • ' : 'CHAOS: DOWN ↓ • ') + clock : clock;
       this._fitText(ctx, rule, center, cardY + cardH + 28, width, 34, 24, tok.textSecondary);
       this._fitText(ctx, status, center, cardY + cardH + 64, width, 30, 22, tok.accentGold);
       ctx.restore();
