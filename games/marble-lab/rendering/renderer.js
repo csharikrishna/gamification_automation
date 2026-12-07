@@ -89,6 +89,8 @@
       if (!_CameraDirector || !_FXEngine || !_HUDRenderer) {
         throw new Error('[MarbleLabRenderer] Missing required visual dependencies (CameraDirector, FXEngine, HUDRenderer).');
       }
+      this._eventCursor = 0;
+      this._lastVisualEvent = new Map();
       this.width = options.width || 1080;
       this.height = options.height || 1920;
       this.theme = (options.theme === 'light' || options.theme === 'light_clean') ? 'light_clean' : 'dark_arcade';
@@ -115,6 +117,8 @@
     }
 
     reset() {
+      this._eventCursor = 0;
+      this._lastVisualEvent.clear();
       this.cameraDirector.reset();
       this.fxEngine.reset();
       this.hudRenderer.reset();
@@ -147,7 +151,13 @@
 
       // 2. Camera Director update & transform
       this.cameraDirector.update(simState, dt);
-      this.cameraDirector.applyCamera(ctx, w, h);
+      // Keep the entire playfield visible inside a conservative vertical-video
+      // safe area. HUD and platform UI must never hide the initial marbles.
+      const layout = this._worldLayout(simState, w, h);
+      ctx.save();
+      ctx.translate(layout.x, layout.y);
+      ctx.scale(layout.scale, layout.scale);
+      ctx.translate(-layout.left, -layout.top);
 
       // 3. World-space Arena, Obstacles, Gates, Hazards, Balls
       this._drawArena(ctx, w, h, simState, tok);
@@ -156,7 +166,7 @@
       this._drawObstaclesAndPegs(ctx, simState, tok);
 
       const allBalls = this._collectBalls(simState);
-      if (opts.showTrails !== false) {
+      if (opts.showTrails !== false && allBalls.length <= 48) {
         this.fxEngine.emitBallTrails(allBalls);
       }
       this._drawBalls(ctx, allBalls, tok);
@@ -164,21 +174,57 @@
       // 4. World-space FXEngine
       const simTime = typeof simState.simTime === 'number' ? simState.simTime : (simState.time || 0);
       if (Array.isArray(simState.events)) {
-        this.fxEngine.processEvents(simState.events, simTime);
+        this.fxEngine.processEvents(this._selectVisualEvents(simState.events, simTime), simTime);
       }
       this.fxEngine.update(dt);
       this.fxEngine.render(ctx, themeName);
 
       // 5. Restore camera before screen-space HUD
-      this.cameraDirector.restoreCamera(ctx);
+      ctx.restore();
 
       // 6. Screen-space HUDRenderer
       this.hudRenderer.render(ctx, simState, {
         width: w,
         height: h,
         theme: themeName,
-        dt
+        dt,
+        videoTime: opts.videoTime,
+        timeline: opts.timeline
       });
+    }
+
+    _worldLayout(state, w, h) {
+      const a = state.arena || {};
+      const left = a.leftX ?? 60;
+      const top = a.topY ?? 280;
+      const right = a.rightX ?? 1020;
+      const bottom = a.bottomY ?? 1740;
+      const scale = Math.min((w * 0.82) / (right - left), (h * 0.63) / (bottom - top));
+      return { left, top, scale, x: w * 0.045 + (w * 0.82 - (right - left) * scale) / 2,
+        y: h * 0.19 + (h * 0.63 - (bottom - top) * scale) / 2 };
+    }
+
+    _selectVisualEvents(events, time) {
+      if (events.length < this._eventCursor) {
+        this._eventCursor = 0;
+        this._lastVisualEvent.clear();
+      }
+      const result = [];
+      while (this._eventCursor < events.length) {
+        const event = events[this._eventCursor];
+        if (event && event.time > time + 0.0001) break;
+        this._eventCursor++;
+        if (!event) continue;
+        // One legible reward per team/type per short interval rather than hundreds
+        // of overlapping labels. The underlying event history remains intact.
+        const gap = { multiplication: 0.32, gate: 0.22, bounce: 0.12, elimination: 0.18, shield_block: 0.25 }[event.type] || 0;
+        const key = event.type + ':' + event.teamId;
+        const last = this._lastVisualEvent.get(key) ?? -Infinity;
+        if (event.time - last < gap) continue;
+        this._lastVisualEvent.set(key, event.time);
+        result.push(event);
+      }
+      return result;
     }
 
     _drawBackground(ctx, w, h, tok) {
@@ -222,20 +268,37 @@
       ctx.stroke();
 
       // Optional lane divider(s)
-      if (simState.lanes && typeof simState.lanes === 'object') {
-        const keys = Object.keys(simState.lanes);
-        if (keys.length >= 2) {
-          const laneW = (rightX - leftX) / keys.length;
-          ctx.strokeStyle = tok.wallStroke;
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          for (let i = 1; i < keys.length; i++) {
-            const divX = leftX + i * laneW;
-            ctx.moveTo(divX, topY + 12);
-            ctx.lineTo(divX, bottomY - 12);
-          }
-          ctx.stroke();
+      if (arena.splitLanes) {
+        const center = arena.centerX || (leftX + rightX) / 2;
+        const teams = simState.teams || [];
+        for (let i = 0; i < Math.min(2, teams.length); i++) {
+          const x = i === 0 ? leftX : center;
+          ctx.fillStyle = hexToRgba(teams[i].color, 0.07);
+          ctx.fillRect(x + 4, topY + 4, (rightX - leftX) / 2 - 8, bottomY - topY - 8);
         }
+        ctx.strokeStyle = tok.wallStroke;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(center, topY);
+        ctx.lineTo(center, bottomY);
+        ctx.stroke();
+      }
+      if (arena.safeZone && arena.safeZone.active) {
+        const zone = arena.safeZone;
+        ctx.save();
+        drawRoundedRect(ctx, leftX, topY, rightX - leftX, bottomY - topY, 24);
+        ctx.clip();
+        ctx.fillStyle = 'rgba(244, 63, 94, 0.13)';
+        ctx.beginPath();
+        ctx.rect(leftX, topY, rightX - leftX, bottomY - topY);
+        ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2, true);
+        ctx.fill('evenodd');
+        ctx.strokeStyle = '#fb7185';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
       }
 
       // Finish line if present
@@ -307,7 +370,7 @@
         const g = gates[i];
         if (!g || g.broken || g.destroyed) continue;
         const gw = g.w || g.width || 120;
-        const gh = g.h || g.height || 36;
+        const gh = Math.max(36, g.h || g.height || 36);
         const gx = typeof g.x === 'number' ? g.x : 540;
         const gy = typeof g.y === 'number' ? g.y : 600;
         const borderColor = g.color || '#38bdf8';
@@ -321,8 +384,8 @@
 
         const label = g.label || (g.op ? `${g.op}${g.value ?? ''}` : (typeof g.hp === 'number' ? `HP ${Math.ceil(g.hp)}` : 'GATE'));
         ctx.fillStyle = tok.gateText;
-        ctx.font = '800 20px "Inter", "Segoe UI", Arial, sans-serif';
-        ctx.fillText(String(label), gx, gy);
+        ctx.font = '800 30px "Inter", "Segoe UI", Arial, sans-serif';
+        ctx.fillText(String(label), gx, gy, Math.max(20, gw - 12));
       }
       ctx.restore();
     }
@@ -335,7 +398,19 @@
       ctx.save();
       for (let i = 0; i < obstacles.length; i++) {
         const ob = obstacles[i];
-        if (!ob) continue;
+        if (!ob || ob.broken) continue;
+        if (ob.kind === 'rotator') {
+          ctx.save();
+          ctx.translate(ob.x, ob.y);
+          ctx.rotate(ob.angle || 0);
+          ctx.fillStyle = tok.obstacleFill;
+          ctx.strokeStyle = tok.obstacleStroke;
+          drawRoundedRect(ctx, -ob.length / 2, -ob.thickness / 2, ob.length, ob.thickness, ob.thickness / 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+          continue;
+        }
         ctx.fillStyle = ob.color || tok.obstacleFill;
         ctx.strokeStyle = tok.obstacleStroke;
         ctx.lineWidth = 2;
@@ -350,6 +425,16 @@
           drawRoundedRect(ctx, ob.x - ow * 0.5, ob.y - oh * 0.5, ow, oh, 6);
           ctx.fill();
           ctx.stroke();
+          if (ob.kind === 'barrier' && ob.maxHp > 0) {
+            const fraction = clamp(ob.hp / ob.maxHp, 0, 1);
+            ctx.fillStyle = '#fbbf24';
+            ctx.fillRect(ob.x - ow / 2, ob.y - oh / 2, ow * fraction, 5);
+            ctx.fillStyle = tok.gateText;
+            ctx.font = '800 30px "Inter", Arial, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'bottom';
+            ctx.fillText(String(Math.ceil(ob.hp)), ob.x, ob.y - oh / 2 - 5);
+          }
         }
       }
 

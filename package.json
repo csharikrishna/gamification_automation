@@ -54,7 +54,8 @@
     "lock:update": "node scripts/game-lock.js update",
     "lock:status": "node scripts/game-lock.js status",
     "batch:month": "node scripts/production-worker.js --batch",
-    "batch:local": "node scripts/production-worker.js --no-upload --batch"
+    "batch:local": "node scripts/production-worker.js --no-upload --batch",
+    "test:marble-lab-quality": "node --test test/marble_lab_content_quality.test.js"
   },
   "keywords": [
     "ai-director",

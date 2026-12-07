@@ -106,7 +106,8 @@
         y: opts.y !== undefined ? Number(opts.y.toFixed(2)) : 960,
         intensity: opts.intensity !== undefined ? DetMath.clamp(Number(opts.intensity.toFixed(3)), 0, 1) : 0.5,
         lane: opts.lane || 'center',
-        data: opts.data || {}
+        data: Object.assign({}, opts.data || {}, opts.teamId && this._teamMap.get(opts.teamId)
+          ? { color: this._teamMap.get(opts.teamId).color } : {})
       };
       this.events.push(evt);
       return evt;
@@ -434,7 +435,7 @@
               y: attacker.y,
               intensity: 0.75,
               lane: attacker.lane,
-              data: { kind: 'split_on_hit', count: teamA ? teamA.activeCount : 0 }
+              data: { kind: 'split_on_hit', delta: 1, label: '+1', count: teamA ? teamA.activeCount : 0 }
             });
           }
         }
@@ -493,7 +494,7 @@
               y: b.y,
               intensity: 0.72,
               lane: b.lane,
-              data: { kind: 'multiply_on_hit', count: team ? team.activeCount : 0 }
+              data: { kind: 'multiply_on_hit', delta: 1, label: '+1', count: team ? team.activeCount : 0 }
             });
           }
         }
@@ -638,7 +639,7 @@
 
       if (!inOpening) return;
       if (gate.cooldownByBall) {
-        const lastT = gate.cooldownByBall.get(b.id) || -10;
+        const lastT = gate.cooldownByBall.get(b.id) ?? -10;
         if (this.simTime - lastT < 1.0) return;
         gate.cooldownByBall.set(b.id, this.simTime);
       } else if (b._lastGateId === gate.id) {
@@ -649,9 +650,11 @@
       const team = this._teamMap.get(b.teamId);
       if (gate.kind === 'multiply') {
         const extra = Math.min(2, Math.max(1, Math.floor(gate.value - 1)));
+        let spawned = 0;
         for (let k = 0; k < extra; k++) {
-          this._spawnBallFromTeam(team, b.x + (k === 0 ? -14 : 14), b.y + 12, b.radius, 1.0);
+          if (this._spawnBallFromTeam(team, b.x + (k === 0 ? -14 : 14), b.y + 12, b.radius, 1.0)) spawned++;
         }
+        if (!spawned) return;
         if (team) team.multiplications++;
         this.emitEvent('multiplication', {
           teamId: b.teamId,
@@ -659,20 +662,22 @@
           y: gate.y,
           intensity: 0.82,
           lane: b.lane,
-          data: { gateId: gate.id, count: team ? team.activeCount : 0 }
+          data: { gateId: gate.id, delta: spawned, label: '+' + spawned, count: team ? team.activeCount : 0 }
         });
       } else if (gate.kind === 'add') {
         const addCount = Math.min(2, gate.value || 1);
+        let spawned = 0;
         for (let k = 0; k < addCount; k++) {
-          this._spawnBallFromTeam(team, b.x + (k === 0 ? -12 : 12), b.y + 12, b.radius, 1.0);
+          if (this._spawnBallFromTeam(team, b.x + (k === 0 ? -12 : 12), b.y + 12, b.radius, 1.0)) spawned++;
         }
+        if (!spawned) return;
         this.emitEvent('gate', {
           teamId: b.teamId,
           x: b.x,
           y: gate.y,
           intensity: 0.65,
           lane: b.lane,
-          data: { gateId: gate.id, added: addCount }
+          data: { gateId: gate.id, added: spawned }
         });
       } else if (gate.kind === 'speed') {
         b.vy *= gate.value || 1.2;
@@ -940,12 +945,19 @@
         simTime: Number(this.simTime.toFixed(4)),
         frameIndex: this.frameIndex,
         mode: this.mode,
+        durationSeconds: this.durationSeconds,
+        winCondition: this.winCondition,
+        finishTarget: this.winCondition === 'first_to_finish' && this.teams.length >= 2
+          ? Math.max(2, Math.floor(Math.min(this.teams[0].initialCount, this.teams[1].initialCount) * 0.5)) : null,
         arena: this.arena,
         teams: this.teams.map(t => ({
           id: t.id,
           label: t.label,
           color: t.color,
           lane: t.lane,
+          initialCount: t.initialCount,
+          abilities: t.abilities.slice(),
+          metric: this._getTeamMetric(t),
           activeCount: t.activeCount,
           totalSpawned: t.totalSpawned,
           eliminatedCount: t.eliminatedCount,

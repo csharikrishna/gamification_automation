@@ -57,7 +57,24 @@
       const SimClass = _Simulation || (typeof MarbleLabSimulation !== 'undefined' ? MarbleLabSimulation : null);
       if (!SimClass) throw new Error('MarbleLabSimulation not found for MarbleLabAdapter');
 
-      const mergedConfig = Object.assign({}, config || {}, { seed: this.seed });
+      // The CLI passes a ConceptSpec inside an adapter envelope; presets pass it flat.
+      // Explicit adapter overrides win, including nested rule overrides.
+      const concept = config.conceptSpec || config.concept || {};
+      const mergedConfig = Object.assign({}, concept, config, {
+        rules: Object.assign({}, concept.rules || {}, config.rules || {}),
+        seed: this.seed
+      });
+      this.concept = Object.assign({}, concept, {
+        id: mergedConfig.id,
+        channelIdentity: mergedConfig.channelIdentity || 'The Marble Lab',
+        openingHook: mergedConfig.openingHook,
+        curiosityQuestion: mergedConfig.curiosityQuestion,
+        premise: mergedConfig.premise,
+        competitors: mergedConfig.competitors,
+        rules: mergedConfig.rules,
+        payoff: mergedConfig.payoff,
+        mode: mergedConfig.mode
+      });
       this.engine = new SimClass(mergedConfig);
       this.events = this.engine.events;
       this.renderer = null;
@@ -74,7 +91,21 @@
     }
 
     observe() {
-      return this.engine.observe();
+      const state = this.engine.observe();
+      // Canonical presentation contract. Never infer the score from a ball count:
+      // races, survival and destruction have different scoring rules.
+      const competitors = state.teams.map(team => ({
+        ...team,
+        count: team.metric,
+        score: team.metric,
+        eliminated: state.winCondition === 'last_standing' && team.activeCount === 0
+      }));
+      return Object.assign(state, {
+        concept: this.concept,
+        competitors,
+        finished: state.isFinished,
+        winner: state.result ? state.result.winnerId : null
+      });
     }
 
     getEvents() {
@@ -134,7 +165,7 @@
       const RendererClass = resolveRendererClass();
       if (RendererClass) {
         if (!this.renderer) {
-          this.renderer = new RendererClass(Object.assign({ theme: this.theme }, opts));
+          this.renderer = new RendererClass(Object.assign({ theme: this.theme, fxSeed: this.seed }, opts));
         }
         const state = this.observe();
         state.events = this.getEvents();

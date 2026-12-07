@@ -8,7 +8,9 @@
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
-const { spawn, execSync } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
+const { createHash } = require('crypto');
+const { evaluateQuality } = require('../games/marble-lab/production/quality');
 
 const { EditorialEngine } = require('../core/production/editorial-engine');
 const { TimelineExporter } = require('../core/production/timeline-exporter');
@@ -34,7 +36,8 @@ function parseArgs(argv = process.argv.slice(2)) {
     fps: 60,
     quality: 0.84,
     noAudio: false,
-    dryRun: false
+    dryRun: false,
+    strictQuality: false
   };
 
   for (let i = 0; i < argv.length; i++) {
@@ -48,6 +51,7 @@ function parseArgs(argv = process.argv.slice(2)) {
     else if (a === '--quality' && argv[i + 1]) opts.quality = parseFloat(argv[++i]);
     else if (a === '--no-audio') opts.noAudio = true;
     else if (a === '--dry-run') opts.dryRun = true;
+    else if (a === '--strict-quality') opts.strictQuality = true;
   }
 
   return opts;
@@ -117,22 +121,16 @@ function runHeadlessSimulation(MarbleLabAdapter, conceptSpec, fps) {
     if (typeof game.update === 'function') game.update(dt);
     else if (typeof game.step === 'function') game.step(dt);
     framesRun++;
-    if (typeof game.isFinished === 'function' && game.isFinished() && framesRun >= fps * 4) {
-      // Allow 0.8s post-finish settle for payoff
-      for (let p = 0; p < Math.ceil(fps * 0.8); p++) {
-        if (typeof game.update === 'function') game.update(dt);
-        else if (typeof game.step === 'function') game.step(dt);
-        framesRun++;
-      }
-      break;
-    }
+    if (game.isFinished()) break;
   }
 
   const events = typeof game.getEvents === 'function'
     ? game.getEvents()
     : (game.events || (game.engine && game.engine.events) || []);
 
-  const simDuration = framesRun * dt;
+  if (!game.isFinished()) throw new Error('Simulation did not finish within its time budget');
+  // The result stays visible during a short editorial hold; physics never advances after finish.
+  const simDuration = framesRun * dt + 0.75;
   const result = typeof game.getResult === 'function' ? game.getResult() : { winner: game.winner || null };
 
   return { events, simDuration, result, adapterConfig };
@@ -197,9 +195,8 @@ async function synthesizeAudio(events, narrativePlan, timeline, outputDuration, 
     const director = new AudioDirector();
     if (typeof director.renderWav === 'function') {
       await director.renderWav(events, outputDuration, tempWavPath, {
-        timeline,
-        narrativePlan,
-        remappedEvents
+        editorialTimeline: timeline,
+        narrativePlan
       });
       if (fs.existsSync(tempWavPath)) return;
     }
@@ -214,6 +211,10 @@ async function synthesizeAudio(events, narrativePlan, timeline, outputDuration, 
 
 async function runMarbleLabRender(options = {}) {
   const opts = Object.assign(parseArgs([]), options);
+  if (![30, 60].includes(opts.fps)) throw new Error('fps must be 30 or 60');
+  if (!Number.isInteger(opts.seed) || opts.seed < 0 || opts.seed > 0xffffffff) throw new Error('seed must be an unsigned 32-bit integer');
+  if (!['QUICK', 'STANDARD', 'EXTENDED'].includes(opts.profile)) throw new Error('Unknown duration profile');
+  if (!Number.isFinite(opts.quality) || opts.quality <= 0 || opts.quality > 1) throw new Error('quality must be in (0, 1]');
   fs.mkdirSync(opts.out, { recursive: true });
 
   const ConceptGenerator = loadConceptGenerator();
@@ -243,8 +244,17 @@ async function runMarbleLabRender(options = {}) {
   const outputDuration = TimelineExporter.getOutputDuration(timeline);
   console.log(`      Timeline exported -> ${timelinePath} (${outputDuration.toFixed(2)}s output, cover=${timeline.coverFrameSeconds}s)`);
 
+  const qualityReport = evaluateQuality({ concept: conceptSpec, events, result, timeline, outputDuration });
+  const qualityPath = path.join(opts.out, baseName + '_quality.json');
+  fs.writeFileSync(qualityPath, JSON.stringify(qualityReport, null, 2));
+  if (!qualityReport.passed) {
+    console.warn('Creative preflight: ' + qualityReport.issues.map(issue => issue.code).join(', '));
+    if (opts.strictQuality) throw new Error('Creative preflight failed; inspect ' + qualityPath);
+  }
   if (opts.dryRun) {
     return {
+      qualityReport,
+      qualityPath,
       dryRun: true,
       conceptSpec,
       narrativePlan,
@@ -257,7 +267,7 @@ async function runMarbleLabRender(options = {}) {
   }
 
   try {
-    execSync('ffmpeg -version', { stdio: 'ignore' });
+    execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' });
   } catch (err) {
     throw new Error(`FFmpeg is required for MP4 rendering: ${err.message}`);
   }
@@ -269,6 +279,7 @@ async function runMarbleLabRender(options = {}) {
 
   const fps = opts.fps || 60;
   const totalOutputFrames = Math.max(1, Math.ceil(outputDuration * fps));
+  const frameDuration = totalOutputFrames / fps;
   const useNvenc = detectNvenc();
   const gop = String(fps * 2);
 
@@ -345,7 +356,7 @@ async function runMarbleLabRender(options = {}) {
     await page.setCacheEnabled(false);
     await page.goto(`http://127.0.0.1:${srv.port}/index.html`, { waitUntil: 'domcontentloaded' });
 
-    await page.evaluate(async (cfg, tl, frameCount, outFps, jpegQual, renderTheme) => {
+    const browserProof = await page.evaluate(async (cfg, tl, frameCount, outFps, jpegQual, renderTheme) => {
       if (document.fonts && document.fonts.load) {
         await Promise.all(['400', '700', '800', '900'].map(wt => document.fonts.load(`${wt} 48px Inter`, 'AZaz09×+·—')));
         await document.fonts.ready;
@@ -364,71 +375,81 @@ async function runMarbleLabRender(options = {}) {
       if (typeof game.setTheme === 'function') game.setTheme(renderTheme);
 
       const segments = (tl && tl.segments) || [];
-      function rateAtSim(simT) {
-        for (let i = 0; i < segments.length; i++) {
-          if (simT >= segments[i].simStart && simT <= segments[i].simEnd) {
-            return segments[i].playbackRate > 0 ? segments[i].playbackRate : 1.0;
-          }
+      function videoToSim(videoTime) {
+        let remaining = Math.max(0, videoTime);
+        for (const segment of segments) {
+          const duration = (segment.simEnd - segment.simStart) / segment.playbackRate;
+          if (remaining <= duration) return segment.simStart + remaining * segment.playbackRate;
+          remaining -= duration;
         }
-        return 1.0;
+        return tl.totalSimSeconds;
       }
 
+      // Editorial speed changes alter presentation time, never physics dt.
+      // Both the planning pass and the render pass use exactly 1/fps steps.
       const baseDt = 1 / outFps;
-      let simTime = 0;
+      let ticks = 0;
       let pendingUpload = null;
 
       for (let f = 0; f < frameCount; f++) {
-        const rate = rateAtSim(simTime);
-        const stepDt = baseDt * rate;
-        // Sub-step physics if sped up so collision determinism holds
-        const subSteps = Math.max(1, Math.ceil(rate));
-        const subDt = stepDt / subSteps;
-        for (let s = 0; s < subSteps; s++) {
-          if (typeof game.update === 'function') game.update(subDt);
-          else if (typeof game.step === 'function') game.step(subDt);
+        const targetTicks = Math.ceil(videoToSim((f + 1) * baseDt) * outFps - 1e-8);
+        while (ticks < targetTicks && !game.isFinished()) {
+          game.step(baseDt);
+          ticks++;
         }
-        simTime += stepDt;
-
-        game.render(ctx, { theme: renderTheme, timeline: tl, videoTime: f * baseDt });
+        game.render(ctx, { theme: renderTheme, timeline: tl, videoTime: f * baseDt, dt: baseDt });
 
         const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', jpegQual));
+        if (!blob) throw new Error('Canvas frame encoding failed');
         if (pendingUpload) await pendingUpload;
-        pendingUpload = fetch('/frame', { method: 'POST', body: blob });
+        pendingUpload = fetch('/frame', { method: 'POST', body: blob }).then(response => {
+          if (!response.ok) throw new Error('Frame upload failed: ' + response.status);
+        });
       }
 
       if (pendingUpload) await pendingUpload;
-      await fetch('/finish', { method: 'POST', body: '{}' });
+      const finishResponse = await fetch('/finish', { method: 'POST', body: '{}' });
+      if (!finishResponse.ok) throw new Error('Finish upload failed');
+      const bytes = new TextEncoder().encode(JSON.stringify(game.getEvents()));
+      const digest = await crypto.subtle.digest('SHA-256', bytes);
+      return {
+        result: game.getResult(),
+        eventHash: Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')
+      };
     }, adapterConfig, timeline, totalOutputFrames, fps, opts.quality, opts.theme);
 
     await finishPromise;
     await ffmpegClosed;
+    const expectedHash = createHash('sha256').update(JSON.stringify(events)).digest('hex');
+    if (browserProof.eventHash !== expectedHash || JSON.stringify(browserProof.result) !== JSON.stringify(result)) {
+      throw new Error('Browser replay differs from planning simulation; refusing to export mismatched audio or outcome');
+    }
 
     if (!opts.noAudio) {
       console.log(`[6/6] Synthesizing synchronized audio & muxing MP4...`);
-      await synthesizeAudio(events, narrativePlan, timeline, outputDuration, tempWavPath);
-      execSync(
-        `ffmpeg -y -i "${tempVideoMp4}" -i "${tempWavPath}" -c:v copy -af "${AUDIO_MASTER_FILTER}" -c:a aac -b:a 160k -shortest -movflags +faststart "${atomicFinalPath}"`,
-        { stdio: 'pipe' }
-      );
-      if (fs.existsSync(finalMp4Path)) fs.unlinkSync(finalMp4Path);
-      fs.copyFileSync(atomicFinalPath, finalMp4Path);
+      await synthesizeAudio(events, narrativePlan, timeline, frameDuration, tempWavPath);
+      execFileSync('ffmpeg', ['-y', '-i', tempVideoMp4, '-i', tempWavPath,
+        '-c:v', 'copy', '-af', AUDIO_MASTER_FILTER, '-c:a', 'aac', '-b:a', '160k',
+        '-movflags', '+faststart', atomicFinalPath], { stdio: 'pipe' });
     } else {
-      if (fs.existsSync(finalMp4Path)) fs.unlinkSync(finalMp4Path);
-      fs.copyFileSync(tempVideoMp4, finalMp4Path);
+      fs.copyFileSync(tempVideoMp4, atomicFinalPath);
     }
 
-    const validation = await MediaValidator.validateVideoFile(finalMp4Path, {
+    const validation = await MediaValidator.validateVideoFile(atomicFinalPath, {
       resolution: '1080x1920',
       fps,
       videoCodec: 'h264',
       requireAudio: !opts.noAudio,
       audioCodec: 'aac',
-      targetDuration: outputDuration,
-      durationTolerance: 1.0,
-      minFrames: Math.floor(totalOutputFrames * 0.9),
+      targetDuration: frameDuration,
+      durationTolerance: 0.15,
+      minFrames: totalOutputFrames,
       requireLoudness: !opts.noAudio
     });
 
+    if (validation.exactFrameCount !== totalOutputFrames) throw new Error('Unexpected decoded frame count');
+    fs.renameSync(atomicFinalPath, finalMp4Path);
+    validation.filePath = finalMp4Path;
     const reportPath = path.join(opts.out, `${baseName}_report.json`);
     fs.writeFileSync(reportPath, JSON.stringify({
       conceptId: conceptSpec.id,
@@ -438,6 +459,10 @@ async function runMarbleLabRender(options = {}) {
       timelinePath,
       coverFrameSeconds: timeline.coverFrameSeconds,
       outputDuration,
+      frameDuration,
+      qualityPath,
+      qualityReport,
+      replayVerified: true,
       validation
     }, null, 2));
 

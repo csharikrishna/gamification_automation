@@ -180,6 +180,11 @@
       const concept = simState.concept || {};
       const competitors = this._extractCompetitors(simState);
 
+      if (Array.isArray(simState.teams) && simState.winCondition) {
+        this._drawMarbleLabHUD(ctx, w, h, tok, simState, concept, opts);
+        return;
+      }
+
       this._drawScoreboard(ctx, w, tok, competitors, concept, simState, dt);
       this._drawCuriosityBadge(ctx, w, tok, concept, simState);
 
@@ -190,6 +195,92 @@
       if (simState.winner || simState.finished) {
         this._drawWinnerLoopCard(ctx, w, h, tok, competitors, concept, simState);
       }
+    }
+
+    _fitText(ctx, text, x, y, maxWidth, size, minSize, color, align = 'center') {
+      const value = String(text ?? '');
+      ctx.textAlign = align;
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = color;
+      let fontSize = size;
+      do {
+        ctx.font = '800 ' + fontSize + 'px "Inter", "Segoe UI", Arial, sans-serif';
+        if (ctx.measureText(value).width <= maxWidth || fontSize <= minSize) break;
+        fontSize -= 2;
+      } while (fontSize >= minSize);
+      ctx.fillText(value, x, y, maxWidth);
+    }
+
+    _drawMarbleLabHUD(ctx, w, h, tok, state, concept, opts) {
+      const teams = state.teams;
+      if (!teams.length) return;
+      const left = w * 0.045;
+      const width = w * 0.82;
+      const center = left + width / 2;
+      const y = h * 0.052;
+      const done = !!state.isFinished;
+      const isSurvival = state.winCondition === 'last_standing';
+      const isFinish = state.winCondition === 'first_to_finish';
+      const scoreLabel = isSurvival ? 'ALIVE' : isFinish ? 'FINISHED' : 'POINTS';
+      const value = team => isSurvival ? team.activeCount : isFinish ? team.finishedCount : team.metric;
+      const modeTitles = {
+        multiplication_vs_speed: 'MULTIPLY vs SPEED',
+        giant_vs_swarm: 'GIANT vs SWARM',
+        split_vs_shield: 'SPLIT vs SHIELD',
+        gravity_vs_chaos: 'GRAVITY vs CHAOS',
+        last_marble_standing: 'LAST MARBLE STANDING',
+        comeback_machine: 'CAN THE UNDERDOG WIN?',
+        impossible_gate: 'THE SHRINKING GATE',
+        one_life_challenge: 'ONE LIFE ONLY'
+      };
+      const result = state.result || {};
+      const winner = teams.find(team => team.id === result.winnerId);
+      const headline = done ? (winner ? winner.label + ' WINS' : 'DRAW')
+        : (modeTitles[state.mode] || concept.openingHook?.headline || 'WHO WINS?');
+      ctx.save();
+      this._fitText(ctx, headline, center, y + 5, width, 64, 36,
+        done && winner ? winner.color : tok.textPrimary);
+      const gap = 14;
+      const cardWidth = (width - gap * (teams.length - 1)) / teams.length;
+      const cardY = y + 52;
+      const cardH = 132;
+      const maxValue = Math.max(1, ...teams.map(value));
+      const tied = teams.length > 1 && teams.every(team => value(team) === value(teams[0]));
+      teams.forEach((team, index) => {
+        const x = left + index * (cardWidth + gap);
+        const leading = !tied && value(team) === maxValue;
+        drawRoundedRect(ctx, x, cardY, cardWidth, cardH, 18);
+        ctx.fillStyle = tok.cardBg;
+        ctx.fill();
+        ctx.lineWidth = leading || (done && winner?.id === team.id) ? 4 : 2;
+        ctx.strokeStyle = team.color;
+        ctx.stroke();
+        this._fitText(ctx, team.label, x + cardWidth / 2, cardY + 26,
+          cardWidth - 24, 30, 22, tok.textPrimary);
+        this._fitText(ctx, String(value(team)), x + 18, cardY + 76,
+          cardWidth * 0.53, 66, 38, tok.textPrimary, 'left');
+        this._fitText(ctx, scoreLabel, x + cardWidth - 16, cardY + 76,
+          cardWidth * 0.43, 24, 18, tok.textSecondary, 'right');
+        ctx.fillStyle = tok.hpTrack;
+        ctx.fillRect(x + 14, cardY + cardH - 14, cardWidth - 28, 6);
+        ctx.fillStyle = team.color;
+        ctx.fillRect(x + 14, cardY + cardH - 14,
+          (cardWidth - 28) * clamp(value(team) / maxValue, 0, 1), 6);
+      });
+      // State the actual rule rather than displaying a vague slogan or a
+      // misleading count. The HUD does not cover the starting position.
+      const remaining = Math.max(0, state.durationSeconds - state.simTime);
+      let rule = isSurvival ? 'LAST TEAM ALIVE'
+        : isFinish ? 'FIRST TO ' + state.finishTarget + ' FINISHERS'
+        : state.winCondition === 'score_threshold' ? '1 / BALL  •  15 / BARRIER'
+        : '1 / BALL  •  10 / FINISH';
+      if (state.mode === 'impossible_gate') rule = 'FIRST TO ' + state.finishTarget + ' FINISHERS';
+      const videoTime = Number.isFinite(opts.videoTime) ? opts.videoTime : state.simTime;
+      const counts = teams.map(team => team.initialCount).join(' vs ');
+      const status = done ? 'FINAL RESULT' : videoTime < 2.2 ? 'START: ' + counts : remaining.toFixed(1) + 's LEFT';
+      this._fitText(ctx, rule, center, cardY + cardH + 28, width, 34, 24, tok.textSecondary);
+      this._fitText(ctx, status, center, cardY + cardH + 64, width, 30, 22, tok.accentGold);
+      ctx.restore();
     }
 
     _drawScoreboard(ctx, w, tok, competitors, concept, simState, dt) {

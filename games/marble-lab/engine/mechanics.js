@@ -216,6 +216,7 @@
       b.finishTime = null;
       b.spawnTime = props.spawnTime || 0;
       b._queried = false;
+      b._lastGateId = null;
       this.active.push(b);
       return b;
     }
@@ -393,7 +394,8 @@
         radius: c.radius != null ? c.radius : fallback.radius,
         mass: c.mass != null ? c.mass : fallback.mass,
         speedMultiplier: c.speedMultiplier != null ? c.speedMultiplier : fallback.speedMultiplier,
-        abilities: Array.isArray(c.abilities) ? c.abilities.slice() : fallback.abilities.slice(),
+        abilities: (Array.isArray(c.abilities) ? c.abilities : fallback.abilities).map(ability =>
+          ability === 'split_on_collision' ? 'split_on_hit' : ability),
         activeCount: 0,
         totalSpawned: 0,
         eliminatedCount: 0,
@@ -620,7 +622,15 @@
           const span = team.lane === 'left' ? [arena.leftX + 90, arena.centerX - 40] : [arena.centerX + 40, arena.rightX - 90];
           spawnX = span[0] + rng.random() * (span[1] - span[0]);
         }
-        const spawnY = arena.topY + 45 + (i % 4) * 26 + rng.range(-6, 6);
+        let spawnY = arena.topY + 45 + (i % 4) * 26 + rng.range(-6, 6);
+        // Survival participants must start inside the safe circle, not outside it.
+        if (arena.safeZone.active) {
+          const zone = arena.safeZone;
+          spawnY = zone.y - zone.radius * 0.65 + (i % 4) * 26;
+          const safeRadius = zone.radius - team.radius - 12;
+          const dx = Math.sqrt(Math.max(0, safeRadius * safeRadius - (spawnY - zone.y) ** 2));
+          spawnX = DetMath.clamp(spawnX, zone.x - dx, zone.x + dx);
+        }
         const vx = rng.range(-120, 120) * team.speedMultiplier;
         const vy = rng.range(40, 110) * team.speedMultiplier;
 
