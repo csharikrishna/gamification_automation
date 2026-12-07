@@ -33,7 +33,17 @@
     return null;
   }
 
+  const DEFAULT_ARENA_WIDTH = 1080;
+  const DEFAULT_ARENA_HEIGHT = 1920;
+  const FALLBACK_COLORS = Object.freeze({
+    background: '#090d16',
+    peg: '#475569',
+    barrier: '#ef4444',
+    ball: '#ffffff'
+  });
+
   const RICH_TO_AUDIO_MAP = {
+    barrier_hit: 'bounce',
     shield_block: 'bounce',
     elimination: 'tally',
     comeback_trigger: 'multiplication',
@@ -100,12 +110,13 @@
         score: team.metric,
         eliminated: state.winCondition === 'last_standing' && team.activeCount === 0
       }));
-      return Object.assign(state, {
+      return {
+        ...state,
         concept: this.concept,
         competitors,
         finished: state.isFinished,
         winner: state.result ? state.result.winnerId : null
-      });
+      };
     }
 
     getEvents() {
@@ -177,22 +188,22 @@
 
       // Minimal deterministic fallback renderer when MarbleLabRenderer is not loaded
       const state = this.observe();
-      const w = state.arena ? state.arena.width : 1080;
-      const h = state.arena ? state.arena.height : 1920;
+      const w = state.arena ? state.arena.width : DEFAULT_ARENA_WIDTH;
+      const h = state.arena ? state.arena.height : DEFAULT_ARENA_HEIGHT;
       ctx.save();
-      ctx.fillStyle = '#090d16';
+      ctx.fillStyle = FALLBACK_COLORS.background;
       ctx.fillRect(0, 0, w, h);
 
       if (state.obstacles) {
         for (let i = 0; i < state.obstacles.length; i++) {
           const obs = state.obstacles[i];
           if (obs.kind === 'peg') {
-            ctx.fillStyle = '#475569';
+            ctx.fillStyle = FALLBACK_COLORS.peg;
             ctx.beginPath();
             ctx.arc(obs.x, obs.y, obs.radius, 0, Math.PI * 2);
             ctx.fill();
           } else if (obs.kind === 'barrier' && !obs.broken) {
-            ctx.fillStyle = '#ef4444';
+            ctx.fillStyle = FALLBACK_COLORS.barrier;
             ctx.fillRect(obs.x - obs.width * 0.5, obs.y - obs.height * 0.5, obs.width, obs.height);
           }
         }
@@ -201,7 +212,7 @@
       if (state.balls) {
         for (let i = 0; i < state.balls.length; i++) {
           const b = state.balls[i];
-          ctx.fillStyle = b.color || '#ffffff';
+          ctx.fillStyle = b.color || FALLBACK_COLORS.ball;
           ctx.beginPath();
           ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
           ctx.fill();
@@ -212,6 +223,9 @@
 
     destroy() {
       super.destroy();
+      if (this.renderer && typeof this.renderer.reset === 'function') {
+        this.renderer.reset();
+      }
       this.renderer = null;
       if (this.engine && this.engine.pool) {
         this.engine.pool.reset();

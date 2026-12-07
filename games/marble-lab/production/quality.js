@@ -69,8 +69,26 @@ function evaluateQuality({ concept = {}, events = [], result = null, timeline = 
   if (concept?.rules?.winCondition !== 'last_standing' && marginRatio !== null && marginRatio > 0.85) {
     add('ONE_SIDED', 'Final score is highly one-sided; consider another concept or seed, not a fabricated reversal.');
   }
+  if (Number.isFinite(left) && Number.isFinite(right) && left <= 0 && right <= 0) {
+    add('ZERO_SCORE_STALL', 'Both competitors finished with zero score; race stalled.', 'error');
+  }
+  if (moments.length < 3) {
+    add('LOW_EVENT_DENSITY', 'Race has fewer than three meaningful gameplay events.');
+  }
   const eventCounts = {};
   for (const event of validEvents) eventCounts[event.type] = (eventCounts[event.type] || 0) + 1;
+  if (concept?.rules?.winCondition === 'last_standing' &&
+      (eventCounts.elimination || 0) === 0 && (eventCounts.shield_block || 0) === 0) {
+    add('NO_ELIMINATIONS', 'Survival mode ended with zero eliminations or shield blocks.');
+  }
+  let leadChanges = 0;
+  let lastLeader = null;
+  for (const event of validEvents) {
+    if (event.type !== 'lead') continue;
+    const nextLeader = event.data?.leader ?? event.teamId ?? null;
+    if (nextLeader != null && lastLeader !== null && nextLeader !== lastLeader) leadChanges++;
+    if (nextLeader != null) lastLeader = nextLeader;
+  }
   return {
     schemaVersion: 1,
     conceptId: concept.id || null,
@@ -83,6 +101,8 @@ function evaluateQuality({ concept = {}, events = [], result = null, timeline = 
       finishSeconds,
       longestGapSeconds: Number(longestGap.toFixed(3)),
       marginRatio,
+      leadChanges,
+      meaningfulEventCount: moments.length,
       eventCounts
     },
     issues,

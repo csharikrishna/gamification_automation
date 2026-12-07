@@ -54,32 +54,32 @@
 
   const HOOK_HEADLINES_BY_MODE = Object.freeze({
     multiplication_vs_speed: {
-      unexpected_mechanics: ['EVERY HIT DOUBLES', 'EXPONENTIAL CLONING', '1 BALL MULTIPLIES'],
+      unexpected_mechanics: ['CLONING ON HIT', 'EXPONENTIAL CLONING', '1 BALL MULTIPLIES'],
       direct_prediction: ['SPEED OR MATH?', 'WHO WINS IN {duration}s?', 'CAN {leftCount} BEAT {rightCount}?']
     },
     giant_vs_swarm: {
-      unexpected_mechanics: ['20x MASS TITAN', 'BRUTE FORCE vs SWARM', 'ONE WRECKING BALL'],
+      unexpected_mechanics: ['{leftMass}x MASS TITAN', 'BRUTE FORCE vs SWARM', 'ONE WRECKING BALL'],
       direct_prediction: ['SIZE OR NUMBERS?', 'TITAN OR SWARM?', 'PICK A SIDE NOW']
     },
     split_vs_shield: {
-      unexpected_mechanics: ['SHIELD vs SPLIT', 'ARMOR THAT REGENS', 'ENDLESS DIVISION'],
+      unexpected_mechanics: ['SHIELD vs SPLIT', 'REGENERATING ARMOR', 'SPLITTING MARBLES'],
       direct_prediction: ['DOES ARMOR HOLD?', 'SPLIT OR SHIELD?', 'WHO BREAKS FIRST?']
     },
     gravity_vs_chaos: {
-      unexpected_mechanics: ['GRAVITY FLIPS LIVE', 'UPSIDE-DOWN PHYSICS', 'CHAOS MODE ON'],
-      direct_prediction: ['STEADY OR CHAOS?', 'WHO ESCAPES FIRST?', 'CAN CHAOS WIN?']
+      unexpected_mechanics: ['GRAVITY SHIFTS LIVE', 'CHAOS GRAVITY ON', 'SHIFTING PHYSICS'],
+      direct_prediction: ['STEADY OR CHAOS?', 'WHO LAPS FIRST?', 'CAN CHAOS WIN?']
     },
     last_marble_standing: {
       unexpected_mechanics: ['SHRINKING DEATH RING', 'NO SECOND CHANCES', 'ARENA CLOSES IN'],
-      direct_prediction: ['WHO SURVIVES?', 'PICK THE LAST ONE', '1 OUT OF {totalCount}']
+      direct_prediction: ['WHO SURVIVES?', 'PICK THE WINNING TEAM', 'SURVIVE THE RING']
     },
     comeback_machine: {
-      unexpected_mechanics: ['COMEBACK SURGE AT 35%', 'TRAILING = POWERUP', 'LOSER GETS BOOSTED'],
+      unexpected_mechanics: ['COMEBACK SURGE AT 35%', '35% DEFICIT = BOOST', 'UNDERDOG POWER-UP'],
       direct_prediction: ['CAN IT COME BACK?', 'UNDERDOG OR FAVORITE?', 'WATCH THE 35% MARK']
     },
     impossible_gate: {
       unexpected_mechanics: ['GATE SHRINKS EVERY PASS', 'RAZOR-THIN EXIT', 'CLOSING IN REAL TIME'],
-      direct_prediction: ['WILL ANYONE FIT?', 'SPEED OR FORCE?', 'WHO SQUEEZES THROUGH?']
+      direct_prediction: ['FIRST TO {finishTarget}?', 'SPEED OR FORCE?', 'WHO SQUEEZES THROUGH?']
     },
     one_life_challenge: {
       unexpected_mechanics: ['1 HIT = ELIMINATED', 'ZERO RESPAWNS', 'SUDDEN DEATH RUN'],
@@ -181,6 +181,7 @@
         rightMass: right.mass,
         leftSpeed: left.speedMultiplier,
         rightSpeed: right.speedMultiplier,
+        finishTarget: Math.max(2, Math.floor(Math.min(left.initialCount, right.initialCount) * 0.5)),
         duration: Math.round(targetDurationSeconds),
         gravityMode: modeSpec.gravityMode
       };

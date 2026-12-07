@@ -1,5 +1,5 @@
 // Marble Lab - Canonical 1080x1920 Visual Renderer
-// Composes CameraDirector + arena/obstacles/gates/hazards/balls + FXEngine + HUDRenderer.
+// Composes CameraDirector + Materials + Beveled Arena/Obstacles/Gates/Hazards + FXEngine + HUDRenderer.
 
 (function (root) {
   'use strict';
@@ -7,11 +7,21 @@
   let _CameraDirector = typeof CameraDirector !== 'undefined' ? CameraDirector : null;
   let _FXEngine = typeof FXEngine !== 'undefined' ? FXEngine : null;
   let _HUDRenderer = typeof HUDRenderer !== 'undefined' ? HUDRenderer : null;
+  let _Materials = typeof MarbleLabMaterials !== 'undefined'
+    ? MarbleLabMaterials
+    : (root && root.MarbleLabMaterials ? root.MarbleLabMaterials : null);
 
   if (typeof require !== 'undefined') {
     if (!_CameraDirector) _CameraDirector = require('../../../core/visual/camera-director').CameraDirector;
     if (!_FXEngine) _FXEngine = require('../../../core/visual/fx-engine').FXEngine;
     if (!_HUDRenderer) _HUDRenderer = require('../../../core/visual/hud-renderer').HUDRenderer;
+    if (!_Materials) {
+      try {
+        _Materials = require('./materials');
+      } catch (e) {
+        _Materials = null;
+      }
+    }
   }
 
   function clamp(val, min, max) {
@@ -19,6 +29,9 @@
   }
 
   function hexToRgba(hex, alpha) {
+    if (_Materials && _Materials.colorUtils) {
+      return _Materials.colorUtils.hexToRgba(hex, alpha);
+    }
     if (!hex || typeof hex !== 'string') return `rgba(255, 255, 255, ${alpha})`;
     if (hex.startsWith('rgba') || hex.startsWith('rgb')) return hex;
     const clean = hex.replace('#', '').trim();
@@ -34,8 +47,18 @@
     return `rgba(${r}, ${g}, ${b}, ${alpha})`;
   }
 
+  function hashStr(str) {
+    let h = 2166136261;
+    const s = String(str || '0');
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
   function drawRoundedRect(ctx, x, y, w, h, r) {
-    const rad = Math.min(r || 0, w * 0.5, h * 0.5);
+    const rad = Math.min(r || 0, Math.max(0, w * 0.5), Math.max(0, h * 0.5));
     ctx.beginPath();
     ctx.moveTo(x + rad, y);
     ctx.lineTo(x + w - rad, y);
@@ -51,36 +74,74 @@
 
   const ARENA_THEMES = {
     dark_arcade: {
-      bgTop: '#060913',
-      bgBottom: '#0b1020',
-      grid: 'rgba(255, 255, 255, 0.03)',
-      wallStroke: 'rgba(255, 255, 255, 0.16)',
-      laneBg: 'rgba(13, 19, 34, 0.72)',
+      isDark: true,
+      bgTop: '#070b14',
+      bgBottom: '#0d1424',
+      grid: 'rgba(148, 163, 184, 0.035)',
+      vignette: 'rgba(2, 6, 16, 0.45)',
+      arenaShadow: 'rgba(0, 0, 0, 0.55)',
+      laneBgTop: '#0f172a',
+      laneBgBottom: '#0b1120',
+      wallOuter: '#1e293b',
+      wallStroke: 'rgba(148, 163, 184, 0.34)',
+      wallBevelLight: 'rgba(255, 255, 255, 0.16)',
+      dividerFill: '#1e293b',
+      dividerHighlight: 'rgba(255, 255, 255, 0.22)',
       pegFill: '#94a3b8',
-      pegStroke: 'rgba(255, 255, 255, 0.40)',
-      obstacleFill: '#334155',
+      pegCore: '#cbd5e1',
+      pegShadow: 'rgba(2, 6, 23, 0.52)',
+      pegStroke: 'rgba(248, 250, 252, 0.42)',
+      obstacleTop: '#475569',
+      obstacleBottom: '#1e293b',
       obstacleStroke: '#64748b',
-      gateBg: 'rgba(15, 23, 42, 0.90)',
+      obstacleBevel: 'rgba(255, 255, 255, 0.22)',
+      obstacleShadow: 'rgba(2, 6, 23, 0.50)',
+      gateBg: 'rgba(15, 23, 42, 0.86)',
       gateText: '#f8fafc',
-      hazardFill: 'rgba(244, 63, 94, 0.24)',
+      jawFill: '#334155',
+      jawStripe: 'rgba(251, 191, 36, 0.42)',
+      hazardFill: 'rgba(244, 63, 94, 0.18)',
       hazardStroke: '#fb7185',
-      finishStroke: '#facc15'
+      hazardMetal: '#334155',
+      finishLight: '#f8fafc',
+      finishDark: '#1e293b',
+      finishAccent: '#facc15',
+      dangerZone: 'rgba(244, 63, 94, 0.14)'
     },
     light_clean: {
-      bgTop: '#f8fafc',
+      isDark: false,
+      bgTop: '#f1f5f9',
       bgBottom: '#e2e8f0',
-      grid: 'rgba(15, 23, 42, 0.04)',
-      wallStroke: 'rgba(15, 23, 42, 0.18)',
-      laneBg: 'rgba(255, 255, 255, 0.78)',
+      grid: 'rgba(15, 23, 42, 0.045)',
+      vignette: 'rgba(15, 23, 42, 0.09)',
+      arenaShadow: 'rgba(15, 23, 42, 0.18)',
+      laneBgTop: '#ffffff',
+      laneBgBottom: '#f8fafc',
+      wallOuter: '#cbd5e1',
+      wallStroke: 'rgba(51, 65, 85, 0.34)',
+      wallBevelLight: 'rgba(255, 255, 255, 0.85)',
+      dividerFill: '#cbd5e1',
+      dividerHighlight: 'rgba(255, 255, 255, 0.85)',
       pegFill: '#64748b',
-      pegStroke: 'rgba(15, 23, 42, 0.28)',
-      obstacleFill: '#cbd5e1',
+      pegCore: '#94a3b8',
+      pegShadow: 'rgba(15, 23, 42, 0.24)',
+      pegStroke: 'rgba(15, 23, 42, 0.36)',
+      obstacleTop: '#e2e8f0',
+      obstacleBottom: '#94a3b8',
       obstacleStroke: '#475569',
-      gateBg: 'rgba(255, 255, 255, 0.94)',
+      obstacleBevel: 'rgba(255, 255, 255, 0.72)',
+      obstacleShadow: 'rgba(15, 23, 42, 0.22)',
+      gateBg: 'rgba(255, 255, 255, 0.92)',
       gateText: '#0f172a',
-      hazardFill: 'rgba(225, 29, 72, 0.14)',
+      jawFill: '#cbd5e1',
+      jawStripe: 'rgba(217, 119, 6, 0.36)',
+      hazardFill: 'rgba(225, 29, 72, 0.12)',
       hazardStroke: '#e11d48',
-      finishStroke: '#d97706'
+      hazardMetal: '#94a3b8',
+      finishLight: '#ffffff',
+      finishDark: '#334155',
+      finishAccent: '#d97706',
+      dangerZone: 'rgba(225, 29, 72, 0.10)'
     }
   };
 
@@ -91,6 +152,11 @@
       }
       this._eventCursor = 0;
       this._lastVisualEvent = new Map();
+      this._impactFlashes = new Map();
+      this._spriteCache = _Materials && _Materials.MarbleSpriteCache
+        ? new _Materials.MarbleSpriteCache(192)
+        : null;
+
       this.width = options.width || 1080;
       this.height = options.height || 1920;
       this.theme = (options.theme === 'light' || options.theme === 'light_clean') ? 'light_clean' : 'dark_arcade';
@@ -119,6 +185,8 @@
     reset() {
       this._eventCursor = 0;
       this._lastVisualEvent.clear();
+      this._impactFlashes.clear();
+      if (this._spriteCache) this._spriteCache.clear();
       this.cameraDirector.reset();
       this.fxEngine.reset();
       this.hudRenderer.reset();
@@ -128,7 +196,8 @@
       return {
         theme: this.theme,
         camera: this.cameraDirector.getDirective(),
-        fx: this.fxEngine.getActiveCounts()
+        fx: this.fxEngine.getActiveCounts(),
+        cachedSprites: this._spriteCache ? this._spriteCache.size : 0
       };
     }
 
@@ -145,23 +214,28 @@
       const dt = clamp(Number(opts.dt) || 1 / 60, 0.001, 0.1);
       const themeName = opts.theme ? ((opts.theme === 'light' || opts.theme === 'light_clean') ? 'light_clean' : 'dark_arcade') : this.theme;
       const tok = ARENA_THEMES[themeName] || ARENA_THEMES.dark_arcade;
+      const simTime = typeof simState.simTime === 'number' ? simState.simTime : (simState.time || 0);
+
+      // Update local impact flash decay (never mutates simState)
+      this._decayImpacts(dt);
+      const visualEvents = Array.isArray(simState.events)
+        ? this._selectVisualEvents(simState.events, simTime)
+        : [];
 
       // 1. Background (screen space)
       this._drawBackground(ctx, w, h, tok);
 
-      // 2. Camera Director update & transform
+      // 2. Camera Director update & mobile-first safe framing
       this.cameraDirector.update(simState, dt);
-      // Keep the entire playfield visible inside a conservative vertical-video
-      // safe area. HUD and platform UI must never hide the initial marbles.
       const layout = this._worldLayout(simState, w, h);
       ctx.save();
       ctx.translate(layout.x, layout.y);
       ctx.scale(layout.scale, layout.scale);
       ctx.translate(-layout.left, -layout.top);
 
-      // 3. World-space Arena, Obstacles, Gates, Hazards, Balls
+      // 3. World-space Arena, Hazards, Gates, Obstacles/Pegs, Balls
       this._drawArena(ctx, w, h, simState, tok);
-      this._drawHazards(ctx, simState, tok);
+      this._drawHazards(ctx, simState, tok, simTime);
       this._drawGates(ctx, simState, tok);
       this._drawObstaclesAndPegs(ctx, simState, tok);
 
@@ -169,12 +243,11 @@
       if (opts.showTrails !== false && allBalls.length <= 48) {
         this.fxEngine.emitBallTrails(allBalls);
       }
-      this._drawBalls(ctx, allBalls, tok);
+      this._drawBalls(ctx, allBalls, simState, themeName, tok);
 
       // 4. World-space FXEngine
-      const simTime = typeof simState.simTime === 'number' ? simState.simTime : (simState.time || 0);
-      if (Array.isArray(simState.events)) {
-        this.fxEngine.processEvents(this._selectVisualEvents(simState.events, simTime), simTime);
+      if (visualEvents.length > 0) {
+        this.fxEngine.processEvents(visualEvents, simTime);
       }
       this.fxEngine.update(dt);
       this.fxEngine.render(ctx, themeName);
@@ -200,14 +273,37 @@
       const right = a.rightX ?? 1020;
       const bottom = a.bottomY ?? 1740;
       const scale = Math.min((w * 0.82) / (right - left), (h * 0.63) / (bottom - top));
-      return { left, top, scale, x: w * 0.045 + (w * 0.82 - (right - left) * scale) / 2,
-        y: h * 0.19 + (h * 0.63 - (bottom - top) * scale) / 2 };
+      return {
+        left,
+        top,
+        scale,
+        x: w * 0.045 + (w * 0.82 - (right - left) * scale) / 2,
+        y: h * 0.19 + (h * 0.63 - (bottom - top) * scale) / 2
+      };
+    }
+
+    _decayImpacts(dt) {
+      if (this._impactFlashes.size === 0) return;
+      for (const [id, val] of this._impactFlashes.entries()) {
+        const next = val - dt * 4.5;
+        if (next <= 0) this._impactFlashes.delete(id);
+        else this._impactFlashes.set(id, next);
+      }
+    }
+
+    _recordImpactFromEvent(event) {
+      if (!event || !event.data) return;
+      const targetId = event.data.obstacleId || event.data.barrierId || event.data.gateId;
+      if (targetId) {
+        this._impactFlashes.set(targetId, clamp(event.intensity || 0.85, 0.3, 1.0));
+      }
     }
 
     _selectVisualEvents(events, time) {
       if (events.length < this._eventCursor) {
         this._eventCursor = 0;
         this._lastVisualEvent.clear();
+        this._impactFlashes.clear();
       }
       const result = [];
       while (this._eventCursor < events.length) {
@@ -215,9 +311,16 @@
         if (event && event.time > time + 0.0001) break;
         this._eventCursor++;
         if (!event) continue;
-        // One legible reward per team/type per short interval rather than hundreds
-        // of overlapping labels. The underlying event history remains intact.
-        const gap = { multiplication: 0.32, gate: 0.22, bounce: 0.12, elimination: 0.18, shield_block: 0.25 }[event.type] || 0;
+
+        this._recordImpactFromEvent(event);
+
+        const gap = {
+          multiplication: 0.32,
+          gate: 0.22,
+          bounce: 0.12,
+          elimination: 0.18,
+          shield_block: 0.25
+        }[event.type] || 0;
         const key = event.type + ':' + event.teamId;
         const last = this._lastVisualEvent.get(key) ?? -Infinity;
         if (event.time - last < gap) continue;
@@ -235,10 +338,10 @@
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, w, h);
 
-      // Subtle architectural grid
+      // Subtle architectural grid for spatial scale without visual clutter
       ctx.strokeStyle = tok.grid;
       ctx.lineWidth = 1;
-      const step = 90;
+      const step = 96;
       ctx.beginPath();
       for (let x = step; x < w; x += step) {
         ctx.moveTo(x, 0);
@@ -249,6 +352,15 @@
         ctx.lineTo(w, y);
       }
       ctx.stroke();
+
+      // Gentle radial vignette to separate background from foreground playfield
+      if (typeof ctx.createRadialGradient === 'function') {
+        const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, w * 0.28, w * 0.5, h * 0.5, h * 0.72);
+        vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+        vig.addColorStop(1, tok.vignette);
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, w, h);
+      }
       ctx.restore();
     }
 
@@ -258,63 +370,131 @@
       const bottomY = typeof arena.bottomY === 'number' ? arena.bottomY : (simState.bottomY || h - 120);
       const leftX = typeof arena.leftX === 'number' ? arena.leftX : 48;
       const rightX = typeof arena.rightX === 'number' ? arena.rightX : w - 48;
+      const aw = rightX - leftX;
+      const ah = bottomY - topY;
 
       ctx.save();
-      drawRoundedRect(ctx, leftX, topY, rightX - leftX, bottomY - topY, 24);
-      ctx.fillStyle = tok.laneBg;
+
+      // Outer drop shadow (consistent top-left light -> shadow down-right)
+      drawRoundedRect(ctx, leftX + 8, topY + 12, aw, ah, 26);
+      ctx.fillStyle = tok.arenaShadow;
       ctx.fill();
+
+      // Machined outer wall bezel
+      drawRoundedRect(ctx, leftX - 6, topY - 6, aw + 12, ah + 12, 30);
+      ctx.fillStyle = tok.wallOuter;
+      ctx.fill();
+
+      // Arena floor with subtle depth gradient
+      drawRoundedRect(ctx, leftX, topY, aw, ah, 24);
+      const floorGrad = ctx.createLinearGradient(leftX, topY, leftX, bottomY);
+      floorGrad.addColorStop(0, tok.laneBgTop);
+      floorGrad.addColorStop(1, tok.laneBgBottom);
+      ctx.fillStyle = floorGrad;
+      ctx.fill();
+
+      // Inner top-left bevel highlight + crisp perimeter stroke
       ctx.lineWidth = 3;
       ctx.strokeStyle = tok.wallStroke;
       ctx.stroke();
 
-      // Optional lane divider(s)
+      ctx.strokeStyle = tok.wallBevelLight;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(leftX + 24, topY + 2);
+      ctx.lineTo(rightX - 24, topY + 2);
+      ctx.stroke();
+
+      // Optional split lanes with subtle team tint + beveled center rail
       if (arena.splitLanes) {
         const center = arena.centerX || (leftX + rightX) / 2;
         const teams = simState.teams || [];
+        ctx.save();
+        drawRoundedRect(ctx, leftX, topY, aw, ah, 24);
+        if (typeof ctx.clip === 'function') ctx.clip();
+
         for (let i = 0; i < Math.min(2, teams.length); i++) {
-          const x = i === 0 ? leftX : center;
-          ctx.fillStyle = hexToRgba(teams[i].color, 0.07);
-          ctx.fillRect(x + 4, topY + 4, (rightX - leftX) / 2 - 8, bottomY - topY - 8);
+          const lx = i === 0 ? leftX : center;
+          const lw = i === 0 ? (center - leftX) : (rightX - center);
+          ctx.fillStyle = hexToRgba(teams[i].color, tok.isDark ? 0.055 : 0.065);
+          ctx.fillRect(lx, topY, lw, ah);
         }
-        ctx.strokeStyle = tok.wallStroke;
-        ctx.lineWidth = 5;
-        ctx.beginPath();
-        ctx.moveTo(center, topY);
-        ctx.lineTo(center, bottomY);
-        ctx.stroke();
+        ctx.restore();
+
+        // Center divider rail shadow + beveled body
+        ctx.fillStyle = tok.obstacleShadow;
+        ctx.fillRect(center - 1, topY + 6, 8, ah - 12);
+
+        ctx.fillStyle = tok.dividerFill;
+        ctx.fillRect(center - 4, topY + 2, 8, ah - 4);
+
+        ctx.fillStyle = tok.dividerHighlight;
+        ctx.fillRect(center - 3, topY + 2, 2, ah - 4);
       }
+
+      // Shrinking safe zone (survival modes)
       if (arena.safeZone && arena.safeZone.active) {
         const zone = arena.safeZone;
         ctx.save();
-        drawRoundedRect(ctx, leftX, topY, rightX - leftX, bottomY - topY, 24);
-        ctx.clip();
-        ctx.fillStyle = 'rgba(244, 63, 94, 0.13)';
+        drawRoundedRect(ctx, leftX, topY, aw, ah, 24);
+        if (typeof ctx.clip === 'function') ctx.clip();
+
+        ctx.fillStyle = tok.dangerZone;
         ctx.beginPath();
-        ctx.rect(leftX, topY, rightX - leftX, bottomY - topY);
+        ctx.rect(leftX, topY, aw, ah);
         ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2, true);
         ctx.fill('evenodd');
-        ctx.strokeStyle = '#fb7185';
-        ctx.lineWidth = 5;
+
+        // Crisp safe-zone boundary ring
+        ctx.strokeStyle = tok.hazardStroke;
+        ctx.lineWidth = 4.5;
         ctx.beginPath();
         ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(zone.x, zone.y, Math.max(4, zone.radius - 3), 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
 
-      // Finish line if present
+      // Finish line if specified directly on simState or arena
       const finishY = simState.finishY || arena.finishY;
       if (typeof finishY === 'number') {
-        ctx.strokeStyle = tok.finishStroke;
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(leftX + 12, finishY);
-        ctx.lineTo(rightX - 12, finishY);
-        ctx.stroke();
+        this._drawFinishStrip(ctx, (leftX + rightX) * 0.5, finishY, aw - 20, 18, tok);
       }
+
       ctx.restore();
     }
 
-    _drawHazards(ctx, simState, tok) {
+    _drawFinishStrip(ctx, cx, cy, width, height, tok) {
+      const x0 = cx - width * 0.5;
+      const y0 = cy - height * 0.5;
+      const cols = Math.max(8, Math.floor(width / 28));
+      const cellW = width / cols;
+      const cellH = height * 0.5;
+
+      ctx.save();
+      ctx.fillStyle = tok.obstacleShadow;
+      ctx.fillRect(x0 + 2, y0 + 4, width, height);
+
+      for (let r = 0; r < 2; r++) {
+        for (let c = 0; c < cols; c++) {
+          ctx.fillStyle = ((r + c) % 2 === 0) ? tok.finishLight : tok.finishDark;
+          ctx.fillRect(x0 + c * cellW, y0 + r * cellH, cellW + 0.5, cellH + 0.5);
+        }
+      }
+
+      ctx.strokeStyle = tok.finishAccent;
+      ctx.lineWidth = 2.5;
+      drawRoundedRect(ctx, x0, y0, width, height, 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    _drawHazards(ctx, simState, tok, simTime) {
       const hazards = Array.isArray(simState.hazards) ? simState.hazards : [];
       if (hazards.length === 0) return;
 
@@ -322,20 +502,87 @@
       for (let i = 0; i < hazards.length; i++) {
         const hz = hazards[i];
         if (!hz || hz.active === false) continue;
-        ctx.fillStyle = hz.color ? hexToRgba(hz.color, 0.25) : tok.hazardFill;
-        ctx.strokeStyle = hz.color || tok.hazardStroke;
-        ctx.lineWidth = 2.5;
+
+        const accent = hz.color || tok.hazardStroke;
         if (typeof hz.radius === 'number') {
+          const r = hz.radius;
+          // Contact shadow
+          ctx.fillStyle = tok.obstacleShadow;
           ctx.beginPath();
-          ctx.arc(hz.x, hz.y, hz.radius, 0, Math.PI * 2);
+          ctx.arc(hz.x + 5, hz.y + 7, r, 0, Math.PI * 2);
           ctx.fill();
+
+          // Metallic sweeper core
+          ctx.fillStyle = tok.hazardMetal;
+          ctx.beginPath();
+          ctx.arc(hz.x, hz.y, r, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Hazard danger ring
+          ctx.fillStyle = hexToRgba(accent, 0.28);
+          ctx.beginPath();
+          ctx.arc(hz.x, hz.y, r * 0.78, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = accent;
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.arc(hz.x, hz.y, r - 1.5, 0, Math.PI * 2);
           ctx.stroke();
+
+          // Rotating indicator spokes
+          const spin = (simTime || 0) * 3.2;
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+          ctx.lineWidth = 2;
+          for (let k = 0; k < 4; k++) {
+            const a = spin + k * (Math.PI * 0.5);
+            ctx.beginPath();
+            ctx.moveTo(hz.x + Math.cos(a) * r * 0.25, hz.y + Math.sin(a) * r * 0.25);
+            ctx.lineTo(hz.x + Math.cos(a) * r * 0.72, hz.y + Math.sin(a) * r * 0.72);
+            ctx.stroke();
+          }
+
+          // Center hub
+          ctx.fillStyle = accent;
+          ctx.beginPath();
+          ctx.arc(hz.x, hz.y, Math.max(4, r * 0.22), 0, Math.PI * 2);
+          ctx.fill();
         } else {
           const hw = hz.w || hz.width || 80;
           const hh = hz.h || hz.height || 24;
-          drawRoundedRect(ctx, hz.x - hw * 0.5, hz.y - hh * 0.5, hw, hh, 8);
+          const x0 = hz.x - hw * 0.5;
+          const y0 = hz.y - hh * 0.5;
+
+          ctx.fillStyle = tok.obstacleShadow;
+          drawRoundedRect(ctx, x0 + 3, y0 + 4, hw, hh, 6);
           ctx.fill();
+
+          drawRoundedRect(ctx, x0, y0, hw, hh, 6);
+          ctx.fillStyle = hz.color ? hexToRgba(hz.color, 0.25) : tok.hazardFill;
+          ctx.fill();
+          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = accent;
           ctx.stroke();
+
+          // Spike teeth / warning chevrons along vertical spike walls
+          if (hh > hw * 2) {
+            const isLeft = hz.lane === 'left' || hz.x < 540;
+            const toothStep = 36;
+            ctx.fillStyle = accent;
+            ctx.beginPath();
+            for (let ty = y0 + 12; ty < y0 + hh - 12; ty += toothStep) {
+              if (isLeft) {
+                ctx.moveTo(x0 + hw, ty - 8);
+                ctx.lineTo(x0 + hw + 10, ty);
+                ctx.lineTo(x0 + hw, ty + 8);
+              } else {
+                ctx.moveTo(x0, ty - 8);
+                ctx.lineTo(x0 - 10, ty);
+                ctx.lineTo(x0, ty + 8);
+              }
+            }
+            ctx.fill();
+          }
         }
       }
       ctx.restore();
@@ -363,30 +610,118 @@
       }
       if (gates.length === 0) return;
 
+      const arena = simState.arena || {};
+      const arenaLeft = typeof arena.leftX === 'number' ? arena.leftX : 60;
+      const arenaRight = typeof arena.rightX === 'number' ? arena.rightX : 1020;
+
       ctx.save();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+
       for (let i = 0; i < gates.length; i++) {
         const g = gates[i];
         if (!g || g.broken || g.destroyed) continue;
+
         const gw = g.w || g.width || 120;
-        const gh = Math.max(36, g.h || g.height || 36);
+        const gh = Math.max(26, g.h || g.height || 34);
         const gx = typeof g.x === 'number' ? g.x : 540;
         const gy = typeof g.y === 'number' ? g.y : 600;
-        const borderColor = g.color || '#38bdf8';
+        const flash = g.id ? (this._impactFlashes.get(g.id) || 0) : 0;
 
-        drawRoundedRect(ctx, gx - gw * 0.5, gy - gh * 0.5, gw, gh, 10);
+        if (g.kind === 'finish') {
+          this._drawFinishStrip(ctx, gx, gy, gw - 16, Math.max(18, gh * 0.75), tok);
+          continue;
+        }
+
+        if (g.kind === 'narrowing') {
+          // Physical collision is the two walls outside [gx - gw/2, gx + gw/2]
+          const openLeft = gx - gw * 0.5;
+          const openRight = gx + gw * 0.5;
+          const leftWallW = Math.max(0, openLeft - arenaLeft);
+          const rightWallW = Math.max(0, arenaRight - openRight);
+          const jawH = Math.max(24, gh);
+
+          // Left & right mechanical jaws
+          const jaws = [
+            { x: arenaLeft, w: leftWallW },
+            { x: openRight, w: rightWallW }
+          ];
+          for (let j = 0; j < jaws.length; j++) {
+            const jaw = jaws[j];
+            if (jaw.w <= 4) continue;
+            ctx.fillStyle = tok.obstacleShadow;
+            drawRoundedRect(ctx, jaw.x + 2, gy - jawH * 0.5 + 4, jaw.w, jawH, 6);
+            ctx.fill();
+
+            drawRoundedRect(ctx, jaw.x, gy - jawH * 0.5, jaw.w, jawH, 6);
+            ctx.fillStyle = tok.jawFill;
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = tok.obstacleStroke;
+            ctx.stroke();
+
+            // Top bevel highlight
+            ctx.fillStyle = tok.obstacleBevel;
+            ctx.fillRect(jaw.x + 4, gy - jawH * 0.5 + 2, Math.max(0, jaw.w - 8), 3);
+          }
+
+          // Opening threshold indicator + gap readout
+          const gapColor = flash > 0 ? '#facc15' : '#38bdf8';
+          ctx.strokeStyle = hexToRgba(gapColor, 0.55 + flash * 0.4);
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(openLeft, gy);
+          ctx.lineTo(openRight, gy);
+          ctx.stroke();
+
+          // Jaw bumper endcaps
+          ctx.fillStyle = gapColor;
+          ctx.fillRect(openLeft - 4, gy - jawH * 0.5 - 2, 6, jawH + 4);
+          ctx.fillRect(openRight - 2, gy - jawH * 0.5 - 2, 6, jawH + 4);
+          continue;
+        }
+
+        // Standard / Multiplier / Speed / Add Gate or Tile
+        const borderColor = g.color || (g.kind === 'multiply' ? '#c084fc' : (g.kind === 'speed' ? '#4ade80' : '#38bdf8'));
+        const drawH = Math.max(36, gh);
+        const x0 = gx - gw * 0.5;
+        const y0 = gy - drawH * 0.5;
+
+        // Shadow
+        ctx.fillStyle = tok.obstacleShadow;
+        drawRoundedRect(ctx, x0 + 3, y0 + 5, gw, drawH, 10);
+        ctx.fill();
+
+        // Translucent gate body
+        drawRoundedRect(ctx, x0, y0, gw, drawH, 10);
         ctx.fillStyle = tok.gateBg;
         ctx.fill();
-        ctx.lineWidth = 2.5;
+
+        // Tinted energy fill
+        ctx.fillStyle = hexToRgba(borderColor, 0.16 + flash * 0.24);
+        ctx.fill();
+
+        ctx.lineWidth = 2.5 + flash * 1.5;
         ctx.strokeStyle = borderColor;
         ctx.stroke();
 
+        // Top bevel highlight
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+        ctx.fillRect(x0 + 10, y0 + 2, Math.max(0, gw - 20), 2);
+
+        // Side mechanical pylons
+        ctx.fillStyle = borderColor;
+        drawRoundedRect(ctx, x0 - 4, y0 - 2, 8, drawH + 4, 4);
+        ctx.fill();
+        drawRoundedRect(ctx, x0 + gw - 4, y0 - 2, 8, drawH + 4, 4);
+        ctx.fill();
+
         const label = g.label || (g.op ? `${g.op}${g.value ?? ''}` : (typeof g.hp === 'number' ? `HP ${Math.ceil(g.hp)}` : 'GATE'));
         ctx.fillStyle = tok.gateText;
-        ctx.font = '800 30px "Inter", "Segoe UI", Arial, sans-serif';
-        ctx.fillText(String(label), gx, gy, Math.max(20, gw - 12));
+        ctx.font = '800 28px "Inter", "Segoe UI", Arial, sans-serif';
+        ctx.fillText(String(label), gx, gy + 1, Math.max(20, gw - 18));
       }
+
       ctx.restore();
     }
 
@@ -399,56 +734,191 @@
       for (let i = 0; i < obstacles.length; i++) {
         const ob = obstacles[i];
         if (!ob || ob.broken) continue;
+        const flash = ob.id ? (this._impactFlashes.get(ob.id) || 0) : 0;
+
         if (ob.kind === 'rotator') {
-          ctx.save();
-          ctx.translate(ob.x, ob.y);
-          ctx.rotate(ob.angle || 0);
-          ctx.fillStyle = tok.obstacleFill;
-          ctx.strokeStyle = tok.obstacleStroke;
-          drawRoundedRect(ctx, -ob.length / 2, -ob.thickness / 2, ob.length, ob.thickness, ob.thickness / 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.restore();
+          this._drawRotator(ctx, ob, tok, flash);
           continue;
         }
-        ctx.fillStyle = ob.color || tok.obstacleFill;
-        ctx.strokeStyle = tok.obstacleStroke;
+
+        if (ob.kind === 'peg' || typeof ob.radius === 'number') {
+          this._drawPeg(ctx, ob, tok, flash);
+          continue;
+        }
+
+        // Rectangular obstacle or breakable barrier
+        const ow = ob.w || ob.width || 90;
+        const oh = ob.h || ob.height || 24;
+        const x0 = ob.x - ow * 0.5;
+        const y0 = ob.y - oh * 0.5;
+
+        // Contact shadow
+        ctx.fillStyle = tok.obstacleShadow;
+        drawRoundedRect(ctx, x0 + 4, y0 + 6, ow, oh, 6);
+        ctx.fill();
+
+        // Beveled body gradient
+        const barGrad = ctx.createLinearGradient(x0, y0, x0, y0 + oh);
+        barGrad.addColorStop(0, ob.color || tok.obstacleTop);
+        barGrad.addColorStop(1, tok.obstacleBottom);
+        drawRoundedRect(ctx, x0, y0, ow, oh, 6);
+        ctx.fillStyle = barGrad;
+        ctx.fill();
+
+        if (flash > 0) {
+          ctx.fillStyle = `rgba(255, 255, 255, ${(flash * 0.35).toFixed(3)})`;
+          ctx.fill();
+        }
+
+        ctx.strokeStyle = flash > 0 ? '#facc15' : tok.obstacleStroke;
         ctx.lineWidth = 2;
-        if (typeof ob.radius === 'number') {
-          ctx.beginPath();
-          ctx.arc(ob.x, ob.y, ob.radius, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        } else {
-          const ow = ob.w || ob.width || 90;
-          const oh = ob.h || ob.height || 20;
-          drawRoundedRect(ctx, ob.x - ow * 0.5, ob.y - oh * 0.5, ow, oh, 6);
-          ctx.fill();
-          ctx.stroke();
-          if (ob.kind === 'barrier' && ob.maxHp > 0) {
-            const fraction = clamp(ob.hp / ob.maxHp, 0, 1);
-            ctx.fillStyle = '#fbbf24';
-            ctx.fillRect(ob.x - ow / 2, ob.y - oh / 2, ow * fraction, 5);
-            ctx.fillStyle = tok.gateText;
-            ctx.font = '800 30px "Inter", Arial, sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'bottom';
-            ctx.fillText(String(Math.ceil(ob.hp)), ob.x, ob.y - oh / 2 - 5);
+        ctx.stroke();
+
+        // Top-left bevel highlight
+        ctx.fillStyle = tok.obstacleBevel;
+        ctx.fillRect(x0 + 6, y0 + 2, Math.max(0, ow - 12), 2.5);
+
+        if (ob.kind === 'barrier' && ob.maxHp > 0) {
+          const fraction = clamp(ob.hp / ob.maxHp, 0, 1);
+
+          // Procedural surface cracks as barrier takes damage
+          if (fraction < 0.85) {
+            this._drawBarrierCracks(ctx, ob, x0, y0, ow, oh, fraction);
           }
+
+          // Integrated high-contrast health bar
+          const hpColor = fraction > 0.55 ? '#fbbf24' : (fraction > 0.25 ? '#f97316' : '#ef4444');
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+          ctx.fillRect(x0 + 4, y0 + oh - 7, Math.max(0, ow - 8), 5);
+          ctx.fillStyle = hpColor;
+          ctx.fillRect(x0 + 4, y0 + oh - 7, Math.max(0, (ow - 8) * fraction), 5);
+
+          // Crisp HP label
+          ctx.fillStyle = tok.gateText;
+          ctx.font = '800 28px "Inter", "Segoe UI", Arial, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          ctx.fillText(String(Math.ceil(ob.hp)), ob.x, y0 - 5);
         }
       }
 
       for (let i = 0; i < pegs.length; i++) {
         const peg = pegs[i];
         if (!peg) continue;
-        ctx.fillStyle = peg.color || tok.pegFill;
-        ctx.strokeStyle = tok.pegStroke;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(peg.x, peg.y, peg.radius || 8, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
+        const flash = peg.id ? (this._impactFlashes.get(peg.id) || 0) : 0;
+        this._drawPeg(ctx, peg, tok, flash);
       }
+      ctx.restore();
+    }
+
+    _drawRotator(ctx, ob, tok, flash) {
+      const len = ob.length || 180;
+      const thick = ob.thickness || 18;
+      const rad = thick * 0.5;
+      const angle = ob.angle || 0;
+
+      // Shadow in world space
+      ctx.save();
+      ctx.translate(ob.x + 4, ob.y + 6);
+      if (typeof ctx.rotate === 'function') ctx.rotate(angle);
+      ctx.fillStyle = tok.obstacleShadow;
+      drawRoundedRect(ctx, -len * 0.5, -thick * 0.5, len, thick, rad);
+      ctx.fill();
+      ctx.restore();
+
+      // Rotator bar
+      ctx.save();
+      ctx.translate(ob.x, ob.y);
+      if (typeof ctx.rotate === 'function') ctx.rotate(angle);
+
+      const barGrad = ctx.createLinearGradient(0, -thick * 0.5, 0, thick * 0.5);
+      barGrad.addColorStop(0, tok.obstacleTop);
+      barGrad.addColorStop(1, tok.obstacleBottom);
+      ctx.fillStyle = barGrad;
+      drawRoundedRect(ctx, -len * 0.5, -thick * 0.5, len, thick, rad);
+      ctx.fill();
+
+      ctx.strokeStyle = flash > 0 ? '#facc15' : tok.obstacleStroke;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Top edge specular strip
+      ctx.fillStyle = tok.obstacleBevel;
+      ctx.fillRect(-len * 0.5 + rad, -thick * 0.5 + 2, Math.max(0, len - thick), 2.5);
+
+      // Center axle hub
+      ctx.fillStyle = tok.pegCore;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(5, thick * 0.38), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = tok.obstacleStroke;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    _drawPeg(ctx, peg, tok, flash) {
+      const r = peg.radius || 10;
+      // Contact shadow (down-right)
+      ctx.fillStyle = tok.pegShadow;
+      ctx.beginPath();
+      ctx.arc(peg.x + r * 0.25, peg.y + r * 0.32, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Machined peg body
+      if (typeof ctx.createRadialGradient === 'function') {
+        const g = ctx.createRadialGradient(peg.x - r * 0.3, peg.y - r * 0.3, Math.max(1, r * 0.1), peg.x, peg.y, r);
+        g.addColorStop(0, peg.color || tok.pegCore);
+        g.addColorStop(0.7, peg.color || tok.pegFill);
+        g.addColorStop(1, tok.obstacleBottom);
+        ctx.fillStyle = g;
+      } else {
+        ctx.fillStyle = peg.color || tok.pegFill;
+      }
+      ctx.beginPath();
+      ctx.arc(peg.x, peg.y, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Impact flash overlay
+      if (flash > 0) {
+        ctx.fillStyle = `rgba(255, 255, 255, ${(flash * 0.55).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(peg.x, peg.y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Crisp specular pip + outer rim
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.beginPath();
+      ctx.arc(peg.x - r * 0.3, peg.y - r * 0.3, Math.max(1.5, r * 0.22), 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = flash > 0 ? '#facc15' : tok.pegStroke;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(peg.x, peg.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    _drawBarrierCracks(ctx, ob, x0, y0, ow, oh, fraction) {
+      const seed = hashStr(ob.id || `${ob.x}_${ob.y}`);
+      const crackCount = fraction < 0.28 ? 6 : (fraction < 0.55 ? 4 : 2);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let c = 0; c < crackCount; c++) {
+        const h = (seed + c * 2654435761) >>> 0;
+        const cx = x0 + 24 + ((h % 100) / 100) * Math.max(10, ow - 48);
+        const cy = (c % 2 === 0) ? y0 : y0 + oh;
+        const dir = (c % 2 === 0) ? 1 : -1;
+        const dx = (((h >>> 8) % 24) - 12);
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + dx * 0.5, cy + dir * oh * 0.45);
+        ctx.lineTo(cx + dx, cy + dir * oh * 0.82);
+      }
+      ctx.stroke();
       ctx.restore();
     }
 
@@ -470,40 +940,58 @@
       return list;
     }
 
-    _drawBalls(ctx, balls, tok) {
+    _drawBalls(ctx, balls, simState, themeName, tok) {
       if (!balls || balls.length === 0) return;
+      const teamMap = new Map();
+      const teams = simState.teams || simState.competitors || [];
+      for (let i = 0; i < teams.length; i++) {
+        if (teams[i] && teams[i].id) teamMap.set(teams[i].id, teams[i]);
+      }
+
       ctx.save();
       for (let i = 0; i < balls.length; i++) {
         const b = balls[i];
         if (!b || b.eliminated) continue;
-        const r = b.radius || 14;
-        const color = b.color || '#c084fc';
 
-        // Shield aura if ball has shield
-        if (b.hasShield || (typeof b.shield === 'number' && b.shield > 0)) {
-          ctx.strokeStyle = '#38bdf8';
-          ctx.lineWidth = 3;
+        if (_Materials && typeof _Materials.drawMarble === 'function') {
+          _Materials.drawMarble(ctx, b, {
+            themeName,
+            teamMap,
+            spriteCache: this._spriteCache
+          });
+        } else {
+          // Lightweight fallback when MarbleLabMaterials is not loaded
+          const r = b.radius || 14;
+          const color = b.color || '#c084fc';
+          ctx.fillStyle = tok.isDark ? 'rgba(2, 6, 23, 0.45)' : 'rgba(15, 23, 42, 0.22)';
           ctx.beginPath();
-          ctx.arc(b.x, b.y, r + 5, 0, Math.PI * 2);
+          ctx.arc(b.x + r * 0.26, b.y + r * 0.34, r * 0.98, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (b.hasShield || (typeof b.shield === 'number' && b.shield > 0)) {
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, r + 4.5, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+          ctx.beginPath();
+          ctx.arc(b.x - r * 0.3, b.y - r * 0.3, Math.max(2, r * 0.28), 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = tok.wallStroke;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
           ctx.stroke();
         }
-
-        ctx.fillStyle = color;
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Crisp specular highlight
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
-        ctx.beginPath();
-        ctx.arc(b.x - r * 0.28, b.y - r * 0.28, Math.max(2, r * 0.30), 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.strokeStyle = tok.wallStroke;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
-        ctx.stroke();
       }
       ctx.restore();
     }

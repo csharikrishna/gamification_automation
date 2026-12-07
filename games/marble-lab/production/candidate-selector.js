@@ -37,7 +37,12 @@ function scoreCandidate(report) {
   const earlyReward = clamp(1 - payoff / 3, 0, 1);
   const continuity = clamp(1 - gap / 4, 0, 1);
   const closeness = clamp(1 - margin, 0, 1);
-  return Math.round((durationFit * 20 + earlyReward * 30 + continuity * 25 + closeness * 25) * 100) / 100;
+  const leadChanges = Number.isFinite(metrics.leadChanges) ? metrics.leadChanges : 0;
+  const eventCounts = metrics.eventCounts && typeof metrics.eventCounts === 'object' ? metrics.eventCounts : {};
+  const dramaTypes = ['multiplication', 'barrier_break', 'elimination', 'shield_block', 'gravity_shift', 'comeback_trigger', 'near_miss', 'lead', 'gate'];
+  const distinctDrama = dramaTypes.filter(t => (eventCounts[t] || 0) > 0).length;
+  const dramaBonus = clamp(Math.min(10, leadChanges * 5) + Math.min(5, distinctDrama * 1.25), 0, 15);
+  return Math.round((durationFit * 15 + earlyReward * 25 + continuity * 20 + closeness * 25 + dramaBonus) * 100) / 100;
 }
 
 function candidateRecord(seed, plan) {

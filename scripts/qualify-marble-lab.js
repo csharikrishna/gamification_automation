@@ -7,9 +7,11 @@ const path = require('path');
 const { parseArgs, runMarbleLabRender } = require('./render-marble-lab');
 const { qualifyCandidates, validateOptions } = require('../games/marble-lab/production/candidate-selector');
 
+const DEFAULT_CANDIDATE_COUNT = 12;
+
 function parseQualificationArgs(argv) {
   const renderArgs = [];
-  let count = 12;
+  let count = DEFAULT_CANDIDATE_COUNT;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--count') {
       const value = argv[++i];

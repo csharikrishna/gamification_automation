@@ -1,6 +1,7 @@
 // AudioDirector: Converts SimulationEvent[] + optional NarrativePlan + optional EditorialTimeline
-// into AudioDirective[] (with accurate speed-ramp timestamp remapping), and renders WAV audio
-// by wrapping/delegating to PremiumAudio or AudioSynthesizer with event-synchronized ducking and risers.
+// into AudioDirective[] (with exact speed-ramp timestamp/frame remapping), and renders WAV audio
+// with mass-dependent & material-responsive modal impacts, dynamic tension-building music,
+// stereo panning, density management, event-synchronized ducking, and zero-clipping limiting.
 // UMD-compatible for Node.js and browser Studio (index.html).
 
 (function (root, factory) {
@@ -18,19 +19,35 @@
   'use strict';
 
   const TAU = 2 * Math.PI;
+  const PENTA = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24, 27];
 
   function clamp(v, min, max) {
     return Math.max(min, Math.min(max, v));
   }
 
-  function laneToPan(lane) {
+  function semiToHz(baseHz, semitones) {
+    return baseHz * Math.pow(2, (semitones || 0) / 12);
+  }
+
+  function noteHz(semi) {
+    return 220 * Math.pow(2, semi / 12);
+  }
+
+  function hash01(a, b = 0) {
+    let h = (Math.imul((a * 1e3) | 0, 2654435761) ^ Math.imul((b + 1) | 0, 1597334677)) >>> 0;
+    h ^= h >>> 15;
+    h = Math.imul(h, 2246822519) >>> 0;
+    h ^= h >>> 13;
+    return (h >>> 0) / 4294967296;
+  }
+
+  function laneToPan(lane, explicitPan) {
+    if (typeof explicitPan === 'number' && Number.isFinite(explicitPan)) {
+      return clamp(explicitPan, -0.85, 0.85);
+    }
     if (lane === 'left') return -0.45;
     if (lane === 'right') return 0.45;
     return 0;
-  }
-
-  function semiToHz(baseHz, semitones) {
-    return baseHz * Math.pow(2, (semitones || 0) / 12);
   }
 
   class AudioDirector {
@@ -39,23 +56,35 @@
       this.engine = options.engine || 'premium';
       this.sampleRate = options.sampleRate || (this.engine === 'synthesizer' ? 44100 : 48000);
       this.music = options.music;
+      this.fps = options.fps || 60;
     }
 
     /**
-     * Build a deterministic, monotonic simTime -> videoTime mapper from an EditorialTimeline.
+     * Build a deterministic, monotonic simTime <-> videoTime mapper from an EditorialTimeline.
      */
     buildTimeMapper(editorialTimeline) {
       if (!editorialTimeline) {
         return {
           simTimeToVideoTime: (t) => Math.max(0, Number(t) || 0),
-          playbackRateAt: () => 1.0
+          videoTimeToSimTime: (v) => Math.max(0, Number(v) || 0),
+          playbackRateAt: () => 1.0,
+          simTimeToVideoFrame: (t, fps = this.fps) => Math.round(Math.max(0, Number(t) || 0) * fps)
         };
       }
 
       if (typeof editorialTimeline.simTimeToVideoTime === 'function') {
+        const simToVid = (t) => Math.max(0, editorialTimeline.simTimeToVideoTime(t));
+        const vidToSim = typeof editorialTimeline.videoTimeToSimTime === 'function'
+          ? (v) => Math.max(0, editorialTimeline.videoTimeToSimTime(v))
+          : (v) => Math.max(0, Number(v) || 0);
+        const rateAt = typeof editorialTimeline.playbackRateAt === 'function'
+          ? (t) => editorialTimeline.playbackRateAt(t)
+          : () => 1.0;
         return {
-          simTimeToVideoTime: (t) => Math.max(0, editorialTimeline.simTimeToVideoTime(t)),
-          playbackRateAt: (t) => (typeof editorialTimeline.playbackRateAt === 'function' ? editorialTimeline.playbackRateAt(t) : 1.0)
+          simTimeToVideoTime: simToVid,
+          videoTimeToSimTime: vidToSim,
+          playbackRateAt: rateAt,
+          simTimeToVideoFrame: (t, fps = this.fps) => Math.round(simToVid(t) * fps)
         };
       }
 
@@ -63,7 +92,9 @@
       if (rawSegments.length === 0) {
         return {
           simTimeToVideoTime: (t) => Math.max(0, Number(t) || 0),
-          playbackRateAt: () => 1.0
+          videoTimeToSimTime: (v) => Math.max(0, Number(v) || 0),
+          playbackRateAt: () => 1.0,
+          simTimeToVideoFrame: (t, fps = this.fps) => Math.round(Math.max(0, Number(t) || 0) * fps)
         };
       }
 
@@ -79,33 +110,57 @@
         return { simStart, simEnd, playbackRate: rate, videoStart, videoEnd: accVideo };
       });
 
-      return {
-        simTimeToVideoTime: (simTime) => {
-          const t = Number(simTime) || 0;
-          if (t <= segments[0].simStart) {
-            return Math.max(0, t / segments[0].playbackRate);
-          }
-          for (let i = 0; i < segments.length; i++) {
-            const s = segments[i];
-            if (t >= s.simStart && t <= s.simEnd) {
-              return s.videoStart + (t - s.simStart) / s.playbackRate;
-            }
-            if (i + 1 < segments.length && t > s.simEnd && t < segments[i + 1].simStart) {
-              return s.videoEnd + (t - s.simEnd);
-            }
-          }
-          const last = segments[segments.length - 1];
-          return last.videoEnd + (t - last.simEnd) / last.playbackRate;
-        },
-        playbackRateAt: (simTime) => {
-          const t = Number(simTime) || 0;
-          for (let i = 0; i < segments.length; i++) {
-            if (t >= segments[i].simStart && t <= segments[i].simEnd) {
-              return segments[i].playbackRate;
-            }
-          }
-          return 1.0;
+      const simTimeToVideoTime = (simTime) => {
+        const t = Number(simTime) || 0;
+        if (t <= segments[0].simStart) {
+          return Math.max(0, t / segments[0].playbackRate);
         }
+        for (let i = 0; i < segments.length; i++) {
+          const s = segments[i];
+          if (t >= s.simStart && t <= s.simEnd) {
+            return s.videoStart + (t - s.simStart) / s.playbackRate;
+          }
+          if (i + 1 < segments.length && t > s.simEnd && t < segments[i + 1].simStart) {
+            return s.videoEnd + (t - s.simEnd);
+          }
+        }
+        const last = segments[segments.length - 1];
+        return last.videoEnd + (t - last.simEnd) / last.playbackRate;
+      };
+
+      const videoTimeToSimTime = (videoTime) => {
+        const v = Math.max(0, Number(videoTime) || 0);
+        if (v <= segments[0].videoStart) {
+          return Math.max(0, v * segments[0].playbackRate);
+        }
+        for (let i = 0; i < segments.length; i++) {
+          const s = segments[i];
+          if (v >= s.videoStart && v <= s.videoEnd) {
+            return s.simStart + (v - s.videoStart) * s.playbackRate;
+          }
+          if (i + 1 < segments.length && v > s.videoEnd && v < segments[i + 1].videoStart) {
+            return s.simEnd + (v - s.videoEnd);
+          }
+        }
+        const last = segments[segments.length - 1];
+        return last.simEnd + (v - last.videoEnd) * last.playbackRate;
+      };
+
+      const playbackRateAt = (simTime) => {
+        const t = Number(simTime) || 0;
+        for (let i = 0; i < segments.length; i++) {
+          if (t >= segments[i].simStart && t <= segments[i].simEnd) {
+            return segments[i].playbackRate;
+          }
+        }
+        return 1.0;
+      };
+
+      return {
+        simTimeToVideoTime,
+        videoTimeToSimTime,
+        playbackRateAt,
+        simTimeToVideoFrame: (simTime, fps = this.fps) => Math.round(simTimeToVideoTime(simTime) * fps)
       };
     }
 
@@ -118,6 +173,7 @@
      */
     direct(events = [], narrativePlan = null, editorialTimeline = null, options = {}) {
       const profileName = options.profile || this.profile;
+      const fps = options.fps || this.fps || 60;
       const mapper = this.buildTimeMapper(editorialTimeline);
 
       const anchorIds = new Set();
@@ -133,9 +189,12 @@
         if (!ev) continue;
         const simTime = typeof ev.time === 'number' ? ev.time : 0;
         const videoTime = mapper.simTimeToVideoTime(simTime);
+        const playbackRate = mapper.playbackRateAt(simTime);
 
         const isAnchor = ev.id && anchorIds.has(ev.id);
         const dir = SoundProfiles.mapEventToDirective(ev, profileName, { time: videoTime });
+        dir.playbackRate = Number(playbackRate.toFixed(4));
+        dir.videoFrame = Math.round(dir.time * fps);
         if (isAnchor) {
           dir.intensity = Number(clamp(dir.intensity + 0.1, 0, 1).toFixed(4));
         }
@@ -149,31 +208,80 @@
 
         for (const beat of narrativePlan.beats) {
           if (!beat) continue;
-          const beatTime = mapper.simTimeToVideoTime(beat.startTime || 0);
+          const beatSimTime = beat.startTime || 0;
+          const beatTime = mapper.simTimeToVideoTime(beatSimTime);
+          const beatRate = mapper.playbackRateAt(beatSimTime);
           if (beat.beatType === 'stop_scroll' && !hasCueNear('intro_hit', beatTime, 0.25)) {
-            directives.push(SoundProfiles.mapEventToDirective(
+            const d = SoundProfiles.mapEventToDirective(
               { type: 'intro', lane: 'center', intensity: beat.intensity ?? 0.95 },
               profileName,
               { time: beatTime }
-            ));
+            );
+            d.playbackRate = Number(beatRate.toFixed(4));
+            d.videoFrame = Math.round(d.time * fps);
+            directives.push(d);
           } else if (beat.beatType === 'tension' && !hasCueNear('tension_riser', beatTime, 0.5)) {
-            directives.push(SoundProfiles.mapEventToDirective(
+            const d = SoundProfiles.mapEventToDirective(
               { type: 'tension', lane: 'center', intensity: beat.intensity ?? 0.88 },
               profileName,
               { time: beatTime }
-            ));
+            );
+            d.playbackRate = Number(beatRate.toFixed(4));
+            d.videoFrame = Math.round(d.time * fps);
+            directives.push(d);
           } else if (beat.beatType === 'payoff_loop' && !hasCueNear('payoff', beatTime, 0.5)) {
-            directives.push(SoundProfiles.mapEventToDirective(
+            const d = SoundProfiles.mapEventToDirective(
               { type: 'finish', lane: 'center', intensity: beat.intensity ?? 1.0 },
               profileName,
               { time: beatTime }
-            ));
+            );
+            d.playbackRate = Number(beatRate.toFixed(4));
+            d.videoFrame = Math.round(d.time * fps);
+            directives.push(d);
           }
         }
       }
 
       directives.sort((a, b) => a.time - b.time);
       return directives;
+    }
+
+    /**
+     * Verify exact frame-to-event synchronization across normal, accelerated, and slow-motion segments.
+     */
+    verifySync(events = [], editorialTimeline = null, fps = this.fps) {
+      const mapper = this.buildTimeMapper(editorialTimeline);
+      const directives = this.direct(events, null, editorialTimeline, { fps });
+      let maxDriftSec = 0;
+      let maxFrameError = 0;
+      let monotonic = true;
+
+      for (let i = 0; i < events.length; i++) {
+        const ev = events[i];
+        const expectedTime = mapper.simTimeToVideoTime(ev.time || 0);
+        const expectedFrame = Math.round(expectedTime * fps);
+        const match = directives.find((d) =>
+          Math.abs(d.time - expectedTime) <= 1e-5 && d.eventType === (ev.type || 'bounce')
+        );
+        if (match) {
+          maxDriftSec = Math.max(maxDriftSec, Math.abs(match.time - expectedTime));
+          maxFrameError = Math.max(maxFrameError, Math.abs((match.videoFrame ?? expectedFrame) - expectedFrame));
+        }
+      }
+      for (let i = 1; i < directives.length; i++) {
+        if (directives[i].time < directives[i - 1].time) {
+          monotonic = false;
+          break;
+        }
+      }
+
+      return {
+        synchronized: monotonic && maxDriftSec <= 1e-4 && maxFrameError === 0,
+        monotonic,
+        maxDriftSec,
+        maxFrameError,
+        directiveCount: directives.length
+      };
     }
 
     /**
@@ -192,7 +300,10 @@
       const isDirectives = Array.isArray(events) && events.length > 0 && events[0].cue && !events[0].type;
       const directives = isDirectives
         ? events.slice().sort((a, b) => a.time - b.time)
-        : this.direct(events, options.narrativePlan || null, options.editorialTimeline || null, { profile });
+        : this.direct(events, options.narrativePlan || null, options.editorialTimeline || null, {
+          profile,
+          fps: options.fps || this.fps
+        });
 
       const safeDuration = Math.max(0.25, Number(durationSec) || 10);
 
@@ -223,7 +334,7 @@
           pitch: semiToHz(560, d.pitchSemitones),
           volume: 0.06 + d.intensity * 0.12,
           final: d.cue === 'elimination' || d.intensity >= 0.92,
-          count: Math.max(4, Math.round(d.intensity * 10))
+          count: d.count || Math.max(4, Math.round(d.intensity * 10))
         };
       });
 
@@ -234,7 +345,6 @@
         synth.generateWav(mappedEvents, durationSec, targetPath);
         buffer = fs.readFileSync(targetPath);
       } else {
-        // Synthesize without writing if no outPath
         const os = require('os');
         const tmp = path.join(os.tmpdir(), `audio_dir_${Date.now()}_${Math.random().toString(36).slice(2)}.wav`);
         synth.generateWav(mappedEvents, durationSec, tmp);
@@ -260,22 +370,51 @@
         if (typeof d.duckMusicDb === 'number' && d.duckMusicDb < 0) {
           const linearGain = Math.pow(10, d.duckMusicDb / 20);
           const depth = clamp(1 - linearGain, 0, 0.92);
-          const duckLen = d.cue === 'payoff' ? 1.6 : d.cue === 'tension_riser' ? 0.9 : d.cue === 'intro_hit' ? 0.6 : 0.5;
+          const duckLen = d.cue === 'payoff' ? 1.6
+            : d.cue === 'tension_riser' ? 0.9
+              : d.cue === 'intro_hit' ? 0.6
+                : d.cue === 'elimination' ? 0.65
+                  : d.cue === 'barrier_break' ? 0.55
+                    : 0.45;
           mixer.duckAt(duck, d.time, depth, duckLen);
         }
       }
 
-      // 2. Impact density bins for leveling busy passages
-      const win = Math.floor(0.06 * mixer.sr);
-      const bins = new Float32Array(Math.ceil(n / win) + 1);
-      for (const d of directives) {
-        if (d.cue === 'click') {
-          const binIdx = Math.floor((d.time * mixer.sr) / win);
-          if (binIdx >= 0 && binIdx < bins.length) bins[binIdx] += 1;
+      // 2. Impact density management:
+      //    - 60ms density bins for level scaling
+      //    - 12ms micro-window polyphony cap (max 4 simultaneous clicks, keeping highest intensity)
+      const win60 = Math.max(1, Math.floor(0.06 * mixer.sr));
+      const bins = new Float32Array(Math.ceil(n / win60) + 1);
+      const microWin = Math.max(1, Math.floor(0.012 * mixer.sr));
+      const microMap = new Map();
+
+      directives.forEach((d, idx) => {
+        if (d.cue !== 'click') return;
+        const at = Math.floor(d.time * mixer.sr);
+        if (at < 0 || at >= n) return;
+        const b60 = Math.floor(at / win60);
+        if (b60 >= 0 && b60 < bins.length) bins[b60] += 1;
+
+        const mKey = Math.floor(at / microWin);
+        let list = microMap.get(mKey);
+        if (!list) {
+          list = [];
+          microMap.set(mKey, list);
+        }
+        list.push({ idx, intensity: d.intensity });
+      });
+
+      const suppressedClicks = new Set();
+      for (const list of microMap.values()) {
+        if (list.length > 4) {
+          list.sort((a, b) => b.intensity - a.intensity);
+          for (let k = 4; k < list.length; k++) {
+            suppressedClicks.add(list[k].idx);
+          }
         }
       }
 
-      let gateCount = { left: 0, right: 0, center: 0 };
+      const gateCount = { left: 0, right: 0, center: 0 };
       const payoffDir = directives.find((d) => d.cue === 'payoff');
       const tensionDir = directives.find((d) => d.cue === 'tension_riser');
 
@@ -283,22 +422,18 @@
       directives.forEach((d, idx) => {
         const at = Math.floor(d.time * mixer.sr);
         if (at < 0 || at >= n) return;
-        const pan = laneToPan(d.lane);
+        const pan = laneToPan(d.lane, d.pan);
 
         if (d.cue === 'click') {
-          const dens = bins[Math.floor(at / win)] || 1;
-          const level = 1 / Math.sqrt(Math.max(1, dens / 3));
-          mixer.impact(bus, at, {
-            mat: 'peg',
-            speed: 220 + d.intensity * 520,
-            lane: d.lane
-          }, idx, pan, level, duck);
+          if (suppressedClicks.has(idx)) return;
+          const dens = bins[Math.floor(at / win60)] || 1;
+          const level = 1 / Math.pow(Math.max(1, dens / 2), 0.65);
+          this._renderModalImpact(mixer, bus, at, pan, d, idx, level, duck);
         } else if (d.cue === 'barrier_break') {
           const k = gateCount[d.lane] = (gateCount[d.lane] || 0) + 1;
-          mixer.gate(bus, at, { lane: d.lane, final: d.intensity >= 0.9 }, k, pan);
+          this._renderGateOrBarrier(mixer, bus, at, pan, d, k);
         } else if (d.cue === 'rise_tone') {
-          mixer.sparkle(bus, at, Math.max(3, Math.round(d.intensity * 8)), pan, idx);
-          if (d.intensity >= 0.72) mixer.leadCue(bus, at, pan);
+          this._renderMultiplicationCue(mixer, bus, at, pan, d, idx);
         } else if (d.cue === 'intro_hit') {
           mixer.whooshHit(bus, at);
         } else if (d.cue === 'tension_riser') {
@@ -317,26 +452,52 @@
         }
       });
 
-      // 4. Music bed
-      const useMusic = options.music !== undefined ? options.music : (this.music !== undefined ? this.music : profile.musicEnabled);
+      // 4. Dynamic tension-building music bed
+      const useMusic = options.music !== undefined
+        ? options.music
+        : (this.music !== undefined ? this.music : profile.musicEnabled);
       if (useMusic !== false) {
-        const tensionAt = tensionDir ? tensionDir.time : durationSec * 0.7;
+        const tensionAt = tensionDir ? tensionDir.time : durationSec * 0.65;
         const finishAt = payoffDir ? payoffDir.time : Math.max(0.5, durationSec - 2.5);
-        mixer.musicBed(bus, durationSec, duck, tensionAt, finishAt);
+        this._renderDynamicMusicBed(mixer, bus, durationSec, duck, directives, tensionAt, finishAt);
       }
 
-      // 5. Room reverb + soft limiting + end fade
+      // 5. Room reverb + soft limiting + true-peak ceiling guard + end/start fades
       const [wetL, wetR] = mixer.reverb(sendL, sendR);
       const outL = new Float32Array(n);
       const outR = new Float32Array(n);
+      let peak = 0;
       for (let s = 0; s < n; s++) {
-        outL[s] = mixer.soft(dryL[s] + wetL[s] * 0.32);
-        outR[s] = mixer.soft(dryR[s] + wetR[s] * 0.32);
+        const l = mixer.soft(dryL[s] + wetL[s] * 0.30);
+        const r = mixer.soft(dryR[s] + wetR[s] * 0.30);
+        outL[s] = l;
+        outR[s] = r;
+        const aL = Math.abs(l);
+        const aR = Math.abs(r);
+        if (aL > peak) peak = aL;
+        if (aR > peak) peak = aR;
       }
 
-      const fade = Math.floor(0.2 * mixer.sr);
-      for (let s = Math.max(0, n - fade); s < n; s++) {
-        const g = (n - s) / fade;
+      // Guarantee zero digital clipping (headroom ceiling 0.96)
+      if (peak > 0.96) {
+        const norm = 0.96 / peak;
+        for (let s = 0; s < n; s++) {
+          outL[s] *= norm;
+          outR[s] *= norm;
+        }
+        peak = 0.96;
+      }
+
+      // 4ms fade-in + 200ms fade-out to prevent edge clicks
+      const fadeIn = Math.min(n, Math.floor(0.004 * mixer.sr));
+      for (let s = 0; s < fadeIn; s++) {
+        const g = s / fadeIn;
+        outL[s] *= g;
+        outR[s] *= g;
+      }
+      const fadeOut = Math.min(n, Math.floor(0.2 * mixer.sr));
+      for (let s = Math.max(0, n - fadeOut); s < n; s++) {
+        const g = (n - s) / fadeOut;
         outL[s] *= g;
         outR[s] *= g;
       }
@@ -347,29 +508,164 @@
         fs.writeFileSync(outPath, buffer);
       }
 
-      return { outPath: outPath || null, buffer, directives, sampleRate: mixer.sr, durationSec };
+      return { outPath: outPath || null, buffer, directives, sampleRate: mixer.sr, durationSec, peak };
     }
 
-    _renderShieldChime(mixer, bus, at, pan, d) {
+    /**
+     * Mass-dependent & material-responsive modal impact synthesis (glass/ceramic/metal/stone + tile/barrier/peg/wall).
+     */
+    _renderModalImpact(mixer, bus, at, pan, d, idx, level, duck) {
+      const matKey = d.material && SoundProfiles.MATERIAL_PROFILES[d.material] ? d.material : 'glass';
+      const mat = SoundProfiles.MATERIAL_PROFILES[matKey];
+      const tgtKey = d.targetMaterial && SoundProfiles.TARGET_MATERIALS[d.targetMaterial] ? d.targetMaterial : 'peg';
+      const tgt = SoundProfiles.TARGET_MATERIALS[tgtKey];
+
+      const mass = typeof d.mass === 'number' && d.mass > 0 ? d.mass : 1.0;
+      const speedNorm = typeof d.impactSpeed === 'number' && d.impactSpeed > 0
+        ? clamp(d.impactSpeed / mat.refSpeed, 0.25, 1.6)
+        : clamp(0.45 + d.intensity * 0.95, 0.25, 1.5);
+
+      const duckFactor = 0.6 + 0.4 * duck[Math.min(duck.length - 1, at)];
+      const amp = mat.gain * Math.pow(speedNorm, 1.15) * level * (0.85 + 0.3 * hash01(idx, 1)) * duckFactor;
+      if (amp < 0.003) return;
+
+      // Base frequency combines material range, target surface multiplier, and mass/profile pitchSemitones
+      const rawBase = mat.baseHzRange[0] + (mat.baseHzRange[1] - mat.baseHzRange[0]) * hash01(idx, 2);
+      const massModulatedBase = clamp(semiToHz(rawBase * tgt.freqMul, d.pitchSemitones), 110, 8000);
+
+      // Playback rate & mass adjust decay tail without shifting onset
+      const rate = d.playbackRate || 1.0;
+      const rateDecayScale = clamp(1 / Math.sqrt(Math.max(0.25, rate)), 0.65, 1.45);
+      const massDecayScale = clamp(0.8 + 0.22 * Math.sqrt(mass), 0.7, 1.75);
+      const decayScale = tgt.decayMul * rateDecayScale * massDecayScale;
+
+      const bright = 0.45 + 0.55 * Math.min(1, speedNorm);
       const [L, R] = mixer.gains(pan);
-      const w = mixer.put(bus, at, L, R, 0.45);
-      const baseF = semiToHz(660, d.pitchSemitones);
-      const len = Math.floor(0.45 * mixer.sr);
-      const amp = 0.24 * (0.5 + 0.5 * d.intensity);
+      const send = clamp((mat.reverbSend + tgt.reverbSend) * 0.5, 0.1, 0.55);
+      const w = mixer.put(bus, at, L, R, send);
+
+      const modes = mat.modes.map(([ratio, decay, g], j) => ({
+        f: massModulatedBase * ratio * (1 + 0.004 * (hash01(idx, 3 + j) - 0.5)),
+        d: decay * decayScale * (0.85 + 0.3 * Math.min(1, speedNorm)),
+        g: g * (j === 0 ? 1 : bright),
+        ph: hash01(idx, 9 + j) * TAU
+      }));
+
+      // Add low-end thud mode for tile / barrier / floor / heavy mass impacts
+      if (tgt.subGain > 0 || mass >= 2.0) {
+        const subFreq = clamp(massModulatedBase * 0.32, 65, 320);
+        const subGain = Math.max(tgt.subGain, mass >= 2.0 ? 0.35 : 0);
+        modes.push({ f: subFreq, d: 0.075 * decayScale, g: subGain, ph: 0 });
+      }
+
+      const maxDecay = Math.max(...modes.map((m) => m.d));
+      const len = Math.min(Math.floor(0.8 * mixer.sr), Math.floor(maxDecay * 4.5 * mixer.sr));
+      const clickLen = Math.floor(0.0018 * mixer.sr);
+      const clickAmt = mat.clickMix * tgt.clickMul;
+      let seed = (idx * 2654435761 + 17) >>> 0;
+
       for (let s = 0; s < len; s++) {
         const t = s / mixer.sr;
-        const env = Math.exp(-t / 0.12) * Math.min(1, t / 0.004);
-        const body = Math.sin(TAU * baseF * t) + 0.45 * Math.sin(TAU * baseF * 2.0 * t) + 0.2 * Math.sin(TAU * baseF * 3.14 * t);
-        w(s, body * env * amp);
+        let y = 0;
+        for (let m = 0; m < modes.length; m++) {
+          const md = modes[m];
+          y += md.g * Math.exp(-t / md.d) * Math.sin(TAU * md.f * t + md.ph);
+        }
+        if (s < clickLen) {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          y += clickAmt * ((seed / 4294967296) - 0.5) * 2 * (1 - s / clickLen);
+        }
+        w(s, y * amp * 0.48);
+      }
+    }
+
+    /**
+     * Gate activation (ascending lock-in chime) vs Barrier break (shatter + sub thump + pentatonic chime).
+     */
+    _renderGateOrBarrier(mixer, bus, at, pan, d, k) {
+      if (d.eventType === 'gate' && d.subType === 'activate') {
+        const [L, R] = mixer.gains(pan * 0.75);
+        const w = mixer.put(bus, at, L, R, 0.45);
+        const len = Math.floor(0.55 * mixer.sr);
+        const note = semiToHz(noteHz(PENTA[Math.min(PENTA.length - 1, k + 2)] + 12), d.pitchSemitones * 0.5);
+        const amp = 0.26 * (0.6 + 0.4 * d.intensity);
+        for (let s = 0; s < len; s++) {
+          const t = s / mixer.sr;
+          const sweepF = note * (0.55 + 0.45 * Math.min(1, t / 0.06));
+          const env = Math.exp(-t / 0.16) * Math.min(1, t / 0.004);
+          const body = Math.sin(TAU * sweepF * t) + 0.35 * Math.sin(TAU * sweepF * 2 * t) * Math.exp(-t / 0.08);
+          w(s, body * env * amp);
+        }
+        return;
+      }
+      // Barrier break / gate shatter
+      mixer.gate(bus, at, { lane: d.lane, final: d.intensity >= 0.9 }, k, pan);
+    }
+
+    /**
+     * Multiplication & lead-change cues with pitch-shifted sparkle arpeggio.
+     */
+    _renderMultiplicationCue(mixer, bus, at, pan, d, idx) {
+      const count = d.count || Math.max(3, Math.round(d.intensity * 8));
+      const notes = Math.min(7, 3 + Math.floor(Math.log2(Math.max(2, count))));
+      const baseShift = clamp(d.pitchSemitones * 0.35, -6, 9);
+      const amp = 0.075 * (0.6 + 0.4 * d.intensity);
+
+      for (let j = 0; j < notes; j++) {
+        const start = at + Math.floor(j * 0.042 * mixer.sr);
+        const f = semiToHz(noteHz(PENTA[(j + 3) % PENTA.length] + 24), baseShift);
+        const stepPan = clamp(pan + (j % 2 ? 0.22 : -0.22), -0.9, 0.9);
+        const [L, R] = mixer.gains(stepPan);
+        const w = mixer.put(bus, start, L, R, 0.55);
+        const len = Math.floor(0.32 * mixer.sr);
+        for (let s = 0; s < len; s++) {
+          const t = s / mixer.sr;
+          const env = Math.exp(-t / 0.085) * Math.min(1, t / 0.003);
+          w(s, (Math.sin(TAU * f * t) + 0.3 * Math.sin(TAU * f * 3.01 * t)) * env * amp);
+        }
+      }
+
+      if (d.eventType === 'lead' || (d.intensity >= 0.78 && d.eventType !== 'multiplication')) {
+        mixer.leadCue(bus, at, pan);
+      }
+    }
+
+    /**
+     * Shield absorb (resonant upward shimmer) vs Shield break (crystalline shatter + metallic drop).
+     */
+    _renderShieldChime(mixer, bus, at, pan, d) {
+      const [L, R] = mixer.gains(pan);
+      const isBreak = d.subType === 'break';
+      const w = mixer.put(bus, at, L, R, isBreak ? 0.55 : 0.45);
+      const baseF = semiToHz(isBreak ? 520 : 660, d.pitchSemitones);
+      const len = Math.floor((isBreak ? 0.60 : 0.45) * mixer.sr);
+      const amp = (isBreak ? 0.28 : 0.23) * (0.5 + 0.5 * d.intensity);
+      let seed = (at * 1597334677 + 31) >>> 0;
+
+      for (let s = 0; s < len; s++) {
+        const t = s / mixer.sr;
+        if (isBreak) {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          const shatter = ((seed / 4294967296) * 2 - 1) * Math.exp(-t / 0.055) * 0.5;
+          const fDrop = baseF * (0.45 + 0.55 * Math.exp(-t / 0.14));
+          const ring = (Math.sin(TAU * fDrop * t) + 0.4 * Math.sin(TAU * fDrop * 2.41 * t)) * Math.exp(-t / 0.18);
+          const thud = Math.sin(TAU * 75 * t) * Math.exp(-t / 0.08) * 0.55;
+          w(s, (shatter + ring + thud) * amp);
+        } else {
+          const env = Math.exp(-t / 0.12) * Math.min(1, t / 0.004);
+          const fGlide = baseF * (0.94 + 0.08 * Math.min(1, t / 0.04));
+          const body = Math.sin(TAU * fGlide * t) + 0.45 * Math.sin(TAU * fGlide * 2.0 * t) + 0.2 * Math.sin(TAU * fGlide * 3.14 * t);
+          w(s, body * env * amp);
+        }
       }
     }
 
     _renderEliminationHit(mixer, bus, at, pan, d) {
       const [L, R] = mixer.gains(pan * 0.7);
       const w = mixer.put(bus, at, L, R, 0.5);
-      const baseF = semiToHz(130, d.pitchSemitones);
+      const baseF = clamp(semiToHz(130, d.pitchSemitones), 55, 260);
       const len = Math.floor(0.65 * mixer.sr);
-      const amp = 0.36 * (0.5 + 0.5 * d.intensity);
+      const amp = 0.34 * (0.5 + 0.5 * d.intensity);
       let seed = (at * 2654435761) >>> 0;
       for (let s = 0; s < len; s++) {
         const t = s / mixer.sr;
@@ -377,7 +673,8 @@
         const nz = ((seed / 4294967296) * 2 - 1) * Math.exp(-t / 0.06) * 0.35;
         const f = baseF * (0.4 + 0.6 * Math.exp(-t / 0.12));
         const sub = Math.sin(TAU * f * t) * Math.exp(-t / 0.22);
-        w(s, (sub + nz) * amp);
+        const dropChime = Math.sin(TAU * (baseF * 3.2 * Math.exp(-t / 0.25)) * t) * Math.exp(-t / 0.14) * 0.25;
+        w(s, (sub + nz + dropChime) * amp);
       }
     }
 
@@ -397,6 +694,75 @@
           w(s, (Math.sin(TAU * f * t) + 0.3 * Math.sin(TAU * f * 2 * t)) * env * amp);
         }
       });
+    }
+
+    /**
+     * Dynamic tension-building music bed:
+     * Evolves harmonic richness, pulse rate, and rhythmic drive toward tension/climax, then resolves at finish.
+     */
+    _renderDynamicMusicBed(mixer, bus, seconds, duck, directives, tensionAt, finishAt) {
+      const n = bus.n;
+      const prog = [[0, 3, 7], [-4, 0, 3], [3, 7, 10], [-2, 2, 5]];
+      const startFade = Math.max(1, Math.floor(0.5 * mixer.sr));
+
+      // Precompute tension spike times from high-drama cues
+      const dramaTimes = directives
+        .filter((d) => d.cue === 'tension_riser' || d.cue === 'barrier_break' || d.cue === 'elimination' || d.cue === 'powerup')
+        .map((d) => d.time);
+
+      for (let s = 0; s < n; s++) {
+        const t = s / mixer.sr;
+        const chordIdx = Math.floor(t / 2) % prog.length;
+        const chord = prog[chordIdx];
+
+        // Tension progression: 0 -> 1 approaching finishAt, plus local swells around drama events
+        const baseProgression = t < tensionAt
+          ? 0.45 + 0.35 * (t / Math.max(1, tensionAt))
+          : (t < finishAt ? 0.80 + 0.20 * ((t - tensionAt) / Math.max(0.5, finishAt - tensionAt)) : 0.55);
+
+        let localSwell = 0;
+        for (let i = 0; i < dramaTimes.length; i++) {
+          const dt = t - dramaTimes[i];
+          if (dt >= -0.4 && dt <= 0.8) {
+            localSwell = Math.max(localSwell, 0.18 * (1 - Math.abs(dt) / 0.8));
+          }
+        }
+        const tension = clamp(baseProgression + localSwell, 0.35, 1.0);
+        const afterFinish = t > finishAt ? Math.max(0.32, 1 - (t - finishAt) / 2.2) : 1.0;
+
+        let pad = 0;
+        for (let j = 0; j < 3; j++) {
+          const f = noteHz(chord[j] - 12);
+          pad += Math.sin(TAU * f * t)
+            + 0.45 * Math.sin(TAU * f * 1.003 * t + j)
+            + (0.14 + 0.18 * tension) * Math.sin(TAU * f * 2 * t);
+        }
+
+        // Rhythmic pulse accelerates from 120 BPM (0.5s) to 150 BPM (0.4s) during peak tension
+        const beatPeriod = t >= tensionAt && t < finishAt ? 0.4 : 0.5;
+        const beat = t % beatPeriod;
+        const kickGate = (t > 0.8 && t < finishAt) ? 1 : 0;
+        const kick = Math.sin(TAU * (48 + 42 * Math.exp(-beat / 0.03)) * beat) * Math.exp(-beat / 0.11) * kickGate;
+
+        const hatT = (t + beatPeriod * 0.5) % beatPeriod;
+        const hatGate = (t > tensionAt * 0.45 && t < finishAt) ? (0.35 + 0.35 * tension) : 0;
+        const hat = (((s * 1103515245 + 12345) >>> 16) / 32768 - 1) * Math.exp(-hatT / 0.012) * hatGate;
+
+        // Subtle tension arp during active build
+        const arpStep = Math.floor(t / (beatPeriod * 0.5)) % 3;
+        const arpT = t % (beatPeriod * 0.5);
+        const arpFreq = noteHz(chord[arpStep] + 12);
+        const arp = t < finishAt
+          ? Math.sin(TAU * arpFreq * t) * Math.exp(-arpT / 0.09) * (0.012 * tension)
+          : 0;
+
+        const fadeIn = Math.min(1, s / startFade);
+        const v = (pad * 0.017 * tension * afterFinish + kick * 0.105 * tension + hat * 0.024 + arp) * duck[s] * fadeIn;
+        bus.dryL[s] += v;
+        bus.dryR[s] += v;
+        bus.sendL[s] += (pad * 0.006 + arp * 0.4) * duck[s] * fadeIn;
+        bus.sendR[s] += (pad * 0.006 + arp * 0.4) * duck[s] * fadeIn;
+      }
     }
   }
 

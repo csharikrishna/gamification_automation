@@ -4,13 +4,23 @@
 // camera markers, audio cues, caption overlays, and loop transition.
 
 (function (root, factory) {
-  const api = factory();
+  const api = factory(root);
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
   } else {
     root.EditorialEngine = api.EditorialEngine;
   }
-})(typeof self !== 'undefined' ? self : this, function () {
+})(typeof self !== 'undefined' ? self : this, function (root) {
+  const CANVAS_WIDTH = 1080;
+  const CANVAS_HEIGHT = 1920;
+  const CANVAS_CENTER_X = CANVAS_WIDTH / 2;
+  const CANVAS_CENTER_Y = CANVAS_HEIGHT / 2;
+  const DEFAULT_SEED = 1337;
+  const CLIMAX_FALLBACK_RATIO = 0.82;
+  const CAMERA_MARKER_MIN_GAP_SEC = 0.35;
+  const COVER_DENSITY_WINDOW_SEC = 0.4;
+  const TIME_EPSILON = 1e-5;
+
   const DURATION_PROFILES = {
     QUICK: { defaultTargetSeconds: 15, minSeconds: 8, maxSeconds: 22 },
     STANDARD: { defaultTargetSeconds: 28, minSeconds: 18, maxSeconds: 42 },
@@ -20,6 +30,7 @@
   const EVENT_TO_AUDIO_CUE = {
     intro: 'intro_hit',
     bounce: 'click',
+    barrier_hit: 'click',
     gate: 'barrier_break',
     barrier_break: 'barrier_break',
     multiplication: 'powerup',
@@ -46,6 +57,7 @@
     tension: 0.85,
     near_miss: 0.8,
     gravity_shift: 0.75,
+    barrier_hit: 0.65,
     intro: 0.4,
     tally: 0.25,
     bounce: 0.15
@@ -59,26 +71,17 @@
     return Math.round(t * 1e6) / 1e6;
   }
 
-  function computeVideoTimeFromSegments(segments, simTime) {
-    if (simTime <= 0) return 0;
-    if (!segments || segments.length === 0) return simTime;
-
-    let accVideo = 0;
-    for (let i = 0; i < segments.length; i++) {
-      const seg = segments[i];
-      const rate = seg.playbackRate > 0 ? seg.playbackRate : 1.0;
-      if (simTime <= seg.simStart) {
-        return accVideo;
-      }
-      if (simTime <= seg.simEnd) {
-        return accVideo + (simTime - seg.simStart) / rate;
-      }
-      accVideo += (seg.simEnd - seg.simStart) / rate;
+  function resolveTimelineExporter() {
+    if (typeof TimelineExporter !== 'undefined') return TimelineExporter;
+    if (root && root.TimelineExporter) return root.TimelineExporter;
+    if (typeof require === 'function') {
+      try { return require('./timeline-exporter').TimelineExporter; } catch (e) {}
     }
+    throw new Error('EditorialEngine requires TimelineExporter');
+  }
 
-    const last = segments[segments.length - 1];
-    const lastRate = last.playbackRate > 0 ? last.playbackRate : 1.0;
-    return accVideo + (simTime - last.simEnd) / lastRate;
+  function computeVideoTimeFromSegments(segments, simTime) {
+    return resolveTimelineExporter().simTimeToVideoTime({ segments }, simTime);
   }
 
   class EditorialEngine {
@@ -151,7 +154,7 @@
 
       return {
         conceptId: conceptSpec.id || narrativePlan.conceptId || 'marble_lab_concept',
-        seed: Number.isFinite(conceptSpec.seed) ? conceptSpec.seed : (Number.isFinite(opts.seed) ? opts.seed : 1337),
+        seed: Number.isFinite(conceptSpec.seed) ? conceptSpec.seed : (Number.isFinite(opts.seed) ? opts.seed : DEFAULT_SEED),
         durationProfile: profileKey,
         totalSimSeconds,
         targetOutputSeconds: actualOutputSeconds,
@@ -195,7 +198,7 @@
       }
 
       if (anchor === null) {
-        anchor = totalSimSeconds * 0.82;
+        anchor = totalSimSeconds * CLIMAX_FALLBACK_RATIO;
       }
 
       const start = clamp(anchor - opts.climaxWindowBeforeSec, Math.min(2.0, totalSimSeconds * 0.4), totalSimSeconds);
@@ -236,12 +239,12 @@
       for (let i = 0; i < deduped.length - 1; i++) {
         const simStart = deduped[i];
         const simEnd = deduped[i + 1];
-        if (simEnd - simStart <= 1e-5) continue;
+        if (simEnd - simStart <= TIME_EPSILON) continue;
 
         const mid = (simStart + simEnd) / 2;
-        const beat = beats.find(b => mid >= b.startTime - 1e-5 && mid <= b.endTime + 1e-5);
-        const dz = deadZones.find(d => mid >= d.startTime - 1e-5 && mid <= d.endTime + 1e-5);
-        const inClimax = climaxWindow && mid >= climaxWindow.start - 1e-5 && mid <= climaxWindow.end + 1e-5;
+        const beat = beats.find(b => mid >= b.startTime - TIME_EPSILON && mid <= b.endTime + TIME_EPSILON);
+        const dz = deadZones.find(d => mid >= d.startTime - TIME_EPSILON && mid <= d.endTime + TIME_EPSILON);
+        const inClimax = climaxWindow && mid >= climaxWindow.start - TIME_EPSILON && mid <= climaxWindow.end + TIME_EPSILON;
 
         let beatType = beat ? beat.beatType : this._inferBeatType(mid, totalSimSeconds);
         let playbackRate = 1.0;
@@ -333,10 +336,10 @@
         const baseWeight = COVER_EVENT_WEIGHTS[ev.type] || 0.35;
         const intensity = Number.isFinite(ev.intensity) ? clamp(ev.intensity, 0.05, 1.0) : 0.5;
 
-        // Local activity density within +/- 0.4s
+        // Local activity density within +/- COVER_DENSITY_WINDOW_SEC
         let densityBonus = 0;
         for (let j = Math.max(0, i - 6); j < Math.min(events.length, i + 6); j++) {
-          if (i !== j && Math.abs(events[j].time - ev.time) <= 0.4) {
+          if (i !== j && Math.abs(events[j].time - ev.time) <= COVER_DENSITY_WINDOW_SEC) {
             densityBonus += 0.08;
           }
         }
@@ -368,16 +371,16 @@
         if (!isMajor) continue;
 
         const videoTime = roundTime(computeVideoTimeFromSegments(segments, ev.time));
-        if (videoTime - lastMarkerVideoTime < 0.35) continue;
+        if (videoTime - lastMarkerVideoTime < CAMERA_MARKER_MIN_GAP_SEC) continue;
 
         const intensity = clamp(ev.intensity || 0.7, 0.1, 1.0);
-        const x = Number.isFinite(ev.x) ? ev.x : 540;
-        const y = Number.isFinite(ev.y) ? ev.y : 960;
+        const x = Number.isFinite(ev.x) ? ev.x : CANVAS_CENTER_X;
+        const y = Number.isFinite(ev.y) ? ev.y : CANVAS_CENTER_Y;
 
         markers.push({
           time: videoTime,
-          panX: Math.round(clamp((x - 540) * 0.14, -75, 75)),
-          panY: Math.round(clamp((y - 960) * 0.08, -90, 90)),
+          panX: Math.round(clamp((x - CANVAS_CENTER_X) * 0.14, -75, 75)),
+          panY: Math.round(clamp((y - CANVAS_CENTER_Y) * 0.08, -90, 90)),
           zoom: roundTime(clamp(1.05 + intensity * 0.17, 1.0, 1.25)),
           shake: ev.type === 'finish' || ev.type === 'barrier_break' || ev.type === 'elimination'
             ? roundTime(clamp(0.35 + intensity * 0.5, 0, 1.0))

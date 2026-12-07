@@ -43,7 +43,7 @@ const VALID_SIM_EVENTS = new Set([
   'bounce', 'gate', 'multiplication', 'tally', 'finish',
   'tension', 'intro', 'lead',
   'shield_block', 'elimination', 'comeback_trigger',
-  'gravity_shift', 'near_miss', 'barrier_break'
+  'gravity_shift', 'near_miss', 'barrier_break', 'barrier_hit'
 ]);
 
 const VALID_BEATS = new Set([
@@ -90,7 +90,7 @@ function createMockCanvasContext() {
   });
 }
 
-function assertConceptSpec(spec) {
+function assertConceptSpec(spec, ConceptSchema) {
   assert.strictEqual(typeof spec.id, 'string');
   assert.ok(spec.id.length > 0, 'ConceptSpec.id must be non-empty');
   assert.strictEqual(spec.version, '1.0.0');
@@ -121,7 +121,10 @@ function assertConceptSpec(spec) {
   assert.ok(spec.rules && typeof spec.rules === 'object');
   assert.ok(['QUICK', 'STANDARD', 'EXTENDED'].includes(spec.rules.durationProfile));
   assert.strictEqual(typeof spec.rules.targetDurationSeconds, 'number');
-  assert.ok(['highest_count', 'first_to_finish', 'last_standing', 'score_threshold'].includes(spec.rules.winCondition));
+  const validWinConditions = (ConceptSchema && ConceptSchema.VALID_WIN_CONDITIONS) || [
+    'highest_count', 'first_to_finish', 'last_standing', 'score_threshold', 'most_laps', 'barrier_damage'
+  ];
+  assert.ok(validWinConditions.includes(spec.rules.winCondition), `Invalid winCondition: ${spec.rules.winCondition}`);
   assert.strictEqual(typeof spec.rules.maxEntities, 'number');
   assert.ok(['normal', 'alternating', 'chaos'].includes(spec.rules.gravityMode));
   assert.ok(['standard', 'narrowing', 'breakable'].includes(spec.rules.gateMode));
@@ -131,6 +134,29 @@ function assertConceptSpec(spec) {
   assert.strictEqual(typeof spec.payoff.replayPrompt, 'string');
   assert.strictEqual(typeof spec.payoff.loopTransition, 'string');
   assert.strictEqual(typeof spec.seed, 'number');
+}
+
+function assertFiniteState(state, mode, maxEntities) {
+  assert.ok(Number.isFinite(state.simTime), `${mode}: simTime not finite`);
+  assert.ok(Number.isFinite(state.gravity.x) && Number.isFinite(state.gravity.y), `${mode}: gravity not finite`);
+  assert.ok(state.balls.length <= maxEntities, `Entity cap exceeded in ${mode}: ${state.balls.length} > ${maxEntities}`);
+  for (const b of state.balls) {
+    assert.ok(
+      Number.isFinite(b.x) && Number.isFinite(b.y) &&
+      Number.isFinite(b.vx) && Number.isFinite(b.vy) &&
+      Number.isFinite(b.radius) && b.radius > 0 &&
+      Number.isFinite(b.mass) && b.mass > 0 &&
+      Number.isFinite(b.hp),
+      `${mode}: NaN/Inf or invalid ball state for ${b.id}`
+    );
+  }
+  for (const t of state.teams) {
+    assert.ok(
+      Number.isFinite(t.metric) && Number.isFinite(t.activeCount) &&
+      Number.isFinite(t.score) && t.activeCount >= 0,
+      `${mode}: invalid team state for ${t.id}`
+    );
+  }
 }
 
 function assertSimulationEvents(events) {
@@ -143,9 +169,10 @@ function assertSimulationEvents(events) {
     assert.ok(VALID_SIM_EVENTS.has(evt.type), `Invalid SimulationEvent type: ${evt.type}`);
     assert.strictEqual(typeof evt.time, 'number');
     assert.strictEqual(typeof evt.frame, 'number');
-    assert.ok(evt.x >= 0 && evt.x <= 1080, `Event x out of bounds: ${evt.x}`);
-    assert.ok(evt.y >= 0 && evt.y <= 1920, `Event y out of bounds: ${evt.y}`);
-    assert.ok(evt.intensity >= 0 && evt.intensity <= 1, `Event intensity out of bounds: ${evt.intensity}`);
+    assert.ok(Number.isFinite(evt.time), `Event time not finite: ${evt.time}`);
+    assert.ok(Number.isFinite(evt.x) && evt.x >= 0 && evt.x <= 1080, `Event x out of bounds: ${evt.x}`);
+    assert.ok(Number.isFinite(evt.y) && evt.y >= 0 && evt.y <= 1920, `Event y out of bounds: ${evt.y}`);
+    assert.ok(Number.isFinite(evt.intensity) && evt.intensity >= 0 && evt.intensity <= 1, `Event intensity out of bounds: ${evt.intensity}`);
     assert.ok(['left', 'right', 'center'].includes(evt.lane), `Invalid lane: ${evt.lane}`);
   }
 }
@@ -231,7 +258,7 @@ function runE2E() {
     // 1. Concept Generation (deterministic)
     const specA = ConceptGenerator.generate({ mode, seed });
     const specB = ConceptGenerator.generate({ mode, seed });
-    assertConceptSpec(specA);
+    assertConceptSpec(specA, ConceptSchema);
     assert.deepStrictEqual(specA, specB, `ConceptGenerator must be deterministic for ${mode}`);
 
     // 2. Simulation & Bit-Exact Replay
@@ -250,17 +277,36 @@ function runE2E() {
       sim1.step(dt);
       sim2.step(dt);
       const state1 = sim1.observe();
-      assert.ok(state1.balls.length <= specA.rules.maxEntities, `Entity cap exceeded in ${mode}: ${state1.balls.length}`);
+      assertFiniteState(state1, mode, specA.rules.maxEntities);
+      const ballSnapshot = state1.balls.length > 0 ? { x: state1.balls[0].x, y: state1.balls[0].y } : null;
       renderer.render(mockCtx, state1, { theme: 'dark_arcade' });
+      if (ballSnapshot && state1.balls.length > 0) {
+        assert.strictEqual(state1.balls[0].x, ballSnapshot.x, `${mode}: renderer mutated ball x`);
+        assert.strictEqual(state1.balls[0].y, ballSnapshot.y, `${mode}: renderer mutated ball y`);
+      }
       if (sim1.isFinished() && sim2.isFinished()) break;
     }
+
+    assert.strictEqual(sim1.isFinished(), true, `${mode}: simulation did not finish within ${maxFrames} frames`);
+    assert.ok(sim1.getResult() && sim1.getResult().isFinished === true, `${mode}: missing finished result`);
 
     const hash1 = crypto.createHash('sha256').update(JSON.stringify(sim1.getReplay())).digest('hex');
     const hash2 = crypto.createHash('sha256').update(JSON.stringify(sim2.getReplay())).digest('hex');
     assert.strictEqual(hash1, hash2, `Bit-exact replay mismatch for ${mode}`);
+    assert.deepStrictEqual(sim1.getEvents(), sim2.getEvents(), `Event log replay mismatch for ${mode}`);
 
     const events = sim1.getEvents();
     assertSimulationEvents(events);
+    assert.ok(events.some((e) => e.type === 'finish'), `${mode}: missing finish event`);
+
+    if (mode === 'impossible_gate') {
+      const gateEvents = events.filter((e) => e.type === 'gate' || e.type === 'near_miss');
+      assert.ok(gateEvents.length > 0, 'impossible_gate must emit gate/near_miss crossing events');
+      const narrowingGates = sim1.observe().gates.filter((g) => g.kind === 'narrowing');
+      for (const g of narrowingGates) {
+        assert.ok(Number.isFinite(g.width) && g.width >= g.minWidth, 'narrowing gate width fell below minWidth');
+      }
+    }
 
     // 3. Narrative Plan (Truth-Verified)
     const plan = narrativeDirector.buildPlan(events, specA);
@@ -278,6 +324,34 @@ function runE2E() {
     // 5. Audio Directives
     const audioCues = audioDirector.direct(events, plan, timeline);
     assert.ok(Array.isArray(audioCues) && audioCues.length > 0, `AudioDirector produced no cues for ${mode}`);
+  }
+
+  // 5b. Tie / Draw Invariant (scoringVersion=2) & Tight Entity Cap Invariant
+  const tieSim = new MarbleLabAdapter({
+    mode: 'last_marble_standing',
+    seed: 42,
+    durationSeconds: 0.05,
+    rules: { scoringVersion: 2 }
+  });
+  while (!tieSim.isFinished()) tieSim.step(1 / 60);
+  const tieResult = tieSim.getResult();
+  const tieState = tieSim.observe();
+  assert.strictEqual(tieResult.isDraw, true, 'scoringVersion=2 equal metrics must produce isDraw=true');
+  assert.strictEqual(tieResult.winnerId, null, 'Draw must have winnerId=null');
+  assert.strictEqual(tieResult.winner, null, 'Draw must have winner=null');
+  assert.strictEqual(tieState.winner, null, 'observe().winner must be null on draw');
+
+  const tightSpec = ConceptGenerator.generate({ mode: 'split_vs_shield', seed: 777, durationProfile: 'QUICK' });
+  const tightSim = new MarbleLabAdapter({
+    mode: tightSpec.mode,
+    seed: tightSpec.seed,
+    conceptSpec: tightSpec,
+    rules: { maxEntities: 24 }
+  });
+  while (!tightSim.isFinished()) {
+    tightSim.step(1 / 60);
+    const st = tightSim.observe();
+    assertFiniteState(st, 'split_vs_shield(tight_cap)', 24);
   }
 
   // 6. Analytics & Experiment Loop

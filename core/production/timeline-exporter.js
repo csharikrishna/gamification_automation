@@ -167,7 +167,7 @@
       const path = require('path');
       const absPath = path.resolve(outPath);
       const dir = path.dirname(absPath);
-      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      fs.mkdirSync(dir, { recursive: true });
       const json = TimelineExporter.serialize(timeline, options);
       fs.writeFileSync(absPath, json, 'utf8');
       return absPath;

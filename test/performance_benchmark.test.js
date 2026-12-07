@@ -76,16 +76,21 @@ function runBenchmarks() {
   const { NarrativeDirector } = requireModule('core/narrative/narrative-director.js');
   const { EditorialEngine } = requireModule('core/production/editorial-engine.js');
   const { AudioDirector } = requireModule('core/audio/audio-director.js');
+  const { CameraDirector } = requireModule('core/visual/camera-director.js');
+  const { FXEngine } = requireModule('core/visual/fx-engine.js');
   const { MarbleLabRenderer } = requireModule('games/marble-lab/rendering/renderer.js');
 
   const narrativeDirector = new NarrativeDirector();
   const editorialEngine = new EditorialEngine();
   const audioDirector = new AudioDirector();
-  const renderer = new MarbleLabRenderer();
+  const cameraDirector = new CameraDirector();
+  const fxEngine = new FXEngine();
+  const renderer = new MarbleLabRenderer({ cameraDirector, fxEngine });
   const ctx = createNoopCtx();
 
   const results = [];
   const startHeap = process.memoryUsage().heapUsed;
+  let postWarmupHeap = null;
 
   for (let i = 0; i < BENCHMARK_MODES.length; i++) {
     const mode = BENCHMARK_MODES[i];
@@ -109,6 +114,10 @@ function runBenchmarks() {
       if (state.balls.length > maxEntitiesObserved) {
         maxEntitiesObserved = state.balls.length;
       }
+      for (let bi = 0; bi < state.balls.length; bi++) {
+        const b = state.balls[bi];
+        assert.ok(Number.isFinite(b.x) && Number.isFinite(b.y), `${mode}: NaN/Inf ball position`);
+      }
 
       const r0 = performance.now();
       renderer.render(ctx, state, { theme: 'dark_arcade' });
@@ -131,11 +140,14 @@ function runBenchmarks() {
     const meanStepMs = stepTimesMs.reduce((a, b) => a + b, 0) / stepTimesMs.length;
     const p99StepMs = percentile(stepTimesMs, 99);
     const meanRenderMs = renderTimesMs.reduce((a, b) => a + b, 0) / renderTimesMs.length;
+    const p99RenderMs = percentile(renderTimesMs, 99);
 
     assert.ok(maxEntitiesObserved <= spec.rules.maxEntities,
       `${mode}: maxEntitiesObserved (${maxEntitiesObserved}) exceeded cap (${spec.rules.maxEntities})`);
     assert.ok(p99StepMs < 16.67,
       `${mode}: p99 physics step (${p99StepMs.toFixed(2)}ms) exceeded 60fps frame budget (16.67ms)`);
+    assert.ok(meanRenderMs < 16.67,
+      `${mode}: mean mock-render (${meanRenderMs.toFixed(2)}ms) exceeded 60fps frame budget (16.67ms)`);
 
     const row = {
       mode,
@@ -144,6 +156,7 @@ function runBenchmarks() {
       meanStepMs: Number(meanStepMs.toFixed(3)),
       p99StepMs: Number(p99StepMs.toFixed(3)),
       meanRenderMs: Number(meanRenderMs.toFixed(3)),
+      p99RenderMs: Number(p99RenderMs.toFixed(3)),
       postPipelineMs: Number(postMs.toFixed(3))
     };
     results.push(row);
@@ -156,12 +169,30 @@ function runBenchmarks() {
   }
 
   if (typeof global.gc === 'function') global.gc();
+  postWarmupHeap = process.memoryUsage().heapUsed;
+
+  // Memory stability pass: 2 additional batches of heavy spawn/collision modes
+  for (let pass = 0; pass < 2; pass++) {
+    for (const mode of ['multiplication_vs_speed', 'split_vs_shield', 'gravity_vs_chaos']) {
+      const spec = ConceptGenerator.generate({ mode, seed: 6000 + pass * 10 });
+      const sim = new MarbleLabAdapter(spec, spec.seed);
+      for (let f = 0; f < 600; f++) {
+        sim.step(1 / 60);
+        renderer.render(ctx, sim.observe(), { theme: 'dark_arcade' });
+        if (sim.isFinished()) break;
+      }
+    }
+  }
+
+  if (typeof global.gc === 'function') global.gc();
   const endHeap = process.memoryUsage().heapUsed;
   const heapDeltaMb = Number(((endHeap - startHeap) / (1024 * 1024)).toFixed(2));
-  console.log(`\nHeap delta across 8 full runs: ${heapDeltaMb} MB`);
+  const stabilityDeltaMb = Number(((endHeap - postWarmupHeap) / (1024 * 1024)).toFixed(2));
+  console.log(`\nHeap delta across 8 full runs + stability pass: ${heapDeltaMb} MB (post-warmup delta: ${stabilityDeltaMb} MB)`);
   assert.ok(heapDeltaMb < 150, `Excessive heap growth: ${heapDeltaMb} MB`);
+  assert.ok(stabilityDeltaMb < 60, `Memory leak suspected post-warmup: ${stabilityDeltaMb} MB`);
 
-  return { results, heapDeltaMb };
+  return { results, heapDeltaMb, stabilityDeltaMb };
 }
 
 if (require.main === module) {

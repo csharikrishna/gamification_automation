@@ -21,6 +21,14 @@ const {
   detectNvenc
 } = require('../core/production/render-manager');
 
+const OUTPUT_WIDTH = 1080;
+const OUTPUT_HEIGHT = 1920;
+const DEFAULT_FPS = 60;
+const DEFAULT_JPEG_QUALITY = 0.84;
+const POST_FINISH_HOLD_SECONDS = 0.75;
+const REPLAY_TICK_EPSILON = 1e-8;
+const MATERIALS_REL_PATH = 'games/marble-lab/rendering/materials.js';
+
 const AUDIO_MASTER_FILTER =
   'acompressor=threshold=0.125:ratio=3:attack=4:release=120:makeup=1,' +
   'loudnorm=I=-12:TP=-2:LRA=11,volume=1.6dB,aresample=192000,' +
@@ -33,8 +41,8 @@ function parseArgs(argv = process.argv.slice(2)) {
     out: path.resolve('output/marble-lab'),
     profile: 'STANDARD',
     theme: 'dark_arcade',
-    fps: 60,
-    quality: 0.84,
+    fps: DEFAULT_FPS,
+    quality: DEFAULT_JPEG_QUALITY,
     noAudio: false,
     dryRun: false,
     strictQuality: false
@@ -130,7 +138,7 @@ function runHeadlessSimulation(MarbleLabAdapter, conceptSpec, fps) {
 
   if (!game.isFinished()) throw new Error('Simulation did not finish within its time budget');
   // The result stays visible during a short editorial hold; physics never advances after finish.
-  const simDuration = framesRun * dt + 0.75;
+  const simDuration = framesRun * dt + POST_FINISH_HOLD_SECONDS;
   const result = typeof game.getResult === 'function' ? game.getResult() : { winner: game.winner || null };
 
   return { events, simDuration, result, adapterConfig };
@@ -277,7 +285,7 @@ async function runMarbleLabRender(options = {}) {
   const tempWavPath = path.join(opts.out, `.tmp_${baseName}_audio.wav`);
   const atomicFinalPath = path.join(opts.out, `.tmp_${baseName}_atomic.mp4`);
 
-  const fps = opts.fps || 60;
+  const fps = opts.fps || DEFAULT_FPS;
   const totalOutputFrames = Math.max(1, Math.ceil(outputDuration * fps));
   const frameDuration = totalOutputFrames / fps;
   const useNvenc = detectNvenc();
@@ -287,42 +295,43 @@ async function runMarbleLabRender(options = {}) {
     ? ['-c:v', 'h264_nvenc', '-preset', 'p5', '-rc', 'vbr', '-cq', '24', '-b:v', '0', '-maxrate', '10M', '-bufsize', '20M', '-profile:v', 'high', '-g', gop]
     : ['-c:v', 'libx264', '-preset', 'medium', '-tune', 'animation', '-crf', '20', '-maxrate', '12M', '-bufsize', '24M', '-profile:v', 'high', '-level', '4.2', '-g', gop];
 
-  const ffmpegProc = spawn('ffmpeg', [
-    '-y',
-    '-f', 'image2pipe',
-    '-vcodec', 'mjpeg',
-    '-r', String(fps),
-    '-i', 'pipe:0',
-    '-vf', 'scale=in_range=pc:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709:flags=bicubic+accurate_rnd+full_chroma_int,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709',
-    '-pix_fmt', 'yuv420p',
-    '-colorspace', 'bt709',
-    '-color_primaries', 'bt709',
-    '-color_trc', 'bt709',
-    '-color_range', 'tv',
-    ...encoderArgs,
-    tempVideoMp4
-  ]);
-
-  let ffmpegStderr = '';
-  ffmpegProc.stderr.on('data', chunk => {
-    ffmpegStderr = (ffmpegStderr + chunk.toString()).slice(-12000);
-  });
-  ffmpegProc.stdin.on('error', () => {});
-
-  const ffmpegClosed = new Promise((resolve, reject) => {
-    ffmpegProc.on('close', code => {
-      if (code === 0) resolve();
-      else reject(new Error(`FFmpeg video encode failed (code ${code}): ${ffmpegStderr.slice(-600)}`));
-    });
-    ffmpegProc.on('error', err => reject(err));
-  });
-  ffmpegClosed.catch(() => {});
-
+  let ffmpegProc = null;
   let browser = null;
   let page = null;
   let server = null;
 
   try {
+    ffmpegProc = spawn('ffmpeg', [
+      '-y',
+      '-f', 'image2pipe',
+      '-vcodec', 'mjpeg',
+      '-r', String(fps),
+      '-i', 'pipe:0',
+      '-vf', 'scale=in_range=pc:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709:flags=bicubic+accurate_rnd+full_chroma_int,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709',
+      '-pix_fmt', 'yuv420p',
+      '-colorspace', 'bt709',
+      '-color_primaries', 'bt709',
+      '-color_trc', 'bt709',
+      '-color_range', 'tv',
+      ...encoderArgs,
+      tempVideoMp4
+    ]);
+
+    let ffmpegStderr = '';
+    ffmpegProc.stderr.on('data', chunk => {
+      ffmpegStderr = (ffmpegStderr + chunk.toString()).slice(-12000);
+    });
+    ffmpegProc.stdin.on('error', () => {});
+
+    const ffmpegClosed = new Promise((resolve, reject) => {
+      ffmpegProc.on('close', code => {
+        if (code === 0) resolve();
+        else reject(new Error(`FFmpeg video encode failed (code ${code}): ${ffmpegStderr.slice(-600)}`));
+      });
+      ffmpegProc.on('error', err => reject(err));
+    });
+    ffmpegClosed.catch(() => {});
+
     let resolveFinish = null;
     const finishPromise = new Promise(r => { resolveFinish = r; });
 
@@ -348,23 +357,30 @@ async function runMarbleLabRender(options = {}) {
     );
     server = srv.server;
 
-    console.log(`[5/6] Rendering ${totalOutputFrames} frames (1080x1920 @ ${fps}fps) in Headless Chrome...`);
+    console.log(`[5/6] Rendering ${totalOutputFrames} frames (${OUTPUT_WIDTH}x${OUTPUT_HEIGHT} @ ${fps}fps) in Headless Chrome...`);
     browser = await createRenderBrowser();
     page = await browser.newPage();
     page.on('pageerror', err => console.error('BROWSER PAGE ERROR:', err.message));
-    await page.setViewport({ width: 1080, height: 1920, deviceScaleFactor: 1 });
+    await page.setViewport({ width: OUTPUT_WIDTH, height: OUTPUT_HEIGHT, deviceScaleFactor: 1 });
     await page.setCacheEnabled(false);
     await page.goto(`http://127.0.0.1:${srv.port}/index.html`, { waitUntil: 'domcontentloaded' });
 
-    const browserProof = await page.evaluate(async (cfg, tl, frameCount, outFps, jpegQual, renderTheme) => {
+    if (fs.existsSync(path.join(rootDir, MATERIALS_REL_PATH))) {
+      const hasMaterials = await page.evaluate(() => typeof window.MarbleLabMaterials !== 'undefined');
+      if (!hasMaterials) {
+        await page.addScriptTag({ url: `/${MATERIALS_REL_PATH}` });
+      }
+    }
+
+    const browserProof = await page.evaluate(async (cfg, tl, frameCount, outFps, jpegQual, renderTheme, outW, outH, tickEps) => {
       if (document.fonts && document.fonts.load) {
         await Promise.all(['400', '700', '800', '900'].map(wt => document.fonts.load(`${wt} 48px Inter`, 'AZaz09×+·—')));
         await document.fonts.ready;
       }
 
       const canvas = document.createElement('canvas');
-      canvas.width = 1080;
-      canvas.height = 1920;
+      canvas.width = outW;
+      canvas.height = outH;
       const ctx = canvas.getContext('2d');
       document.body.appendChild(canvas);
 
@@ -374,16 +390,12 @@ async function runMarbleLabRender(options = {}) {
         : new window.MarbleLabAdapter(gameCfg);
       if (typeof game.setTheme === 'function') game.setTheme(renderTheme);
 
-      const segments = (tl && tl.segments) || [];
-      function videoToSim(videoTime) {
-        let remaining = Math.max(0, videoTime);
-        for (const segment of segments) {
-          const duration = (segment.simEnd - segment.simStart) / segment.playbackRate;
-          if (remaining <= duration) return segment.simStart + remaining * segment.playbackRate;
-          remaining -= duration;
+      const videoToSim = (videoTime) => {
+        if (window.TimelineExporter && typeof window.TimelineExporter.videoTimeToSimTime === 'function') {
+          return Math.min(tl.totalSimSeconds, window.TimelineExporter.videoTimeToSimTime(tl, videoTime));
         }
-        return tl.totalSimSeconds;
-      }
+        return Math.min(tl.totalSimSeconds, Math.max(0, videoTime));
+      };
 
       // Editorial speed changes alter presentation time, never physics dt.
       // Both the planning pass and the render pass use exactly 1/fps steps.
@@ -392,7 +404,7 @@ async function runMarbleLabRender(options = {}) {
       let pendingUpload = null;
 
       for (let f = 0; f < frameCount; f++) {
-        const targetTicks = Math.ceil(videoToSim((f + 1) * baseDt) * outFps - 1e-8);
+        const targetTicks = Math.ceil(videoToSim((f + 1) * baseDt) * outFps - tickEps);
         while (ticks < targetTicks && !game.isFinished()) {
           game.step(baseDt);
           ticks++;
@@ -416,7 +428,7 @@ async function runMarbleLabRender(options = {}) {
         result: game.getResult(),
         eventHash: Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')
       };
-    }, adapterConfig, timeline, totalOutputFrames, fps, opts.quality, opts.theme);
+    }, adapterConfig, timeline, totalOutputFrames, fps, opts.quality, opts.theme, OUTPUT_WIDTH, OUTPUT_HEIGHT, REPLAY_TICK_EPSILON);
 
     await finishPromise;
     await ffmpegClosed;
@@ -436,7 +448,7 @@ async function runMarbleLabRender(options = {}) {
     }
 
     const validation = await MediaValidator.validateVideoFile(atomicFinalPath, {
-      resolution: '1080x1920',
+      resolution: `${OUTPUT_WIDTH}x${OUTPUT_HEIGHT}`,
       fps,
       videoCodec: 'h264',
       requireAudio: !opts.noAudio,
@@ -469,13 +481,22 @@ async function runMarbleLabRender(options = {}) {
     console.log(`✅ Render & validation passed: ${finalMp4Path} (${validation.fileSizeMb} MB)`);
     return { mp4Path: finalMp4Path, timelinePath, reportPath, validation, timeline };
   } finally {
-    if (ffmpegProc.exitCode === null && ffmpegProc.signalCode === null) {
+    if (ffmpegProc && ffmpegProc.exitCode === null && ffmpegProc.signalCode === null) {
       try { ffmpegProc.stdin.destroy(); } catch (e) {}
       try { ffmpegProc.kill('SIGKILL'); } catch (e) {}
+      await new Promise(resolve => {
+        ffmpegProc.once('close', resolve);
+        setTimeout(resolve, 3000);
+      });
     }
     if (page && !page.isClosed()) { try { await page.close(); } catch (e) {} }
     await closeRenderBrowser(browser);
-    if (server) { try { server.close(); } catch (e) {} }
+    if (server) {
+      try {
+        if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+        await new Promise(resolve => server.close(() => resolve()));
+      } catch (e) {}
+    }
     for (const f of [tempVideoMp4, tempWavPath, atomicFinalPath]) {
       if (fs.existsSync(f)) { try { fs.unlinkSync(f); } catch (e) {} }
     }

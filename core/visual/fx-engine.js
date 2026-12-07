@@ -1,13 +1,18 @@
 // Core Visual - FX Engine
-// Object-pooled particles (hard cap), impact flashes, shield pulses,
-// elimination bursts, motion trails, and floating callout text.
-// Restrained, high-clarity mobile aesthetic with isolated deterministic fxRng.
+// Object-pooled particles (hard cap), frame-rate-independent physics & easing,
+// collision sparks/flashes, multiplication pop transitions, barrier cracking/destruction debris,
+// gate activation pulses, shield absorption/recovery rings, elimination bursts,
+// restrained motion trails, and pop-in floating callouts.
 
 (function (root) {
   'use strict';
 
   function clamp(val, min, max) {
     return val < min ? min : (val > max ? max : val);
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
   }
 
   function createFxRng(seed) {
@@ -57,6 +62,7 @@
 
       this._initPools();
       this._seenEventIds = new Set();
+      this._trailTick = 0;
     }
 
     _initPools() {
@@ -73,6 +79,9 @@
           life: 0,
           maxLife: 0.4,
           gravity: 220,
+          drag: 1.5,
+          rotation: 0,
+          vRot: 0,
           shape: 'circle'
         };
       }
@@ -135,6 +144,7 @@
       this.activeTrails = 0;
       this.activeCallouts = 0;
       this._seenEventIds.clear();
+      this._trailTick = 0;
     }
 
     _acquireFromPool(pool) {
@@ -152,7 +162,7 @@
       return { slot: pool[oldestIdx], reused: true };
     }
 
-    _spawnParticle(x, y, vx, vy, radius, color, maxLife, gravity, shape) {
+    _spawnParticle(x, y, vx, vy, radius, color, maxLife, gravity, shape, drag = 1.5, rotation = 0, vRot = 0) {
       const { slot, reused } = this._acquireFromPool(this.particlePool);
       if (!reused) this.activeParticles++;
       slot.active = true;
@@ -165,6 +175,9 @@
       slot.life = maxLife;
       slot.maxLife = maxLife;
       slot.gravity = gravity;
+      slot.drag = drag;
+      slot.rotation = rotation;
+      slot.vRot = vRot;
       slot.shape = shape || 'circle';
     }
 
@@ -223,7 +236,7 @@
 
     /**
      * Emit a VisualFXDirective:
-     * { type: "burst"|"flash"|"shockwave"|"trail"|"shield_pulse"|"floating_text", x, y, color, intensity, text }
+     * { type: "burst"|"flash"|"shockwave"|"trail"|"shield_pulse"|"shield_recovery"|"gate_pulse"|"pop_ring"|"debris"|"sparks"|"floating_text", x, y, color, intensity, text }
      */
     emit(directive) {
       if (!directive || !directive.type) return;
@@ -243,26 +256,64 @@
             const life = 0.28 + this.fxRng() * 0.25;
             const shape = (i % 3 === 0) ? 'diamond' : 'circle';
             this._spawnParticle(
-              x,
-              y,
+              x, y,
               Math.cos(angle) * speed,
               Math.sin(angle) * speed,
-              r,
-              color,
-              life,
-              260,
-              shape
+              r, color, life, 260, shape, 1.6
             );
           }
           if (text) this._spawnCallout(x, y - 16, text, color, 1.0 + intensity * 0.2, 0.85);
           break;
         }
+        case 'sparks': {
+          const count = Math.min(10, Math.max(3, Math.round(3 + intensity * 5)));
+          for (let i = 0; i < count; i++) {
+            const angle = this.fxRng() * Math.PI * 2;
+            const speed = (140 + this.fxRng() * 220) * (0.65 + intensity * 0.55);
+            const life = 0.16 + this.fxRng() * 0.14;
+            this._spawnParticle(
+              x, y,
+              Math.cos(angle) * speed,
+              Math.sin(angle) * speed,
+              2.2 + this.fxRng() * 1.4,
+              color, life, 180, 'spark', 2.4
+            );
+          }
+          break;
+        }
+        case 'debris': {
+          const count = Math.min(14, Math.max(4, Math.round(4 + intensity * 10)));
+          for (let i = 0; i < count; i++) {
+            const angle = -Math.PI * 0.15 - this.fxRng() * Math.PI * 0.7 + (this.fxRng() - 0.5) * 1.6;
+            const speed = (110 + this.fxRng() * 240) * (0.7 + intensity * 0.5);
+            const r = 3.5 + this.fxRng() * 4.0;
+            const life = 0.35 + this.fxRng() * 0.28;
+            const rot = this.fxRng() * Math.PI * 2;
+            const vRot = (this.fxRng() - 0.5) * 14;
+            this._spawnParticle(
+              x, y,
+              Math.cos(angle) * speed,
+              Math.sin(angle) * speed,
+              r, color, life, 420, 'shard', 1.1, rot, vRot
+            );
+          }
+          if (text) this._spawnCallout(x, y - 18, text, color, 1.05, 0.8);
+          break;
+        }
         case 'flash': {
-          this._spawnFlash(x, y, 28 + intensity * 46, color, 0.14 + intensity * 0.08);
+          this._spawnFlash(x, y, 26 + intensity * 44, color, 0.14 + intensity * 0.08);
           break;
         }
         case 'shockwave': {
           this._spawnPulse('shockwave', x, y, 12, 64 + intensity * 80, color, 0.36 + intensity * 0.14);
+          break;
+        }
+        case 'pop_ring': {
+          this._spawnPulse('pop_ring', x, y, 8, 44 + intensity * 48, color, 0.26 + intensity * 0.1);
+          break;
+        }
+        case 'gate_pulse': {
+          this._spawnPulse('gate_pulse', x, y, 14, 58 + intensity * 56, color, 0.32 + intensity * 0.1);
           break;
         }
         case 'shield_pulse': {
@@ -271,8 +322,13 @@
           if (text) this._spawnCallout(x, y - 22, text, color, 1.05, 0.8);
           break;
         }
+        case 'shield_recovery': {
+          this._spawnPulse('shield_recovery', x, y, 14, 48 + intensity * 32, color, 0.42);
+          if (text) this._spawnCallout(x, y - 20, text, color, 0.95, 0.7);
+          break;
+        }
         case 'trail': {
-          this._spawnTrail(x, y, 4 + intensity * 6, color, 0.18 + intensity * 0.1);
+          this._spawnTrail(x, y, 4 + intensity * 5, color, 0.16 + intensity * 0.08);
           break;
         }
         case 'floating_text': {
@@ -300,7 +356,6 @@
         if (this._seenEventIds.has(key)) continue;
         this._seenEventIds.add(key);
 
-        // Keep seen set bounded on very long sessions
         if (this._seenEventIds.size > 4000) {
           this._seenEventIds.clear();
         }
@@ -313,24 +368,40 @@
         if (evt.type === 'multiplication') {
           const factor = (evt.data && (evt.data.factor || evt.data.multiplier || evt.data.delta)) || 2;
           const label = evt.data && evt.data.label ? evt.data.label : `×${factor}!`;
+          this.emit({ type: 'pop_ring', x, y, color, intensity });
           this.emit({ type: 'burst', x, y, color, intensity, text: label });
           this.emit({ type: 'flash', x, y, color, intensity: intensity * 0.7 });
         } else if (evt.type === 'shield_block') {
           this.emit({ type: 'shield_pulse', x, y, color: '#38bdf8', intensity, text: 'SHIELD!' });
+        } else if (evt.type === 'shield_recovery' || evt.type === 'shield_recover') {
+          this.emit({ type: 'shield_recovery', x, y, color: '#38bdf8', intensity });
         } else if (evt.type === 'comeback_trigger') {
           this.emit({ type: 'shockwave', x, y, color: '#facc15', intensity: 0.95 });
           this.emit({ type: 'burst', x, y, color: '#facc15', intensity: 0.85, text: 'COMEBACK!' });
         } else if (evt.type === 'elimination') {
-          this.emit({ type: 'burst', x, y, color: '#fb7185', intensity: 0.9, text: 'OUT!' });
+          this.emit({ type: 'debris', x, y, color: '#fb7185', intensity: 0.85, text: 'OUT!' });
+          this.emit({ type: 'shockwave', x, y, color: '#fb7185', intensity: 0.75 });
           this.emit({ type: 'flash', x, y, color: '#fb7185', intensity: 0.8 });
-        } else if (evt.type === 'barrier_break' || evt.type === 'gate') {
-          this.emit({ type: 'burst', x, y, color, intensity: 0.8 });
-          this.emit({ type: 'shockwave', x, y, color, intensity: 0.7 });
+        } else if (evt.type === 'barrier_hit') {
+          this.emit({ type: 'debris', x, y, color, intensity: intensity * 0.55 });
+          this.emit({ type: 'flash', x, y, color, intensity: intensity * 0.45 });
+        } else if (evt.type === 'barrier_break') {
+          this.emit({ type: 'debris', x, y, color, intensity: 0.95, text: 'BREAK!' });
+          this.emit({ type: 'shockwave', x, y, color, intensity: 0.85 });
+          this.emit({ type: 'flash', x, y, color, intensity: 0.75 });
+        } else if (evt.type === 'gate') {
+          this.emit({ type: 'gate_pulse', x, y, color, intensity: 0.75 });
+          this.emit({ type: 'sparks', x, y, color, intensity: 0.55 });
         } else if (evt.type === 'gravity_shift') {
           this.emit({ type: 'shockwave', x: 540, y: 960, color: '#a78bfa', intensity: 0.75 });
           this.emit({ type: 'floating_text', x: 540, y: 520, color: '#a78bfa', intensity: 0.8, text: 'GRAVITY SHIFT!' });
         } else if (evt.type === 'bounce') {
           this.emit({ type: 'flash', x, y, color, intensity: intensity * 0.35 });
+          if (intensity >= 0.45) {
+            this.emit({ type: 'sparks', x, y, color, intensity: intensity * 0.45 });
+          }
+        } else if (evt.type === 'near_miss') {
+          this.emit({ type: 'sparks', x, y, color: '#facc15', intensity: 0.5 });
         } else if (evt.type === 'finish') {
           this.emit({ type: 'shockwave', x, y, color: '#ffd700', intensity: 1.0 });
           this.emit({ type: 'burst', x, y, color: '#ffd700', intensity: 1.0, text: 'FINISH!' });
@@ -339,23 +410,25 @@
     }
 
     /**
-     * Emit subtle motion trails for moving balls without exceeding trail cap.
+     * Emit restrained motion trails for fast-moving balls without exceeding trail cap.
      */
     emitBallTrails(balls, defaultColor) {
       if (!Array.isArray(balls) || balls.length === 0) return;
-      const step = balls.length > 60 ? Math.ceil(balls.length / 40) : 1;
-      for (let i = 0; i < balls.length; i += step) {
+      this._trailTick++;
+      const stride = balls.length > 48 ? Math.ceil(balls.length / 36) : 1;
+      for (let i = (this._trailTick % stride); i < balls.length; i += stride) {
         const b = balls[i];
-        if (!b) continue;
+        if (!b || b.eliminated) continue;
         const speedSq = (b.vx || 0) * (b.vx || 0) + (b.vy || 0) * (b.vy || 0);
-        if (speedSq > 45000) {
-          this._spawnTrail(b.x, b.y, Math.max(3, (b.radius || 10) * 0.45), b.color || defaultColor || '#ffffff', 0.16);
+        if (speedSq > 60000) {
+          const r = clamp((b.radius || 10) * 0.38, 2.5, 6.5);
+          this._spawnTrail(b.x, b.y, r, b.color || defaultColor || '#ffffff', 0.14);
         }
       }
     }
 
     update(dt = 1 / 60) {
-      const step = clamp(Number(dt) || 1 / 60, 0.001, 0.1);
+      const step = clamp(Number(dt) || 1 / 60, 0.0001, 0.1);
 
       let pActive = 0;
       for (let i = 0; i < this.particlePool.length; i++) {
@@ -366,9 +439,21 @@
           p.active = false;
           continue;
         }
-        p.vy += p.gravity * step;
-        p.x += p.vx * step;
-        p.y += p.vy * step;
+        const k = p.drag > 0 ? p.drag : 0;
+        if (k > 1e-4) {
+          const expD = Math.exp(-k * step);
+          const intFactor = (1 - expD) / k;
+          const gOverK = p.gravity / k;
+          p.x += p.vx * intFactor;
+          p.vx *= expD;
+          p.y += (p.vy - gOverK) * intFactor + gOverK * step;
+          p.vy = p.vy * expD + gOverK * (1 - expD);
+        } else {
+          p.x += p.vx * step;
+          p.y += p.vy * step + 0.5 * p.gravity * step * step;
+          p.vy += p.gravity * step;
+        }
+        p.rotation += p.vRot * step;
         pActive++;
       }
       this.activeParticles = pActive;
@@ -413,6 +498,9 @@
       this.activeTrails = tActive;
 
       let cActive = 0;
+      const calloutDragRate = 3.0;
+      const calloutExp = Math.exp(-calloutDragRate * step);
+      const calloutInt = (1 - calloutExp) / calloutDragRate;
       for (let i = 0; i < this.calloutPool.length; i++) {
         const c = this.calloutPool[i];
         if (!c.active) continue;
@@ -421,8 +509,8 @@
           c.active = false;
           continue;
         }
-        c.y += c.vy * step;
-        c.vy *= 0.95;
+        c.y += c.vy * calloutInt;
+        c.vy *= calloutExp;
         cActive++;
       }
       this.activeCallouts = cActive;
@@ -442,15 +530,16 @@
       if (!ctx) return;
       const isDark = theme !== 'light_clean' && theme !== 'light';
 
-      // 1. Motion trails
+      // 1. Restrained motion trails
       ctx.save();
       for (let i = 0; i < this.trailPool.length; i++) {
         const tr = this.trailPool[i];
         if (!tr.active) continue;
-        const alpha = clamp(tr.life / tr.maxLife, 0, 1) * (isDark ? 0.28 : 0.22);
+        const lifeRatio = clamp(tr.life / tr.maxLife, 0, 1);
+        const alpha = lifeRatio * (isDark ? 0.22 : 0.18);
         ctx.fillStyle = hexToRgba(tr.color, alpha);
         ctx.beginPath();
-        ctx.arc(tr.x, tr.y, tr.radius * (0.4 + 0.6 * (tr.life / tr.maxLife)), 0, Math.PI * 2);
+        ctx.arc(tr.x, tr.y, tr.radius * (0.35 + 0.65 * lifeRatio), 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
@@ -461,37 +550,83 @@
         const f = this.flashPool[i];
         if (!f.active) continue;
         const t = clamp(f.life / f.maxLife, 0, 1);
-        ctx.fillStyle = hexToRgba(f.color, t * (isDark ? 0.42 : 0.30));
+        ctx.fillStyle = hexToRgba(f.color, t * (isDark ? 0.40 : 0.28));
         ctx.beginPath();
         ctx.arc(f.x, f.y, f.radius * (1.15 - 0.35 * t), 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
 
-      // 3. Shockwaves & Shield pulses
+      // 3. Shockwaves, Gate pulses, Pop rings & Shield absorption/recovery rings
       ctx.save();
       for (let i = 0; i < this.pulsePool.length; i++) {
         const pu = this.pulsePool[i];
         if (!pu.active) continue;
-        const progress = 1 - clamp(pu.life / pu.maxLife, 0, 1);
-        const alpha = (1 - progress) * (isDark ? 0.85 : 0.72);
-        const r = pu.radius + (pu.maxRadius - pu.radius) * progress;
-        ctx.strokeStyle = hexToRgba(pu.color, alpha);
-        ctx.lineWidth = pu.kind === 'shield_pulse' ? 4.5 : 3.0;
-        ctx.beginPath();
-        ctx.arc(pu.x, pu.y, r, 0, Math.PI * 2);
-        ctx.stroke();
+        const rawProgress = 1 - clamp(pu.life / pu.maxLife, 0, 1);
+        // Ease-out cubic for crisp physical expansion
+        const eased = 1 - Math.pow(1 - rawProgress, 3);
+        const alpha = (1 - rawProgress) * (isDark ? 0.85 : 0.72);
+
+        if (pu.kind === 'shield_recovery') {
+          // Inward-contracting recovery ring
+          const r = lerp(pu.maxRadius, pu.radius, eased);
+          ctx.strokeStyle = hexToRgba(pu.color, alpha);
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.arc(pu.x, pu.y, r, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (pu.kind === 'shield_pulse' || pu.kind === 'gate_pulse') {
+          const r = lerp(pu.radius, pu.maxRadius, eased);
+          ctx.strokeStyle = hexToRgba(pu.color, alpha);
+          ctx.lineWidth = pu.kind === 'shield_pulse' ? 4.5 : 3.2;
+          ctx.beginPath();
+          ctx.arc(pu.x, pu.y, r, 0, Math.PI * 2);
+          ctx.stroke();
+          // Secondary inner echo ring
+          ctx.strokeStyle = hexToRgba(pu.color, alpha * 0.45);
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(pu.x, pu.y, r * 0.72, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          const r = lerp(pu.radius, pu.maxRadius, eased);
+          ctx.strokeStyle = hexToRgba(pu.color, alpha);
+          ctx.lineWidth = pu.kind === 'pop_ring' ? 3.5 : 3.0;
+          ctx.beginPath();
+          ctx.arc(pu.x, pu.y, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
       }
       ctx.restore();
 
-      // 4. Pooled particles
+      // 4. Pooled particles (circle, diamond, tumbling shard, velocity spark)
       ctx.save();
       for (let i = 0; i < this.particlePool.length; i++) {
         const p = this.particlePool[i];
         if (!p.active) continue;
         const alpha = clamp(p.life / p.maxLife, 0, 1);
-        ctx.fillStyle = hexToRgba(p.color, alpha);
-        if (p.shape === 'diamond') {
+        if (p.shape === 'spark') {
+          ctx.strokeStyle = hexToRgba(p.color, alpha);
+          ctx.lineWidth = Math.max(1.5, p.radius * 0.85);
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p.x - p.vx * 0.028, p.y - p.vy * 0.028);
+          ctx.stroke();
+        } else if (p.shape === 'shard') {
+          ctx.fillStyle = hexToRgba(p.color, alpha);
+          const cos = Math.cos(p.rotation);
+          const sin = Math.sin(p.rotation);
+          const w = p.radius * 1.3;
+          const h = p.radius * 0.75;
+          ctx.beginPath();
+          ctx.moveTo(p.x + (-w * cos - (-h) * sin), p.y + (-w * sin + (-h) * cos));
+          ctx.lineTo(p.x + (w * cos - (-h) * sin), p.y + (w * sin + (-h) * cos));
+          ctx.lineTo(p.x + (w * 0.7 * cos - h * sin), p.y + (w * 0.7 * sin + h * cos));
+          ctx.lineTo(p.x + (-w * cos - h * sin), p.y + (-w * sin + h * cos));
+          ctx.closePath();
+          ctx.fill();
+        } else if (p.shape === 'diamond') {
+          ctx.fillStyle = hexToRgba(p.color, alpha);
           const s = p.radius * 1.25;
           ctx.beginPath();
           ctx.moveTo(p.x, p.y - s);
@@ -501,6 +636,7 @@
           ctx.closePath();
           ctx.fill();
         } else {
+          ctx.fillStyle = hexToRgba(p.color, alpha);
           ctx.beginPath();
           ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
           ctx.fill();
@@ -508,7 +644,7 @@
       }
       ctx.restore();
 
-      // 5. Floating callout text (high-clarity mobile typography)
+      // 5. Floating callout text with pop-in transition
       ctx.save();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -516,8 +652,15 @@
         const c = this.calloutPool[i];
         if (!c.active) continue;
         const t = clamp(c.life / c.maxLife, 0, 1);
+        const elapsed = c.maxLife - c.life;
+        let popScale = 1.0;
+        if (elapsed < 0.08) {
+          popScale = lerp(0.55, 1.16, elapsed / 0.08);
+        } else if (elapsed < 0.16) {
+          popScale = lerp(1.16, 1.0, (elapsed - 0.08) / 0.08);
+        }
         const alpha = t < 0.25 ? t / 0.25 : 1.0;
-        const fontSize = Math.round(34 * c.scale);
+        const fontSize = Math.round(34 * c.scale * popScale);
         ctx.globalAlpha = clamp(alpha, 0, 1);
         ctx.font = `800 ${fontSize}px "Inter", "Segoe UI", Arial, sans-serif`;
         ctx.lineWidth = 5;
