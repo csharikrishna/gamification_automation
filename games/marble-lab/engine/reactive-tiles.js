@@ -92,7 +92,9 @@
       } else if (mode === 'multiplication_vs_speed') {
         lanes(stagger, (side, row) => row % 2 === 0 ? (side === 0 ? 'press' : 'motor') : 'spring');
       } else if (mode === 'comeback_machine') {
-        lanes(stagger, (_side, row) => row === 1 || row === 3 ? 'motor' : row === 2 ? 'brittle' : 'spring');
+        lanes(stagger, (side, row) => side === 0 && (row === 0 || row === 2) ? 'press'
+          : row === 1 || row === 3 ? 'motor' : row === 2 ? 'brittle' : 'spring');
+        for (const tile of tiles) if (tile.tileType === 'press') tile.locked = true;
       } else {
         lanes(stagger, (_side, row) => row === 2 ? 'brittle' : 'spring');
       }
@@ -237,7 +239,7 @@
         action = 'boost';
         emit('tile_boost', effect, 0.82);
       }
-    } else if (tile.tileType === 'press' && tile.cooldown <= 0 && tile.charge >= 0.999999 &&
+    } else if (tile.tileType === 'press' && !tile.locked && tile.cooldown <= 0 && tile.charge >= 0.999999 &&
       hit.impact >= spec.minImpact && (!tile.allowedTeam || tile.allowedTeam === ball.teamId)) {
       // Consume charge only after a real, collision-free clone exists.
       const child = context.clone(ball, hit);
@@ -253,6 +255,7 @@
       tile.damageTaken += damage;
       if (tile.hp <= EPS) {
         tile.hp = 0; tile.broken = true; tile.brokenAt = now;
+        tile.breakNormalX = -hit.nx; tile.breakNormalY = -hit.ny;
         action = 'break';
         emit('tile_break', { damage: round(damage), hp: 0, maxHp: tile.maxHp }, 0.95);
       } else if (damage >= 1 && now - tile.lastEventTime >= 0.18) {

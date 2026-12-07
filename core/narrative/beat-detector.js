@@ -23,6 +23,8 @@
     'multiplication',
     'elimination',
     'barrier_break',
+    'tile_break',
+    'tile_boost',
     'shield_block',
     'comeback_trigger',
     'gravity_shift',
@@ -48,6 +50,8 @@
     'multiplication',
     'elimination',
     'barrier_break',
+    'tile_break',
+    'tile_boost',
     'shield_block',
     'gate'
   ]);
@@ -58,6 +62,8 @@
     'gravity_shift',
     'elimination',
     'barrier_break',
+    'tile_break',
+    'tile_boost',
     'multiplication'
   ]);
 

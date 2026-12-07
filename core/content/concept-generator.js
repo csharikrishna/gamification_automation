@@ -210,7 +210,8 @@
       };
 
       // 4. Parameterize premise & curiosityQuestion
-      const premise = interpolate(rng.choice(modeSpec.premiseTemplates), vars);
+      let premise = interpolate(rng.choice(modeSpec.premiseTemplates), vars);
+      if (arenaRevision === 4 && modeId === 'comeback_machine') premise = 'Fall 35% behind after the opening to unlock cloning presses, release up to 10 reinforcements and boost existing marbles.';
       const curiosityQuestion = interpolate(rng.choice(modeSpec.curiosityQuestions), vars);
 
       // 5. Parameterize openingHook (Styles A, B, C)

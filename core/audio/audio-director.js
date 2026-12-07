@@ -230,9 +230,9 @@
             d.playbackRate = Number(beatRate.toFixed(4));
             d.videoFrame = Math.round(d.time * fps);
             directives.push(d);
+          }
           // Payoff sound comes only from the real finish event above.
           // Never synthesize a finish at the start of an earlier payoff beat.
-          }
         }
       }
 

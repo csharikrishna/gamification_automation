@@ -18,7 +18,7 @@ function isHexHash(value, length) {
 }
 
 function buildRenderEvidence({ identity, conceptSpec, adapterConfig, normalizedConfig, events, result, timeline,
-    qualityReport, validation, browserProof, fps, frameCount, theme }) {
+    qualityReport, validation, browserProof, fps, frameCount, theme, competitionTrace = [] }) {
   if (!identity || !isHexHash(identity.commit, 40) || !isHexHash(identity.tree, 40) || typeof identity.dirty !== 'boolean') {
     throw new Error('Missing or invalid git source identity');
   }
@@ -71,6 +71,9 @@ function buildRenderEvidence({ identity, conceptSpec, adapterConfig, normalizedC
   }
 
   if (conceptSpec.rules?.arenaRevision === 4) {
+    if (!Array.isArray(competitionTrace) || competitionTrace.length < 2 || hashJSON(competitionTrace) !== browserProof.traceHash || !qualityReport.metrics?.competition?.valid) {
+      throw new Error('V4 competition telemetry missing or mismatched');
+    }
     if (conceptSpec.mode !== 'giant_vs_swarm' && (!(prod.machineDraws > 0) || !(prod.machineReactionDraws > 0))) {
       throw new Error('V4 requires actual machine and reaction rendering proof');
     }
@@ -112,6 +115,9 @@ function buildRenderEvidence({ identity, conceptSpec, adapterConfig, normalizedC
     events,
     eventHash,
     browserEventHash: browserProof.eventHash,
+    competitionTrace,
+    traceHash: hashJSON(competitionTrace),
+    browserTraceHash: browserProof.traceHash || null,
     timeline,
     qualityReport,
     renderer,

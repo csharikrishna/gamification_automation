@@ -69,6 +69,12 @@ function validateEvidence(e) {
     Number.isFinite(p.minScale) && Number.isFinite(p.maxScale) && p.maxScale >= p.minScale &&
     Number.isFinite(p.maxPan), 'Missing premium rendering, material, or camera diagnostics');
   requireCondition(Array.isArray(e.timeline?.segments) && e.timeline.segments.length > 0, 'Missing editorial timeline');
+  if (e.conceptSpec.rules?.arenaRevision === 4) {
+    requireCondition(Array.isArray(e.competitionTrace) && e.competitionTrace.length > 1 &&
+      hashJSON(e.competitionTrace) === e.traceHash && e.traceHash === e.browserTraceHash && e.qualityReport.metrics?.competition?.valid, 'V4 competition trace mismatch');
+    requireCondition(Number.isFinite(e.timeline.finishVideoTime) && !e.timeline.captionOverlays?.some(o => o.kind === 'payoff_loop' && o.startTime < e.timeline.finishVideoTime - 1e-6), 'Premature result caption');
+    requireCondition(e.mode === 'giant_vs_swarm' ? p.fragmentDraws > 0 : p.machineDraws > 0 && p.machineReactionDraws > 0, 'Missing V4 machine rendering evidence');
+  }
   return e;
 }
 

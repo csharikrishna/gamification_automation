@@ -71,10 +71,10 @@
   function drawPressFace(ctx, t, p) {
     const r = t.radius;
     // The second chamber light exists only when a clone was actually created.
-    const lit = t.lastAction === 'clone' && t.pulse > 0.05;
+    const lit = !t.locked && t.lastAction === 'clone' && t.pulse > 0.05;
     for (const x of [-r * 0.28, r * 0.28]) {
       circle(ctx, x, 0, r * 0.28);
-      ctx.fillStyle = x < 0 || lit ? p.accent : p.dark; ctx.fill();
+      ctx.fillStyle = !t.locked && (x < 0 || lit) ? p.accent : p.dark; ctx.fill();
       ctx.strokeStyle = p.light; ctx.lineWidth = 2; ctx.stroke();
     }
   }
@@ -130,7 +130,12 @@
     if (tile.tileType === 'motor') drawMotorFace(ctx, tile, p);
     if (tile.tileType === 'press') drawPressFace(ctx, tile, p);
     if (tile.tileType === 'brittle') drawBrittleFace(ctx, tile, p);
-    if (tile.capacity > 0) ringMeter(ctx, r, clamp(tile.charge / tile.capacity, 0, 1), p.accent);
+    if (tile.capacity > 0) ringMeter(ctx, r, tile.locked ? 0 : clamp(tile.charge / tile.capacity, 0, 1), p.accent);
+    if (tile.locked) {
+      ctx.strokeStyle = '#e6b977'; ctx.lineWidth = 3;
+      ctx.strokeRect(-r * 0.22, -r * 0.05, r * 0.44, r * 0.33);
+      ctx.beginPath(); ctx.arc(0, -r * 0.05, r * 0.16, Math.PI, TAU); ctx.stroke();
+    }
     if (tile.maxHp > 0) ringMeter(ctx, r, clamp(tile.hp / tile.maxHp, 0, 1), p.accent);
 
     if (tile.pulse > 0) {

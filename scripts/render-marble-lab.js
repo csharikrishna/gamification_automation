@@ -143,7 +143,8 @@ function runHeadlessSimulation(MarbleLabAdapter, conceptSpec, fps) {
   const simDuration = framesRun * dt + POST_FINISH_HOLD_SECONDS;
   const result = typeof game.getResult === 'function' ? game.getResult() : { winner: game.winner || null };
 
-  return { events, simDuration, result, adapterConfig, normalizedConfig: game.engine.config };
+  return { events, simDuration, result, adapterConfig, normalizedConfig: game.engine.config,
+    competitionTrace: game.engine.getCompetitionTrace?.() || [] };
 }
 
 function startStaticServer(rootDir, onFrame, onFinish) {
@@ -237,7 +238,7 @@ async function runMarbleLabRender(options = {}) {
   const conceptSpec = generateConcept(ConceptGenerator, opts);
 
   console.log(`[2/6] Running headless MarbleLab simulation...`);
-  const { events, simDuration, result, adapterConfig, normalizedConfig } = runHeadlessSimulation(MarbleLabAdapter, conceptSpec, opts.fps);
+  const { events, simDuration, result, adapterConfig, normalizedConfig, competitionTrace } = runHeadlessSimulation(MarbleLabAdapter, conceptSpec, opts.fps);
   console.log(`      Captured ${events.length} events over ${simDuration.toFixed(2)}s simTime.`);
 
   console.log(`[3/6] Generating NarrativePlan...`);
@@ -256,7 +257,7 @@ async function runMarbleLabRender(options = {}) {
   const outputDuration = TimelineExporter.getOutputDuration(timeline);
   console.log(`      Timeline exported -> ${timelinePath} (${outputDuration.toFixed(2)}s output, cover=${timeline.coverFrameSeconds}s)`);
 
-  const qualityReport = evaluateQuality({ concept: conceptSpec, events, result, timeline, outputDuration });
+  const qualityReport = evaluateQuality({ concept: conceptSpec, events, result, timeline, outputDuration, competitionTrace });
   const qualityPath = path.join(opts.out, baseName + '_quality.json');
   fs.writeFileSync(qualityPath, JSON.stringify(qualityReport, null, 2));
   if (!qualityReport.passed) {
@@ -274,6 +275,7 @@ async function runMarbleLabRender(options = {}) {
       timelinePath,
       outputDuration,
       eventCount: events.length,
+      competitionTrace,
       result
     };
   }
@@ -476,7 +478,9 @@ async function runMarbleLabRender(options = {}) {
 
       for (let f = 0; f < frameCount; f++) {
         const videoTime = f * baseDt;
-        const targetTicks = Math.ceil(videoToSim((f + 1) * baseDt) * outFps - tickEps);
+        // Sample only physics ticks already reached at this presentation time.
+        // A score or winner must never appear one frame in the future.
+        const targetTicks = Math.floor(videoToSim(videoTime) * outFps + tickEps);
         while (ticks < targetTicks && !game.isFinished()) {
           game.step(baseDt);
           ticks++;
@@ -545,14 +549,18 @@ async function runMarbleLabRender(options = {}) {
       if (pendingUpload) await pendingUpload;
       const finishResponse = await fetch('/finish', { method: 'POST', body: '{}' });
       if (!finishResponse.ok) throw new Error('Finish upload failed');
-      const bytes = new TextEncoder().encode(JSON.stringify(game.getEvents()));
-      const digest = await crypto.subtle.digest('SHA-256', bytes);
+      const digestJSON = async value => {
+        const bytes = new TextEncoder().encode(JSON.stringify(value));
+        const digest = await crypto.subtle.digest('SHA-256', bytes);
+        return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+      };
       return {
         result: game.getResult(),
         renderer: (typeof game.getRenderDiagnostics === 'function' ? game.getRenderDiagnostics() : null) || game.renderer?.getStats?.() || null,
         cameraDiagnostics: game.renderer?.cameraDirector?.getDiagnostics?.() || null,
         materialDiagnostics: window.MarbleLabMaterials?.getDiagnostics?.() || null,
-        eventHash: Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('')
+        eventHash: await digestJSON(game.getEvents()),
+        traceHash: await digestJSON(game.engine.getCompetitionTrace?.() || [])
       };
     }, adapterConfig, timeline, totalOutputFrames, fps, opts.quality, opts.theme, OUTPUT_WIDTH, OUTPUT_HEIGHT, REPLAY_TICK_EPSILON);
 
@@ -563,6 +571,8 @@ async function runMarbleLabRender(options = {}) {
       throw new Error('Browser replay differs from planning simulation; refusing to export mismatched audio or outcome');
     }
 
+    const expectedTraceHash = createHash('sha256').update(JSON.stringify(competitionTrace)).digest('hex');
+    if (browserProof.traceHash !== expectedTraceHash) throw new Error('Browser competition trace diverged from planning');
     const renderStats = browserProof.renderer?.production;
     if (!renderStats || renderStats.frames !== totalOutputFrames || !renderStats.materialDraws ||
         renderStats.fallbackDraws !== 0 || !browserProof.renderer.cachedSprites) {
@@ -598,7 +608,7 @@ async function runMarbleLabRender(options = {}) {
     const evidencePath = path.join(opts.out, `${baseName}_evidence.json`);
     const finalIdentity = sourceIdentity(path.resolve(__dirname, '..'));
     if (JSON.stringify(identity) !== JSON.stringify(finalIdentity)) throw new Error('Source changed during render');
-    const evidence = buildRenderEvidence({ identity, conceptSpec, adapterConfig, normalizedConfig, events, result, timeline,
+    const evidence = buildRenderEvidence({ identity, conceptSpec, adapterConfig, normalizedConfig, events, result, timeline, competitionTrace,
       qualityReport, validation, browserProof, fps, frameCount: totalOutputFrames, theme: opts.theme });
     fs.renameSync(atomicFinalPath, finalMp4Path);
     fs.writeFileSync(evidencePath, JSON.stringify(evidence, null, 2) + '\n');

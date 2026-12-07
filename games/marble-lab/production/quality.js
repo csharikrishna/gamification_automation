@@ -3,6 +3,7 @@
 // This is a deterministic editorial preflight, not a prediction of YouTube retention.
 // The simulation remains the authority for all outcomes.
 const { TimelineExporter } = require('../../../core/production/timeline-exporter');
+const { analyzeCompetition } = require('./machine-analysis');
 
 const PROFILE_MIN = Object.freeze({ QUICK: 8, STANDARD: 12, EXTENDED: 20 });
 const PROFILE_MAX = Object.freeze({ QUICK: 22, STANDARD: 42, EXTENDED: 75 });
@@ -19,7 +20,7 @@ function eventVideoTime(event, timeline) {
   return TimelineExporter.simTimeToVideoTime(timeline, event.time);
 }
 
-function evaluateQuality({ concept = {}, events = [], result = null, timeline = {}, outputDuration = 0 } = {}) {
+function evaluateQuality({ concept = {}, events = [], result = null, timeline = {}, outputDuration = 0, competitionTrace = null } = {}) {
   const issues = [];
   const add = (code, message, severity = 'warning') => issues.push({ code, message, severity });
   const validEvents = events.filter(event => event && Number.isFinite(event.time));
@@ -123,6 +124,11 @@ function evaluateQuality({ concept = {}, events = [], result = null, timeline = 
       (eventCounts.tension || 0) === 0 && (eventCounts.near_miss || 0) === 0) {
     add('NO_COMPETITIVE_TENSION', 'Single-leader race with wide margin and zero tension or near-miss moments.');
   }
+  const competition = v4 ? analyzeCompetition(competitionTrace, result) : null;
+  if (v4 && !competition.valid) add('INVALID_COMPETITION_TRACE', competition.errors.join(', '), 'error');
+  if (v4 && competition.valid && concept.mode !== 'giant_vs_swarm' && competition.distinctMachinesTouched < 2) {
+    add('LOW_MACHINE_USAGE', 'Fewer than two actual mechanical tiles were contacted.');
+  }
   return {
     schemaVersion: 1,
     conceptId: concept.id || null,
@@ -141,7 +147,8 @@ function evaluateQuality({ concept = {}, events = [], result = null, timeline = 
       meaningfulEventCount: moments.length,
       distinctEventTypes,
       dominantEventRatio: Number(dominantEventRatio.toFixed(3)),
-      eventCounts
+      eventCounts,
+      competition
     },
     issues,
     disclaimer: 'Heuristic preflight only. Inspect the final render and evaluate actual audience analytics.'

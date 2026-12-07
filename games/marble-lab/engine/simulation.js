@@ -70,6 +70,8 @@
       this.leadChanges = 0;
       this.lastTensionTime = -10;
       this.lastBounceEventFrame = -10;
+      this.competitionTrace = [];
+      this._nextTraceTime = 0;
 
       this.pool = new BallPool(this.maxEntities);
       this.grid = new SpatialHashGrid(1080, 1920, 64);
@@ -86,6 +88,8 @@
       for (let i = 0; i < this.teams.length; i++) {
         this._teamMap.set(this.teams[i].id, this.teams[i]);
       }
+
+      if (this.arenaRevision === 4) this._sampleCompetition(true);
 
       // Emit opening intro event at t=0
       const hook = config.openingHook || {};
@@ -150,6 +154,46 @@
 
       this._updateTeamsAndLeader();
       this._checkWinCondition();
+      if (this.arenaRevision === 4) this._sampleCompetition(this.isFinished);
+    }
+
+    _sampleCompetition(force = false) {
+      if (!force && this.simTime + 1e-8 < this._nextTraceTime) return;
+      const previous = this.competitionTrace[this.competitionTrace.length - 1];
+      const time = Number(this.simTime.toFixed(4));
+      if (previous?.time === time) return;
+      const round = n => Number(n.toFixed(5));
+      const tiles = this.obstacles.filter(o => Reactive.isReactive(o));
+      const machines = tiles.map(t => ({
+        id: t.id, type: t.tileType, hits: t.hitCount, activations: t.activationCount,
+        charge: round(t.charge), capacity: t.capacity, recharged: round(t.energyRecharged),
+        delivered: round(t.energyDelivered), hp: round(t.hp), maxHp: t.maxHp,
+        broken: t.broken, locked: t.locked === true,
+        travel: round(Math.hypot(t.x - t.anchorX, t.y - t.anchorY)), maxTravel: t.travel
+      }));
+      let stalled = 0, active = 0;
+      for (const b of this.pool.active) {
+        if (!b.active || b.eliminated) continue;
+        active++;
+        if (b.vx * b.vx + b.vy * b.vy < 35 * 35) stalled++;
+      }
+      this.competitionTrace.push({
+        time, finished: this.isFinished,
+        teams: this.teams.map(t => ({ id: t.id, score: this._getTeamMetric(t), alive: t.activeCount,
+          spawned: t.totalSpawned, laps: t.finishedCount })),
+        active, stalled, machines,
+        barriers: this.obstacles.filter(o => o.kind === 'barrier').map(o => ({
+          id: o.id, hp: round(o.hp), maxHp: o.maxHp, broken: o.broken
+        })),
+        gates: this.gates.filter(g => g.machine).map(g => ({
+          id: g.id, type: g.kind, activations: g.machine.count, width: g.width
+        }))
+      });
+      this._nextTraceTime = Math.floor((this.simTime + 1e-8) * 2 + 1) / 2;
+    }
+
+    getCompetitionTrace() {
+      return JSON.parse(JSON.stringify(this.competitionTrace));
     }
 
     _updateModeSystems(dt) {
@@ -209,6 +253,33 @@
         const minComebackTime = this.scoringVersion === 2 ? Math.max(4.5, this.durationSeconds * 0.25) : 2.5;
         if (deficit >= this.comebackThreshold && !t0.comebackTriggered && this.simTime >= minComebackTime) {
           t0.comebackTriggered = true;
+          if (this.arenaRevision === 4) {
+            // A real machine bank unlocks, and a one-shot reinforcement
+            // magazine releases up to ten collision-free marbles.
+            let unlocked = 0;
+            for (const tile of this.obstacles) {
+              if (tile.tileType === 'press' && tile.allowedTeam === t0.id && tile.locked) {
+                tile.locked = false; tile.pulse = 1; unlocked++;
+              }
+            }
+            const balls = this.pool.active;
+            for (const ball of balls) {
+              if (ball.teamId === t0.id && !ball.eliminated) {
+                ball.speedMultiplier *= 1.4; ball.vy += 120;
+              }
+            }
+            let released = 0;
+            for (let k = 0; k < 10; k++) {
+              if (this._spawnBallFromTeam(t0, 160 + (k % 4) * 85,
+                  this.arena.topY + 70 + Math.floor(k / 4) * 45, t0.radius, 1.35)) released++;
+            }
+            this.emitEvent('comeback_trigger', {
+              teamId: t0.id, x: 300, y: 900, intensity: 0.95, lane: t0.lane,
+              data: { deficit: diff, deficitRatio: deficit, boost: 1.4,
+                unlockedPresses: unlocked, reinforcements: released }
+            });
+            return;
+          }
           this.emitEvent('comeback_trigger', {
             teamId: t0.id,
             x: 300,
@@ -328,6 +399,9 @@
             // Recycle to top for continuous race modes unless already finished
             b.y = arena.topY + b.radius + 10;
             b.prevY = b.y;
+            if (this.arenaRevision === 4 && this.mode === 'impossible_gate' && !b.finished) {
+              b.gatesPassed = 0; b._lastGateId = null;
+            }
             if (this.winCondition === 'most_laps') {
               b.finished = false;
               b._lastGateId = null;
@@ -669,6 +743,7 @@
         count: teamId => this._teamMap.get(teamId)?.activeCount || 0,
         clone: (ball, contact) => {
           if (!ball.abilities.includes('multiply_on_hit') || ball.multiplyCooldown > 0) return null;
+          if (this.mode === 'comeback_machine' && !this._teamMap.get(ball.teamId)?.comebackTriggered) return null;
           const team = this._teamMap.get(ball.teamId);
           const child = this._spawnBallFromTeam(team,
             ball.x + contact.nx * (ball.radius * 2 + 4),
@@ -963,12 +1038,15 @@
         const dyCross = b.y - b.prevY;
         const tCross = dyCross > 1e-8 ? DetMath.clamp((gate.y - b.prevY) / dyCross, 0, 1) : 1;
         const crossX = b.prevX + (b.x - b.prevX) * tCross;
-        const fitsOpening = DetMath.abs(crossX - gate.x) <= halfW - b.radius * 0.5;
+        const fitsOpening = DetMath.abs(crossX - gate.x) <= halfW - b.radius * (this.arenaRevision === 4 ? 1 : 0.5);
+        if (this.arenaRevision === 4 && this.mode === 'impossible_gate' &&
+            (b.finished || gate.id !== 'narrow_gate_' + b.gatesPassed)) return;
         if (!fitsOpening) return;
         if (b._lastGateId === gate.id) return;
         b._lastGateId = gate.id;
         b.gatesPassed++;
         gate.passCount++;
+        Reactive?.recordGate(gate, this.simTime, b, 'narrow', 1);
         const clearance = halfW - DetMath.abs(crossX - gate.x) - b.radius;
         if (clearance < 8) {
           this.emitEvent('near_miss', {
@@ -1069,6 +1147,8 @@
         });
       } else if (gate.kind === 'finish') {
         if (!b.finished) {
+          if (this.arenaRevision === 4 && this.mode === 'impossible_gate' &&
+              b.gatesPassed !== this.gates.filter(g => g.kind === 'narrowing').length) return;
           b.finished = true;
           b.finishTime = this.simTime;
           if (team) {
@@ -1323,6 +1403,7 @@
         return team.activeCount * 100 + team.score;
       }
       if (this.winCondition === 'first_to_finish') {
+        if (this.arenaRevision === 4) return team.finishedCount;
         return team.finishedCount * 100 + team.score;
       }
       if (this.winCondition === 'score_threshold') {

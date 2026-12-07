@@ -697,6 +697,11 @@
         if (obs.kind === 'peg') {
           const minDist = radius + obs.radius + 4;
           if (DetMath.distSq(x, y, obs.x, obs.y) < minDist * minDist) return true;
+        } else if (v4 && obs.kind === 'rotator') {
+          const c = DetMath.cos(obs.angle), sn = DetMath.sin(obs.angle);
+          const d = DetMath.clamp((x - obs.x) * c + (y - obs.y) * sn, -obs.length / 2, obs.length / 2);
+          const r = radius + obs.thickness / 2 + 4;
+          if (DetMath.distSq(x, y, obs.x + c * d, obs.y + sn * d) < r * r) return true;
         } else if (obs.kind === 'barrier') {
           if (DetMath.abs(x - obs.x) < obs.width * 0.5 + radius + 4 &&
               DetMath.abs(y - obs.y) < obs.height * 0.5 + radius + 4) return true;
@@ -759,6 +764,27 @@
           bestX = DetMath.clamp(bestX, zone.x - dx, zone.x + dx);
         }
 
+        if (v4 && !placed) {
+          // Deterministic fallback search, rather than emitting a marble
+          // overlapping its neighbors or a mechanical body.
+          const step = Math.max(7, team.radius * 1.25);
+          const yStart = arena.safeZone.active ? arena.safeZone.y - arena.safeZone.radius + team.radius + 10
+            : arena.topY + team.radius + 10;
+          const yEnd = arena.safeZone.active ? arena.safeZone.y + arena.safeZone.radius - team.radius - 10
+            : arena.topY + 300;
+          search: for (let cy = Math.max(arena.topY + team.radius + 6, yStart);
+              cy <= Math.min(arena.bottomY - team.radius - 60, yEnd); cy += step) {
+            for (let cx = minX; cx <= maxX + 1e-7; cx += step) {
+              const z = arena.safeZone;
+              if (z.active && Math.hypot(cx - z.x, cy - z.y) + team.radius + 6 > z.radius) continue;
+              if (!hasSpawnOverlap(cx, cy, team.radius)) {
+                bestX = cx; bestY = cy; placed = true; break search;
+              }
+            }
+          }
+          if (!placed) throw new Error('No collision-free spawn for ' + team.id + ' marble ' + i);
+        }
+
         const vx = rng.range(-120, 120) * team.speedMultiplier;
         const vy = rng.range(40, 110) * team.speedMultiplier;
         const matProps = getMaterialProps(team.material);
@@ -788,6 +814,8 @@
         if (ball) {
           team.activeCount++;
           team.totalSpawned++;
+        } else if (v4) {
+          throw new Error('Entity cap cannot accommodate the declared initial matchup');
         }
       }
     }

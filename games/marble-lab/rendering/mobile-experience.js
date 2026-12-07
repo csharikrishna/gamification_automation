@@ -112,7 +112,7 @@
       if (age > 1.15) break;
       if (age < 0) continue;
       const table = {
-        comeback_trigger: ['POWER UP!', 10], barrier_break: ['BLOCK SMASHED!', 8],
+        comeback_trigger: ['PRESSES UNLOCKED!', 10], barrier_break: ['BLOCK SMASHED!', 8],
         tile_break: ['TILE SHATTERED!', 7], tile_boost: ['BOOST!', 3],
         multiplication: ['+' + (e.data?.delta || 1) + ' CLONE', 4],
         gravity_shift: [e.data?.gy < 0 ? 'GRAVITY FLIPS!' : 'GRAVITY SHIFTS', 6],
@@ -171,7 +171,7 @@
         cardWidth * 0.44, 24, team.color, 'right');
     });
     const remaining = Math.max(0, state.durationSeconds - state.simTime);
-    const rule = done ? 'FINAL RESULT' : rulesText(state) + '  ·  ' + Math.ceil(remaining) + 's';
+    const rule = done ? 'FINAL RESULT' : (opening && state.mode === 'comeback_machine' ? '35% BEHIND UNLOCKS CLONES' : rulesText(state)) + '  ·  ' + Math.ceil(remaining) + 's';
     text(ctx, rule, center, h * 0.158, v.width, 33, muted);
     if (!opening && !done) {
       const moment = currentMoment(state);

@@ -477,7 +477,7 @@
       for (const b of beats) {
         // Opening/establishment is already presented by the HUD. Predictions
         // and eventual results are not event captions.
-        if (!b.headline || ['stop_scroll', 'establish_rules', 'payoff_loop'].includes(b.beatType)) continue;
+        if (!b.headline || ['stop_scroll', 'establish_challenge', 'payoff_loop'].includes(b.beatType)) continue;
         const anchor = eventMap.get(b.anchorEventId);
         if (!anchor || anchor.type === 'finish') continue;
         const startTime = toVideo(Math.max(b.startTime, anchor.time));

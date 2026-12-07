@@ -390,6 +390,10 @@
           this.emit({ type: 'pop_ring', x, y, color, intensity });
           this.emit({ type: 'burst', x, y, color, intensity, text: label });
           this.emit({ type: 'flash', x, y, color, intensity: intensity * 0.7 });
+        } else if (evt.type === 'tile_boost') {
+          this.emit({ type: 'gate_pulse', x, y, color, intensity: 0.6 });
+        } else if (evt.type === 'tile_break') {
+          this.emit({ type: 'sparks', x, y, color, intensity: 0.65 });
         } else if (evt.type === 'power_up' || evt.type === 'powerup') {
           const label = (evt.data && evt.data.label) || 'BOOST!';
           this.emit({ type: 'gate_pulse', x, y, color, intensity: Math.max(0.7, intensity) });
