@@ -508,25 +508,20 @@ async function runMarbleLabRender(options = {}) {
           markersWired = true;
         }
 
-        const activeOverlays = (window.TimelineExporter && typeof window.TimelineExporter.getCaptionOverlaysAtVideoTime === 'function')
-          ? window.TimelineExporter.getCaptionOverlaysAtVideoTime(tl, videoTime)
-          : (Array.isArray(tl.captionOverlays)
-              ? tl.captionOverlays.filter(o => o && videoTime >= o.startTime && videoTime <= o.endTime)
-              : []);
-        const drawnPositions = new Set();
-        for (let i = 0; i < activeOverlays.length; i++) {
-          const ov = activeOverlays[i];
-          if (!ov || (ov.kind === 'hook' && videoTime < 2.2)) continue;
-          const pos = ov.position || 'top';
-          if (drawnPositions.has(pos)) continue;
-          drawnPositions.add(pos);
-          drawCaptionPill(ov, videoTime);
+        // V4 uses a single event-driven HUD. The legacy HUD already owns its
+        // winner and event pill, so external captions are restricted to an
+        // explicitly unused position; never overlay a duplicate winner.
+        const isV4 = gameCfg.conceptSpec?.rules?.arenaRevision === 4;
+        if (!isV4 && !game.isFinished()) {
+          const ov = window.TimelineExporter.selectVisibleCaption(tl, videoTime,
+            { isFinished: false, events: game.getEvents() });
+          if (ov && ov.position === 'bottom') drawCaptionPill(ov, videoTime);
         }
 
         if (loopStartCanvas) {
           if (f === 0) {
             loopStartCanvas.getContext('2d').drawImage(canvas, 0, 0);
-          } else {
+          } else if (game.isFinished() && Number.isFinite(tl.finishVideoTime) && videoTime >= tl.finishVideoTime + 0.7) {
             const loopState = getLoopState(videoTime);
             if (loopState.active && loopState.fadeAlpha > 0.005) {
               const t = loopState.fadeAlpha;

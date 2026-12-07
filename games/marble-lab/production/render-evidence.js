@@ -70,6 +70,18 @@ function buildRenderEvidence({ identity, conceptSpec, adapterConfig, normalizedC
     throw new Error('Missing material or camera production diagnostics');
   }
 
+  if (conceptSpec.rules?.arenaRevision === 4) {
+    if (conceptSpec.mode !== 'giant_vs_swarm' && (!(prod.machineDraws > 0) || !(prod.machineReactionDraws > 0))) {
+      throw new Error('V4 requires actual machine and reaction rendering proof');
+    }
+    if (conceptSpec.mode === 'giant_vs_swarm' && events.some(e => e.type === 'barrier_break') && !(prod.fragmentDraws > 0)) {
+      throw new Error('V4 fortress break rendering proof missing');
+    }
+    if (!Number.isFinite(timeline.finishVideoTime) ||
+        (timeline.captionOverlays || []).some(o => o.kind === 'payoff_loop' && o.startTime < timeline.finishVideoTime - 1e-6)) {
+      throw new Error('Premature result caption');
+    }
+  }
   const materialDiagnostics = browserProof.materialDiagnostics || {
     materialDraws: prod.materialDraws,
     fallbackDraws: prod.fallbackDraws,

@@ -7,6 +7,8 @@
   let _CameraDirector = typeof CameraDirector !== 'undefined' ? CameraDirector : null;
   let _FXEngine = typeof FXEngine !== 'undefined' ? FXEngine : null;
   let _HUDRenderer = typeof HUDRenderer !== 'undefined' ? HUDRenderer : null;
+  const MachineArt = typeof MarbleLabMachineRenderer !== 'undefined' ? MarbleLabMachineRenderer : (typeof require === 'function' ? require('./machine-renderer') : null);
+  const Mobile = typeof MarbleLabMobileExperience !== 'undefined' ? MarbleLabMobileExperience : (typeof require === 'function' ? require('./mobile-experience') : null);
   let _Materials = typeof MarbleLabMaterials !== 'undefined'
     ? MarbleLabMaterials
     : (root && root.MarbleLabMaterials ? root.MarbleLabMaterials : null);
@@ -182,7 +184,9 @@
         throw new Error('Premium marble materials are required for production');
       }
       this._diagnostics = { frames: 0, materialDraws: 0, fallbackDraws: 0,
-        cameraFrames: 0, minScale: null, maxScale: null, maxPan: 0, materialTypes: {} };
+        cameraFrames: 0, minScale: null, maxScale: null, maxPan: 0, materialTypes: {}, machineDraws: 0, machineReactionDraws: 0,
+        sensorDraws: 0, fragmentDraws: 0, focusFrames: 0, minArenaFraction: null };
+      this._mobileLayout = null;
       this._eventCursor = 0;
       this._lastVisualEvent = new Map();
       this._impactFlashes = new Map();
@@ -217,7 +221,9 @@
 
     reset() {
       this._diagnostics = { frames: 0, materialDraws: 0, fallbackDraws: 0,
-        cameraFrames: 0, minScale: null, maxScale: null, maxPan: 0, materialTypes: {} };
+        cameraFrames: 0, minScale: null, maxScale: null, maxPan: 0, materialTypes: {}, machineDraws: 0, machineReactionDraws: 0,
+        sensorDraws: 0, fragmentDraws: 0, focusFrames: 0, minArenaFraction: null };
+      this._mobileLayout = null;
       this._eventCursor = 0;
       this._lastVisualEvent.clear();
       this._impactFlashes.clear();
@@ -297,14 +303,29 @@
 
       // 2. Camera Director update & mobile-first safe framing
       const directive = this.cameraDirector.update(simState, dt);
-      const layout = this._worldLayout(simState, w, h, directive);
+      const v4 = simState.arenaRevision === 4;
+      if (v4 && (!Mobile || !MachineArt)) throw new Error('V4 presentation dependencies missing');
+      const targetLayout = v4 ? Mobile.layout(simState, w, h, directive) : this._worldLayout(simState, w, h, directive);
+      const layout = v4 ? Mobile.smoothFocus(this._mobileLayout, targetLayout, simState, dt) : targetLayout;
+      this._mobileLayout = v4 ? layout : null;
       const proof = this._diagnostics;
       proof.frames++;
       if (Math.abs(layout.relativeZoom - 1) > 0.001 || layout.pan > 0.5) proof.cameraFrames++;
       proof.minScale = proof.minScale === null ? layout.scale : Math.min(proof.minScale, layout.scale);
       proof.maxScale = proof.maxScale === null ? layout.scale : Math.max(proof.maxScale, layout.scale);
       proof.maxPan = Math.max(proof.maxPan, layout.pan);
+      if (v4) {
+        if (layout.focus) proof.focusFrames++;
+        const a = simState.arena, v = layout.viewport;
+        const fraction = Math.min(v.width, (a.rightX - a.leftX) * layout.scale) *
+          Math.min(v.height, (a.bottomY - a.topY) * layout.scale) / (w * h);
+        proof.minArenaFraction = proof.minArenaFraction === null ? fraction : Math.min(proof.minArenaFraction, fraction);
+      }
       ctx.save();
+      if (v4) {
+        const v = layout.viewport;
+        ctx.beginPath(); ctx.rect(v.x, v.y, v.width, v.height); ctx.clip();
+      }
       ctx.translate(layout.x, layout.y);
       ctx.scale(layout.scale, layout.scale);
       ctx.translate(-layout.left, -layout.top);
@@ -312,10 +333,11 @@
       // 3. World-space Arena, Hazards, Gates, Obstacles/Pegs, Balls
       this._drawArena(ctx, w, h, simState, tok);
       if (simState.mode === 'gravity_vs_chaos') this._drawGravityField(ctx, simState, tok);
-      if (simState.mode === 'comeback_machine') this._drawComebackMeter(ctx, simState, tok);
+      if (simState.mode === 'comeback_machine' && !v4) this._drawComebackMeter(ctx, simState, tok);
       this._drawHazards(ctx, simState, tok, simTime);
       this._drawGates(ctx, simState, tok);
       this._drawObstaclesAndPegs(ctx, simState, tok);
+      if (v4) for (const ob of simState.obstacles || []) this._diagnostics.fragmentDraws += MachineArt.drawFragments(ctx, ob, simTime, !tok.isDark);
 
       const allBalls = this._collectBalls(simState);
       if (opts.showTrails !== false && allBalls.length <= 48) {
@@ -334,6 +356,7 @@
       ctx.restore();
 
       // 6. Screen-space HUDRenderer
+      if (v4) { Mobile.drawHUD(ctx, simState, w, h, opts.videoTime ?? simTime, themeName); return; }
       this.hudRenderer.render(ctx, simState, {
         width: w,
         height: h,
@@ -1017,6 +1040,10 @@
           continue;
         }
 
+        if (simState.arenaRevision === 4 && MachineArt?.drawSensor(ctx, g, simState.simTime, !tok.isDark)) {
+          this._diagnostics.sensorDraws++;
+          continue;
+        }
         // Standard / Multiplier / Speed / Add Gate or Tile
         const borderColor = g.color || (g.kind === 'multiply' ? '#c084fc' : (g.kind === 'speed' ? '#4ade80' : '#38bdf8'));
         const drawH = Math.max(36, gh);
@@ -1102,7 +1129,13 @@
       ctx.save();
       for (let i = 0; i < obstacles.length; i++) {
         const ob = obstacles[i];
-        if (!ob || ob.broken) continue;
+        if (!ob) continue;
+        if (simState.arenaRevision === 4 && ob.tileType && MachineArt?.drawMachine(ctx, ob)) {
+          this._diagnostics.machineDraws++;
+          if (ob.pulse > 0.05) this._diagnostics.machineReactionDraws++;
+          continue;
+        }
+        if (ob.broken) continue;
         const flash = ob.id ? (this._impactFlashes.get(ob.id) || 0) : 0;
 
         if (ob.kind === 'rotator') {

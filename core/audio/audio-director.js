@@ -230,15 +230,8 @@
             d.playbackRate = Number(beatRate.toFixed(4));
             d.videoFrame = Math.round(d.time * fps);
             directives.push(d);
-          } else if (beat.beatType === 'payoff_loop' && !hasCueNear('payoff', beatTime, 0.5)) {
-            const d = SoundProfiles.mapEventToDirective(
-              { type: 'finish', lane: 'center', intensity: beat.intensity ?? 1.0 },
-              profileName,
-              { time: beatTime }
-            );
-            d.playbackRate = Number(beatRate.toFixed(4));
-            d.videoFrame = Math.round(d.time * fps);
-            directives.push(d);
+          // Payoff sound comes only from the real finish event above.
+          // Never synthesize a finish at the start of an earlier payoff beat.
           }
         }
       }

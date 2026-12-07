@@ -1,0 +1,220 @@
+// Read-only rendering of physical machine state. World geometry is the solver
+// geometry; mounts, sensor beams and debris are explicitly non-colliding art.
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.MarbleLabMachineRenderer = api;
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  const TAU = Math.PI * 2;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const PALETTE = {
+    spring: { light: '#c6d5e2', mid: '#73899b', dark: '#23374b', accent: '#9cdef5' },
+    motor: { light: '#d2f9ed', mid: '#397b71', dark: '#133b3a', accent: '#55e6b0' },
+    press: { light: '#efe1ff', mid: '#8867b5', dark: '#37265f', accent: '#d9a9ff' },
+    brittle: { light: '#f2d8b2', mid: '#ad8563', dark: '#563f37', accent: '#ffc27b' }
+  };
+  function circle(ctx, x, y, r) {
+    ctx.beginPath(); ctx.arc(x, y, Math.max(0.01, r), 0, TAU);
+  }
+  function segment(ctx, x1, y1, x2, y2) {
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  }
+  function rounded(ctx, x, y, w, h, r = 5) {
+    r = Math.max(0, Math.min(r, w / 2, h / 2));
+    ctx.beginPath(); ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
+  }
+
+  function mount(ctx, t, palette) {
+    const x = t.anchorX, y = t.anchorY, r = t.radius;
+    circle(ctx, x + 3, y + 5, r + 8);
+    ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fill();
+    circle(ctx, x, y, r + 6);
+    ctx.fillStyle = palette.dark; ctx.fill();
+    ctx.strokeStyle = palette.mid; ctx.lineWidth = 2; ctx.stroke();
+    for (let i = 0; i < 4; i++) {
+      const a = Math.PI / 4 + i * Math.PI / 2;
+      circle(ctx, x + Math.cos(a) * (r + 2), y + Math.sin(a) * (r + 2), 2.7);
+      ctx.fillStyle = palette.light; ctx.fill();
+    }
+    // Mount displacement is actual simulation displacement, not an animated fake.
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = palette.dark; ctx.lineWidth = r * 0.85;
+    segment(ctx, x, y, t.x, t.y);
+    ctx.strokeStyle = palette.light; ctx.lineWidth = r * 0.22;
+    segment(ctx, x, y, t.x, t.y);
+  }
+
+  function drawSpringFace(ctx, t, p) {
+    const r = t.radius;
+    ctx.strokeStyle = p.dark; ctx.lineWidth = 3;
+    for (let i = 0; i < 3; i++) {
+      circle(ctx, 0, 0, r * (0.27 + i * 0.17)); ctx.stroke();
+    }
+    circle(ctx, 0, 0, r * 0.16); ctx.fillStyle = p.light; ctx.fill();
+  }
+  function drawMotorFace(ctx, t, p) {
+    const r = t.radius;
+    // Three large chevrons mark a powered bumper, not a passive peg.
+    ctx.strokeStyle = p.light; ctx.lineWidth = Math.max(2.5, r * 0.12);
+    ctx.lineJoin = 'round';
+    for (let i = -1; i <= 1; i++) {
+      const y = i * r * 0.27;
+      ctx.beginPath(); ctx.moveTo(-r * 0.32, y - r * 0.13);
+      ctx.lineTo(0, y + r * 0.13); ctx.lineTo(r * 0.32, y - r * 0.13); ctx.stroke();
+    }
+  }
+  function drawPressFace(ctx, t, p) {
+    const r = t.radius;
+    // The second chamber light exists only when a clone was actually created.
+    const lit = t.lastAction === 'clone' && t.pulse > 0.05;
+    for (const x of [-r * 0.28, r * 0.28]) {
+      circle(ctx, x, 0, r * 0.28);
+      ctx.fillStyle = x < 0 || lit ? p.accent : p.dark; ctx.fill();
+      ctx.strokeStyle = p.light; ctx.lineWidth = 2; ctx.stroke();
+    }
+  }
+  function drawBrittleFace(ctx, t, p) {
+    const r = t.radius;
+    const fraction = clamp(t.hp / Math.max(1, t.maxHp), 0, 1);
+    ctx.strokeStyle = p.dark; ctx.lineWidth = 2.5;
+    // Crack count follows actual lost HP, never an elapsed-time animation.
+    for (let i = 0; i < Math.ceil((1 - fraction) * 6); i++) {
+      const a = i * 2.399963 + 0.3;
+      ctx.beginPath(); ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * r * 0.36, Math.sin(a) * r * 0.36);
+      ctx.lineTo(Math.cos(a + 0.18) * r * 0.68, Math.sin(a + 0.18) * r * 0.68);
+      ctx.lineTo(Math.cos(a - 0.1) * r * 0.90, Math.sin(a - 0.1) * r * 0.90); ctx.stroke();
+    }
+  }
+  function ringMeter(ctx, r, fraction, color) {
+    ctx.strokeStyle = 'rgba(10,16,27,.82)'; ctx.lineWidth = 4.5;
+    circle(ctx, 0, 0, r * 0.84); ctx.stroke();
+    if (fraction > 0) {
+      ctx.strokeStyle = color; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.84, -Math.PI / 2, -Math.PI / 2 + TAU * fraction); ctx.stroke();
+    }
+  }
+  function drawMachine(ctx, tile) {
+    const p = PALETTE[tile.tileType];
+    if (!p) return false;
+    ctx.save();
+    mount(ctx, tile, p);
+    if (tile.broken) {
+      // A dark empty socket is not a solid collider.
+      circle(ctx, tile.anchorX, tile.anchorY, tile.radius * 0.78);
+      ctx.fillStyle = '#131921'; ctx.fill();
+      ctx.strokeStyle = p.dark; ctx.lineWidth = 2; ctx.stroke();
+      ctx.restore(); return true;
+    }
+    const r = tile.radius;
+    ctx.translate(tile.x, tile.y);
+    circle(ctx, r * 0.12, r * 0.20, r);
+    ctx.fillStyle = 'rgba(2,6,14,.40)'; ctx.fill();
+    const body = ctx.createLinearGradient(-r, -r, r, r);
+    body.addColorStop(0, p.light); body.addColorStop(0.38, p.mid); body.addColorStop(1, p.dark);
+    circle(ctx, 0, 0, r);
+    ctx.fillStyle = body; ctx.fill();
+    ctx.strokeStyle = p.dark; ctx.lineWidth = 2; ctx.stroke();
+    circle(ctx, 0, 0, r * 0.72);
+    const face = ctx.createRadialGradient(-r * 0.25, -r * 0.35, 1, 0, 0, r * 0.8);
+    face.addColorStop(0, p.mid); face.addColorStop(1, p.dark);
+    ctx.fillStyle = face; ctx.fill();
+    ctx.strokeStyle = p.light; ctx.lineWidth = 1.5; ctx.stroke();
+
+    if (tile.tileType === 'spring') drawSpringFace(ctx, tile, p);
+    if (tile.tileType === 'motor') drawMotorFace(ctx, tile, p);
+    if (tile.tileType === 'press') drawPressFace(ctx, tile, p);
+    if (tile.tileType === 'brittle') drawBrittleFace(ctx, tile, p);
+    if (tile.capacity > 0) ringMeter(ctx, r, clamp(tile.charge / tile.capacity, 0, 1), p.accent);
+    if (tile.maxHp > 0) ringMeter(ctx, r, clamp(tile.hp / tile.maxHp, 0, 1), p.accent);
+
+    if (tile.pulse > 0) {
+      ctx.globalAlpha = clamp(tile.pulse * 0.75, 0, 0.75);
+      ctx.strokeStyle = p.accent; ctx.lineWidth = 3;
+      // Highlight is clipped to the real circular contact face.
+      ctx.beginPath();
+      const angle = Math.atan2(tile.lastNormalY, tile.lastNormalX);
+      ctx.arc(0, 0, r - 1.5, angle - 0.7, angle + 0.7); ctx.stroke();
+    }
+    ctx.restore();
+    return true;
+  }
+
+  function drawSensor(ctx, gate, simTime, lightTheme) {
+    if (!gate.machine || !['multiply','add','speed'].includes(gate.kind)) return false;
+    const left = gate.x - gate.width / 2, right = gate.x + gate.width / 2;
+    const color = gate.kind === 'speed' ? '#5ce4b0' : '#d5acff';
+    const last = gate.machine.lastTime;
+    const age = last == null ? Infinity : Math.max(0, simTime - last);
+    const active = age < 0.28;
+    ctx.save();
+    // Flat dashed trigger plane with no opaque bar. Balls cross the aperture.
+    ctx.strokeStyle = color; ctx.globalAlpha = active ? 0.9 : 0.45;
+    ctx.lineWidth = active ? 5 : 2.5;
+    if (typeof ctx.setLineDash === 'function') ctx.setLineDash(active ? [] : [9, 9]);
+    segment(ctx, left, gate.y, right, gate.y);
+    if (typeof ctx.setLineDash === 'function') ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+    // Recessed floor markers, not obstructing mechanical posts.
+    for (const x of [left, right]) {
+      rounded(ctx, x - 7, gate.y - 15, 14, 30, 5);
+      ctx.fillStyle = lightTheme ? '#42566b' : '#233348'; ctx.fill();
+      ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.stroke();
+    }
+    ctx.fillStyle = lightTheme ? '#172d42' : '#e9f3ff';
+    ctx.font = '900 27px Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    let label = gate.kind === 'speed' ? 'TURBO' : 'CLONE';
+    if (active && gate.machine.lastAction === 'clone') label = '+' + gate.machine.amount;
+    if (active && gate.machine.lastAction === 'boost') label = 'BOOST';
+    ctx.fillText(label, gate.x, gate.y - 12, gate.width - 24);
+    ctx.restore();
+    return true;
+  }
+
+  function stableUnit(seed, index) {
+    let x = (seed ^ Math.imul(index + 1, 0x9e3779b9)) >>> 0;
+    x = Math.imul(x ^ (x >>> 16), 0x7feb352d) >>> 0;
+    x = Math.imul(x ^ (x >>> 15), 0x846ca68b) >>> 0;
+    return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
+  }
+  function seedOf(id) {
+    let h = 2166136261;
+    for (const ch of String(id)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+    return h >>> 0;
+  }
+  // Visual debris is analytical in simulation time. It is not another physics
+  // body and cannot damage or block marbles. At a held finish it stays put.
+  function drawFragments(ctx, ob, simTime, lightTheme) {
+    if (!ob.broken || !Number.isFinite(ob.brokenAt)) return 0;
+    const age = simTime - ob.brokenAt;
+    if (age < 0 || age > 0.78) return 0;
+    const width = ob.width || ob.radius * 2;
+    const height = ob.height || ob.radius * 2;
+    const seed = seedOf(ob.id);
+    const count = ob.kind === 'barrier' ? 12 : 7;
+    const nx = ob.breakNormalX || 0, ny = ob.breakNormalY ?? -1;
+    ctx.save();
+    ctx.globalAlpha = clamp(1 - age / 0.78, 0, 1);
+    for (let i = 0; i < count; i++) {
+      const u = stableUnit(seed, i * 5), v = stableUnit(seed, i * 5 + 1);
+      const speed = 85 + stableUnit(seed, i * 5 + 2) * 240;
+      const dx = (u - 0.5) * width * 0.85 + (nx * speed + (u - 0.5) * 180) * age;
+      const dy = (v - 0.5) * height * 0.85 + (ny * speed + (v - 0.5) * 160) * age + 240 * age * age;
+      const w = width / (ob.kind === 'barrier' ? 5 : 3) * (0.4 + stableUnit(seed, i * 5 + 3) * 0.65);
+      const h = Math.min(height * 0.65, w * 0.8);
+      ctx.save(); ctx.translate(ob.x + dx, ob.y + dy);
+      ctx.rotate((stableUnit(seed, i * 5 + 4) - 0.5) * (1 + age * 8));
+      ctx.fillStyle = lightTheme ? '#7f6250' : '#bca28b';
+      ctx.beginPath(); ctx.moveTo(-w / 2, -h / 2); ctx.lineTo(w / 2, -h * 0.25);
+      ctx.lineTo(w * 0.2, h / 2); ctx.lineTo(-w * 0.4, h * 0.30); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#584434'; ctx.lineWidth = 1.3; ctx.stroke(); ctx.restore();
+    }
+    ctx.restore(); return count;
+  }
+  return { drawMachine, drawSensor, drawFragments };
+});

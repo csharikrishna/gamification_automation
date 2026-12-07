@@ -14,6 +14,8 @@
       'engine/mechanics.js',
       'engine/simulation.js',
       'rendering/materials.js',
+      'rendering/machine-renderer.js',
+      'rendering/mobile-experience.js',
       'rendering/renderer.js',
       'game-adapter.js'
     ],

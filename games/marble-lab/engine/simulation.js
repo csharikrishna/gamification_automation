@@ -906,6 +906,9 @@
         if (bar.hp <= 0) {
           bar.hp = 0;
           bar.broken = true;
+          if (this.arenaRevision === 4) {
+            bar.brokenAt = this.simTime; bar.breakNormalX = -nx; bar.breakNormalY = -ny;
+          }
           const team = this._teamMap.get(b.teamId);
           if (team && this.winCondition !== 'barrier_damage') team.score += 15;
           const damp = (b.abilities.includes('barrier_crusher') || b.abilities.includes('barrier_crush')) ? 0.86 : 0.72;
