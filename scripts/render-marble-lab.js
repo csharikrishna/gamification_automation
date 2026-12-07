@@ -532,6 +532,12 @@ async function runMarbleLabRender(options = {}) {
               const smoothAlpha = t * t * (3 - 2 * t);
               ctx.save();
               ctx.globalAlpha = smoothAlpha;
+              if (isV4) {
+                const vpY = Math.floor(outH * 0.185);
+                ctx.beginPath();
+                ctx.rect(0, vpY, outW, outH - vpY);
+                ctx.clip();
+              }
               ctx.drawImage(loopStartCanvas, 0, 0);
               ctx.restore();
             }
