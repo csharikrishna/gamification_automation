@@ -9,7 +9,7 @@ class VideoDirector {
   }
 
   update(engine) {
-    const t = engine.simTime;
+    const t = engine.videoTime ?? engine.simTime;
     const dur = engine.durationSeconds || 20;
 
     // Phase detection & camera targeting: Immediate opening hook tracking first collision
@@ -57,6 +57,13 @@ class VideoDirector {
       // Winner Celebration: Clean, stable framing of reservoir and victory card
       this.camera.targetZoom = 1.0;
       this.camera.targetPanY = -15;
+      this.camera.targetPanX = 0;
+    }
+
+    // Climax slow motion: push in on the finish area (stays inside the frame at 1.10)
+    if ((engine.timeScale ?? 1) < 0.97) {
+      this.camera.targetZoom = 1.10;
+      this.camera.targetPanY = -60;
       this.camera.targetPanX = 0;
     }
 

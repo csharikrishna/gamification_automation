@@ -1,0 +1,67 @@
+{
+  "game": "multi_race",
+  "displayName": "Multiplying Ball Race",
+  "version": "1.0.0",
+  "lockedAt": "2026-11-23T07:44:06.416Z",
+  "note": "Locked game. Do not edit files in this folder; see README.md → \"Lock\". Re-lock with: npm run lock:update -- multiplying-ball-race",
+  "golden": {
+    "comeback_dark.json": {
+      "winner": "left",
+      "finishTime": 27.166666666666405,
+      "leftMarbles": 150,
+      "rightMarbles": 150,
+      "leadChanges": 1
+    },
+    "one_vs_hundred.json": {
+      "winner": "right",
+      "finishTime": 25.733333333333153,
+      "leftMarbles": 128,
+      "rightMarbles": 164,
+      "leadChanges": 1
+    },
+    "rivalry_light.json": {
+      "winner": "left",
+      "finishTime": 26.766666666666428,
+      "leftMarbles": 155,
+      "rightMarbles": 180,
+      "leadChanges": 2
+    }
+  },
+  "files": {
+    "CHANGELOG.md": "0b179fdcb9396ddf9d56b4e74fbaa99add32f3ecea11687a83a5aa62a6a545a1",
+    "README.md": "6dae43d140bdc19f578b027c2063fb71c3242b41bec8a447690f52aef28adc51",
+    "audio/audio-config.js": "3034df015148a2c618376bdb526773aa540a4e9abd8c2ccc5829fe29c2f17703",
+    "audio/events.js": "b5ff59895a089d1560a1793715a30277e56749c0236fceda10e5ddacc8770ee7",
+    "configs/exponential_chaos.json": "388a5e0e4afa482b2b0c44f18156ea213845c9d77e1a773c1d31130f93323592",
+    "configs/golden/comeback_dark.json": "ace16423c4d07e7d71b76865b8fd1063d28d2c9c898d04c7086e79fbf931a55b",
+    "configs/golden/one_vs_hundred.json": "6ef9cd15765f95e53e0c6da285b8adf76490413990882c5474336e36982c0a81",
+    "configs/golden/rivalry_light.json": "30f7ec324a597f4b2ab43d9df1a1cf47187bbe2c36ba959a3127fd73268a5164",
+    "configs/math_n_factorial_vs_n_pow_n.json": "57754debcbfa9bac5071d774c0127eb18fe71e8876cf2d4e48cc6c1382db7549",
+    "configs/rich_vs_poor.json": "823bd07be9fc602f2884f7026a691c8d3e39d5bfad23a3aaebe787e9e4e1e753",
+    "configs/underdog_slow_composed.json": "e3c1f9599a62894c8523559d20b9e4fcc51f79b7f8848dd0c5f2b502f0c8d240",
+    "configs/underdog_x3_vs_plus2.json": "6927e954170d3877e01ebcc58cd65ba42c647a335778c1191627b7185b906089",
+    "engine/collisions.js": "aa149e815edde58f5ce611e0e943e64cf36f9c5c3eb2feb4f2c3361fb165be95",
+    "engine/physics.js": "8605030a9baae165e85085b6c2fe59b987c22670fcb2531215d0d746e09c982e",
+    "engine/population.js": "cc6d3d98afa32a9556249b514ef1c18c76a93cfe7e3432697161cdbee5cd1506",
+    "engine/scoring.js": "acf58cec6d5b92b28e46d52438323ff286bb46640af28167d5083fbbf352a10a",
+    "engine/simulation.js": "3db0ec2bf7ae469d76cb15710cb9e0b0a1619feb847e82c1502c735ed9162aca",
+    "game-adapter.js": "cb30822d485658b54b7262912d9ba047613dd3ecb87bacfda3b21796167dd38d",
+    "manifest.js": "792132448ed16574b22a19a28c1020d1de7af2297a600e041835ce647168ea0c",
+    "production/balancer.js": "c8c365ca1bcd7fc712b9361b95f97477b5fb183e57b54ddb3343a84255bd0c54",
+    "production/concept.js": "31ab3c5a12c198eecc6d7f8843f00146d398e66c9f6708e895b42fa88d482f73",
+    "production/producer.js": "2d8b78389bf21590d09d540046a3772c6935984672a91344ae6fd0303fad4cb8",
+    "rendering/director.js": "5f807670c4469afdf0d67ed6d9df326219386b28560c0dcaa9fb37635f596558",
+    "rendering/layers/background.js": "42d4d4a5303bedb3415a309e74a28d675b2cb094434f8ae60dede13b44bc957b",
+    "rendering/layers/balls.js": "3d7faf364f2cfbadada245aa01acf1de78e45b394f69696f0de417a11dd956c3",
+    "rendering/layers/celebration.js": "4520eef039afb4b7de856f247857d6ce30a433764b90f1f58759b364c349b77a",
+    "rendering/layers/header.js": "d460c727fd274795ad38c582bc530a28f806437fd5eeb2fe8307a56d52e94d53",
+    "rendering/layers/obstacles.js": "24eaad2c795a7c702aebed269ffa6e70ba6ed1aa688b31880e6f69d876765123",
+    "rendering/layers/particles.js": "b6d7af220e6d400737b56c515777a224391a0daca1b3841a2317311d38dfc97c",
+    "rendering/layers/story.js": "e8c3105db8046c5d83a4ef362fdbbd912ea26e2045f4b1e23ff73d589e92eff9",
+    "rendering/layers/tracks.js": "ea8e21cd51b967fdf1034e753d843f2113f8288de501833334768092e025003f",
+    "rendering/renderer.js": "a6eac55888d83d64065d6aac44fe573eea17b23ebba3f95551ef7123931c4484",
+    "rendering/themes.js": "1030a9666ff4b2bcc4d166658a5a1aa533326c70981bcca2d3fd7febc41a7d0f",
+    "scenarios/index.js": "502ced7de527c777b19de12993ebabcaddbeabbdfb3e3694c0e343967f3e4baa",
+    "scenarios/scenario-service.js": "60bd1f3e1a2b0e8d81b15076e357d4e011969d0aa4ffc52ccd099bd7afcd3734"
+  }
+}

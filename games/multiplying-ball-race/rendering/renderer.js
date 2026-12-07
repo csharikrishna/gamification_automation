@@ -3,6 +3,7 @@
 
 let _VideoDirector = typeof VideoDirector !== 'undefined' ? VideoDirector : null;
 let _THEMES = typeof THEMES !== 'undefined' ? THEMES : null;
+let _ensureTheme = typeof ensureTheme !== 'undefined' ? ensureTheme : null;
 let _drawBackground = typeof drawBackground !== 'undefined' ? drawBackground : null;
 let _drawHeader = typeof drawHeader !== 'undefined' ? drawHeader : null;
 let _drawScoreCard = typeof drawScoreCard !== 'undefined' ? drawScoreCard : null;
@@ -16,6 +17,9 @@ let _drawArenaCelebrationGlow = typeof drawArenaCelebrationGlow !== 'undefined' 
 let _drawCelebration = typeof drawCelebration !== 'undefined' ? drawCelebration : null;
 let _drawWinnerBanner = typeof drawWinnerBanner !== 'undefined' ? drawWinnerBanner : null;
 let _drawWatermark = typeof drawWatermark !== 'undefined' ? drawWatermark : null;
+let _drawLaneNames = typeof drawLaneNames !== 'undefined' ? drawLaneNames : null;
+let _drawIntroCard = typeof drawIntroCard !== 'undefined' ? drawIntroCard : null;
+let _drawEndCard = typeof drawEndCard !== 'undefined' ? drawEndCard : null;
 
 function loadModule(name, loader) {
   try {
@@ -28,6 +32,7 @@ function loadModule(name, loader) {
 if (typeof require !== 'undefined') {
   if (!_VideoDirector) _VideoDirector = loadModule('./director', () => require('./director').VideoDirector);
   if (!_THEMES) _THEMES = loadModule('./themes', () => require('./themes').THEMES);
+  if (!_ensureTheme) _ensureTheme = loadModule('./themes', () => require('./themes').ensureTheme);
   if (!_drawBackground) _drawBackground = loadModule('./layers/background', () => require('./layers/background').drawBackground);
   if (!_drawHeader) {
     const h = loadModule('./layers/header', () => require('./layers/header'));
@@ -39,6 +44,12 @@ if (typeof require !== 'undefined') {
   if (!_drawObstaclesAndTiles) _drawObstaclesAndTiles = loadModule('./layers/obstacles', () => require('./layers/obstacles').drawObstaclesAndTiles);
   if (!_drawBalls) _drawBalls = loadModule('./layers/balls', () => require('./layers/balls').drawBalls);
   if (!_drawParticlesAndTexts) _drawParticlesAndTexts = loadModule('./layers/particles', () => require('./layers/particles').drawParticlesAndTexts);
+  if (!_drawLaneNames) {
+    const st = loadModule('./layers/story', () => require('./layers/story'));
+    _drawLaneNames = st.drawLaneNames;
+    _drawIntroCard = st.drawIntroCard;
+    _drawEndCard = st.drawEndCard;
+  }
   if (!_drawCelebration) {
     const c = loadModule('./layers/celebration', () => require('./layers/celebration'));
     _drawFinishLineAndProgress = c.drawFinishLineAndProgress;
@@ -100,6 +111,9 @@ class CanvasRenderer {
       this.hasExplicitTheme = true;
     } else if (themeName === 'dark' || themeName === 'dark_arcade') {
       this.theme = 'dark_arcade';
+      this.hasExplicitTheme = true;
+    } else if (themeName && _THEMES && (_THEMES[themeName] || (_ensureTheme && _ensureTheme(themeName))) && /^(dark|light)_/.test(themeName)) {
+      this.theme = themeName;          // background variants (dark_midnight, light_warm, …)
       this.hasExplicitTheme = true;
     }
     if (prev !== this.theme) {
@@ -172,7 +186,7 @@ class CanvasRenderer {
     // Respect explicitly selected theme across all frames; only adopt engine.config.theme if unset
     if (!this.hasExplicitTheme && engine && engine.config && engine.config.theme) {
       const cfgTheme = engine.config.theme;
-      const targetTheme = (cfgTheme === 'light' || cfgTheme === 'light_clean') ? 'light_clean' : 'dark_arcade';
+      const targetTheme = (_THEMES && (_THEMES[cfgTheme] || (_ensureTheme && _ensureTheme(cfgTheme))) && /^(dark|light)_/.test(cfgTheme)) ? cfgTheme : ((cfgTheme === 'light' || cfgTheme === 'light_clean') ? 'light_clean' : 'dark_arcade');
       if (this.theme !== targetTheme) {
         this.theme = targetTheme;
         this.clearCache();
@@ -188,10 +202,24 @@ class CanvasRenderer {
     this.drawBackground(engine);
 
     // 2. Camera-Transform World Rendering (Clipped to arena viewport below broadcast header)
+    // Clean presentation uses a taller (250px) phone-readable header; the arena is scaled
+    // uniformly (~0.96) so the whole track still fits below it — nothing is hidden.
+    const clean = !(engine.config && engine.config.presentation && engine.config.presentation.header === 'legacy');
+    const headerH = clean ? 250 : 180;
+    const worldScale = clean ? (h - headerH) / (h - 180) : 1;
+    this.headerHeight = headerH;
+    this.worldScale = worldScale;
+    this.worldTx = (w - w * worldScale) / 2;
+    this.worldTy = headerH - 180 * worldScale;
+
     ctx.save();
     ctx.beginPath();
-    ctx.rect(0, 180, w, h - 180);
+    ctx.rect(0, headerH, w, h - headerH);
     ctx.clip();
+    if (clean) {
+      ctx.translate(this.worldTx, this.worldTy);
+      ctx.scale(worldScale, worldScale);
+    }
 
     this.director.applyCamera(ctx, w, h);
 
@@ -219,19 +247,28 @@ class CanvasRenderer {
     ctx.restore();
 
     // 3. Screen-Space UI Overlays (Fixed broadcast header, scoreboard)
+    // Team names pinned under the header (clean presentation; drawn after the world so they stay visible)
+    if (_drawLaneNames) _drawLaneNames(this, engine);
+
     this.drawHeader(engine);
+
+    // Opening hook card (first ~1.25 s)
+    if (_drawIntroCard) _drawIntroCard(this, engine);
 
     // 4. Winner Celebration Presentation (Broadcast lower-third banner)
     if (engine.winnerBannerAlpha > 0.01) {
       this.drawCelebration(engine);
     }
 
+    // End card: question + follow call-to-action (+ channel handle), after the result
+    if (_drawEndCard) _drawEndCard(this, engine);
+
     // 5. Brand watermark
     this.drawWatermark();
 
     // 6. Clean deliberate ending transition (keeps victory card readable without black screen)
     const totalDuration = engine.durationSeconds || 12.5;
-    const timeRemaining = totalDuration - engine.simTime;
+    const timeRemaining = totalDuration - (engine.videoTime ?? engine.simTime);
     if (timeRemaining < 0.15 && timeRemaining >= 0) {
       const fadeRatio = 1.0 - Math.max(0, timeRemaining / 0.15);
       ctx.save();

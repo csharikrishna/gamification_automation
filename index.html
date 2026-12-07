@@ -5,6 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Burstpoint Studio — AI Physics Simulation Engine</title>
   <style>
+    /* Bundled Inter (SIL OFL, assets/fonts) so every machine — laptop or cloud container — renders identical text */
+    @font-face {
+      font-family: 'Inter';
+      font-style: normal;
+      font-weight: 100 900;
+      font-display: block;
+      src: url('assets/fonts/inter-latin-wght-normal.woff2') format('woff2-variations');
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+      font-family: 'Inter';
+      font-style: normal;
+      font-weight: 100 900;
+      font-display: block;
+      src: url('assets/fonts/inter-latin-ext-wght-normal.woff2') format('woff2-variations');
+      unicode-range: U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+    }
     :root {
       --bg: #090c15;
       --card-bg: #111625;
@@ -269,10 +286,197 @@
     }
     [data-theme="light"] #speedSelect,
     [data-theme="light"] #leftMathExpr,
-    [data-theme="light"] #rightMathExpr {
+    [data-theme="light"] #rightMathExpr,
+    [data-theme="light"] .ml-input,
+    [data-theme="light"] .ml-select {
       background: #ffffff !important;
       color: #0f172a !important;
       border-color: #cbd5e1 !important;
+    }
+
+    /* Marble Lab Additive Studio Styles */
+    .ml-tab-highlight {
+      border-color: rgba(0, 240, 255, 0.45) !important;
+      background: linear-gradient(135deg, rgba(0, 240, 255, 0.12), rgba(203, 114, 255, 0.12)) !important;
+    }
+    .ml-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .ml-panel.hidden {
+      display: none;
+    }
+    .ml-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+    }
+    .ml-field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .ml-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+    }
+    .ml-input, .ml-select {
+      background: var(--input-bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 12px;
+      font-family: inherit;
+      width: 100%;
+    }
+    .ml-concept-box {
+      background: var(--meta-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ml-headline {
+      font-size: 16px;
+      font-weight: 900;
+      color: var(--accent-cyan);
+    }
+    .ml-curiosity {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .ml-subline {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+    .ml-timeline-bar {
+      position: relative;
+      height: 28px;
+      border-radius: 8px;
+      overflow: hidden;
+      display: flex;
+      border: 1px solid var(--border);
+      background: var(--meta-bg);
+      margin-top: 6px;
+    }
+    .ml-beat-seg {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 800;
+      color: #fff;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.6);
+      overflow: hidden;
+      white-space: nowrap;
+      border-right: 1px solid rgba(0,0,0,0.25);
+      cursor: pointer;
+    }
+    .ml-marker-track {
+      position: relative;
+      height: 16px;
+      margin-top: 4px;
+    }
+    .ml-event-dot {
+      position: absolute;
+      top: 3px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      transform: translateX(-50%);
+      border: 1px solid rgba(0,0,0,0.4);
+      cursor: pointer;
+    }
+    .ml-cover-marker {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: var(--accent-gold);
+      transform: translateX(-50%);
+      pointer-events: none;
+    }
+    .ml-scrubber {
+      width: 100%;
+      margin-top: 4px;
+      accent-color: var(--accent-cyan);
+    }
+    .ml-cue-log {
+      background: var(--meta-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-family: monospace;
+      font-size: 11px;
+      color: var(--meta-text);
+      max-height: 130px;
+      overflow-y: auto;
+      line-height: 1.5;
+    }
+    .ml-drawer-body {
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .ml-drawer-body.collapsed {
+      display: none;
+    }
+    .ml-stat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 8px;
+    }
+    .ml-stat-card {
+      background: var(--meta-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+    }
+    .ml-stat-val {
+      font-size: 16px;
+      font-weight: 900;
+      color: var(--accent-green);
+    }
+    .ml-stat-lbl {
+      font-size: 10px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+    .ml-history-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+    }
+    .ml-history-table th, .ml-history-table td {
+      text-align: left;
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .ml-history-table th {
+      color: var(--text-muted);
+      text-transform: uppercase;
+      font-size: 10px;
+    }
+    .ml-badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 800;
+      background: rgba(0, 240, 255, 0.15);
+      color: var(--accent-cyan);
     }
     @media (max-width: 990px) {
       .main-layout { grid-template-columns: 1fr; }
@@ -309,14 +513,8 @@
       <!-- Game Mode Selection -->
       <div class="card">
         <div class="card-title">🎮 Physics Environment / Game Mode</div>
-        <div class="mode-tabs">
-          <div class="mode-tab active" data-mode="multi_race">⚡ Multiplier Race</div>
-          <div class="mode-tab" data-mode="math_showdown">📐 Math Showdown (n! vs nⁿ)</div>
-          <div class="mode-tab" data-mode="mega_plinko">🎰 1,000× Plinko</div>
-          <div class="mode-tab" data-mode="sumo_arena">👑 Sumo Arena</div>
-          <div class="mode-tab" data-mode="brick_breaker">💥 Brick Demolition</div>
-          <div class="mode-tab" data-mode="marble_run">🌀 Rube Goldberg Run</div>
-        </div>
+        <!-- Tabs are generated from each game's manifest.js (studio.tabs) -->
+        <div class="mode-tabs" id="modeTabs"></div>
         <div class="btn-row">
           <button class="primary" id="playBtn">▶ Play</button>
           <button id="stepBtn">⏭ Step Frame</button>
@@ -329,6 +527,137 @@
             <option value="0.5">0.5× Slow-Mo</option>
           </select>
           <button class="accent-green" id="browserRecordBtn">🔴 Record WebM/MP4</button>
+        </div>
+      </div>
+
+      <!-- Marble Lab Studio Panel (Additive) -->
+      <div class="ml-panel hidden" id="marbleLabPanel">
+        <!-- 1. Mode & Series Selector + 2. Concept Preview -->
+        <div class="card">
+          <div class="card-title" style="justify-content: space-between;">
+            <span>🧪 Marble Lab — Concept &amp; Series Studio</span>
+            <span class="ml-badge" id="mlRegistryBadge">READY</span>
+          </div>
+          <div class="ml-grid" style="margin-bottom: 12px;">
+            <div class="ml-field">
+              <label class="ml-label" for="mlModeSelect">Mode (8)</label>
+              <select class="ml-select" id="mlModeSelect">
+                <option value="multiplication_vs_speed">multiplication_vs_speed</option>
+                <option value="giant_vs_swarm">giant_vs_swarm</option>
+                <option value="split_vs_shield">split_vs_shield</option>
+                <option value="gravity_vs_chaos">gravity_vs_chaos</option>
+                <option value="last_marble_standing">last_marble_standing</option>
+                <option value="comeback_machine">comeback_machine</option>
+                <option value="impossible_gate">impossible_gate</option>
+                <option value="one_life_challenge">one_life_challenge</option>
+              </select>
+            </div>
+            <div class="ml-field">
+              <label class="ml-label" for="mlSeriesSelect">Series (3)</label>
+              <select class="ml-select" id="mlSeriesSelect">
+                <option value="impossible_races">Impossible Races</option>
+                <option value="physics_experiments">Physics Experiments</option>
+                <option value="last_one_standing">Last One Standing</option>
+              </select>
+            </div>
+            <div class="ml-field">
+              <label class="ml-label" for="mlHookSelect">Hook Style (A/B/C)</label>
+              <select class="ml-select" id="mlHookSelect">
+                <option value="simple_competition">A: Simple Competition</option>
+                <option value="unexpected_mechanics">B: Unexpected Mechanics</option>
+                <option value="direct_prediction">C: Direct Prediction</option>
+              </select>
+            </div>
+            <div class="ml-field">
+              <label class="ml-label" for="mlSeedInput">Seed</label>
+              <div style="display:flex; gap:6px;">
+                <input class="ml-input" type="number" id="mlSeedInput" value="1337" min="1" />
+                <button id="mlRandomSeedBtn" title="Randomize Seed" style="padding:6px 10px;">🎲</button>
+              </div>
+            </div>
+            <div class="ml-field">
+              <label class="ml-label" for="mlThemeSelect">Theme</label>
+              <select class="ml-select" id="mlThemeSelect">
+                <option value="dark">Dark Studio</option>
+                <option value="light">Light Studio</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="ml-concept-box" id="mlConceptPreview">
+            <div class="ml-headline" id="mlHookHeadline">1 BALL vs 36 BALLS</div>
+            <div class="ml-curiosity" id="mlCuriosityQuestion">Can exponential growth beat a 36x headstart?</div>
+            <div class="ml-subline" id="mlPremiseText">Premise: One multiplying marble faces 36 steady rivals.</div>
+            <div class="ml-subline" id="mlHookSubline" style="font-size:11px;">First-frame action: Immediate gate split at t=0.4s</div>
+          </div>
+
+          <div class="btn-row" style="margin-top: 12px;">
+            <button class="primary" id="mlRegenConceptBtn">✨ Regenerate Concept</button>
+            <button class="accent-green" id="mlRunLabBtn">▶ Apply &amp; Run in Viewport</button>
+          </div>
+        </div>
+
+        <!-- 3. 6-Beat Narrative & Editorial Timeline Scrubber -->
+        <div class="card">
+          <div class="card-title" style="justify-content: space-between;">
+            <span>🎬 6-Beat Narrative &amp; Editorial Timeline</span>
+            <span id="mlTimelineSummary" style="font-size:11px; color:var(--accent-gold); font-weight:700;">0.0s / 30.0s</span>
+          </div>
+          <div class="ml-timeline-bar" id="mlBeatBar"></div>
+          <div class="ml-marker-track" id="mlMarkerTrack"></div>
+          <input type="range" class="ml-scrubber" id="mlTimelineScrubber" min="0" max="30" step="0.1" value="0" />
+          <div id="mlScrubInfo" style="font-size:12px; color:var(--text-muted); margin-top:6px;">
+            Beat: — &bull; Cover Frame: — &bull; Replay Score: —
+          </div>
+        </div>
+
+        <!-- 4. Event-Driven Audio Toggle & Cue Log -->
+        <div class="card">
+          <div class="card-title" style="justify-content: space-between;">
+            <span>🔊 Event-Driven Audio &amp; Cue Log</span>
+            <div style="display:flex; gap:8px; align-items:center;">
+              <select class="ml-select" id="mlAudioProfileSelect" style="width:auto; padding:4px 8px; font-size:11px;">
+                <option value="marble_lab_arcade">marble_lab_arcade</option>
+                <option value="marble_lab_tension">marble_lab_tension</option>
+                <option value="marble_lab_clean">marble_lab_clean</option>
+              </select>
+              <button id="mlEventAudioToggle" style="padding:5px 10px; font-size:11px;">🎧 Event Audio: ON</button>
+              <button id="mlClearCueLogBtn" style="padding:5px 10px; font-size:11px;">Clear</button>
+            </div>
+          </div>
+          <div class="ml-cue-log" id="mlCueLog">Waiting for simulation events...</div>
+        </div>
+
+        <!-- 5. Analytics & 10-Short Experiment History Drawer -->
+        <div class="card">
+          <div class="card-title" style="justify-content: space-between; margin-bottom:0;">
+            <span>📊 Analytics &amp; 10-Short Experiment History</span>
+            <div style="display:flex; gap:8px;">
+              <button id="mlLoadHistoryBtn" style="padding:5px 10px; font-size:11px;">↻ Refresh History</button>
+              <button id="mlToggleDrawerBtn" style="padding:5px 10px; font-size:11px;">▾ Expand</button>
+            </div>
+          </div>
+          <div class="ml-drawer-body collapsed" id="mlAnalyticsDrawer">
+            <div class="ml-stat-grid" id="mlMedianStats"></div>
+            <div class="ml-concept-box" id="mlNextExperimentBox" style="padding:10px 12px;">
+              <div style="font-size:11px; font-weight:800; color:var(--accent-gold); text-transform:uppercase;">Next Experiment Recommendation</div>
+              <div id="mlNextExperimentText" style="font-size:12px; color:var(--text); margin-top:4px;">Loading recommendation...</div>
+            </div>
+            <div style="max-height: 200px; overflow-y: auto; border: 1px solid var(--border); border-radius: 10px;">
+              <table class="ml-history-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Title / Concept</th>
+                    <th>Mode / Series</th>
+                    <th>Score</th>
+                    <th>Duration</th>
+                  </tr>
+                </thead>
+                <tbody id="mlHistoryTableBody"></tbody>
+              </table>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -389,8 +718,26 @@
   <script src="src/config_validator.js"></script>
   <script src="core/audio/web-audio-synthesizer.js"></script>
   <script src="src/sound.js"></script>
+  <script src="core/utilities/math-evaluator.js"></script>
+  <script src="src/math_evaluator.js"></script>
+  <script src="core/engine/registry.js"></script>
+  <!-- Marble Lab Core UMD Modules -->
+  <script src="core/content/series-catalog.js"></script>
+  <script src="core/content/concept-schema.js"></script>
+  <script src="core/content/concept-generator.js"></script>
+  <script src="core/narrative/beat-detector.js"></script>
+  <script src="core/narrative/narrative-director.js"></script>
+  <script src="core/visual/camera-director.js"></script>
+  <script src="core/visual/fx-engine.js"></script>
+  <script src="core/visual/hud-renderer.js"></script>
+  <script src="core/audio/sound-profiles.js"></script>
+  <script src="core/production/editorial-engine.js"></script>
+  <script src="core/production/timeline-exporter.js"></script>
+  <script src="core/analytics/youtube-csv-importer.js"></script>
+  <script src="core/analytics/analytics-engine.js"></script>
+  <script src="core/analytics/experiment-tracker.js"></script>
+  <!-- GAMES:BEGIN (generated by scripts/sync-studio-games.js from games/*/manifest.js — do not edit by hand) -->
   <script src="games/multiplying-ball-race/engine/simulation.js"></script>
-  <script src="src/engine.js"></script>
   <script src="games/multiplying-ball-race/rendering/themes.js"></script>
   <script src="games/multiplying-ball-race/rendering/director.js"></script>
   <script src="games/multiplying-ball-race/rendering/layers/background.js"></script>
@@ -400,19 +747,39 @@
   <script src="games/multiplying-ball-race/rendering/layers/balls.js"></script>
   <script src="games/multiplying-ball-race/rendering/layers/particles.js"></script>
   <script src="games/multiplying-ball-race/rendering/layers/celebration.js"></script>
+  <script src="games/multiplying-ball-race/rendering/layers/story.js"></script>
   <script src="games/multiplying-ball-race/rendering/renderer.js"></script>
-  <script src="src/renderer.js"></script>
   <script src="games/multiplying-ball-race/game-adapter.js"></script>
-  <script src="core/utilities/math-evaluator.js"></script>
-  <script src="src/math_evaluator.js"></script>
+  <script src="games/multiplying-ball-race/manifest.js"></script>
+  <script src="games/multiplying-ball-race-premium/vendor/three/three.min.js"></script>
+  <script src="games/multiplying-ball-race-premium/vendor/three/RoomEnvironment.js"></script>
+  <script src="games/multiplying-ball-race-premium/vendor/three/RoundedBoxGeometry.js"></script>
+  <script src="games/multiplying-ball-race-premium/engine/premium-physics.js"></script>
+  <script src="games/multiplying-ball-race-premium/rendering/premium-renderer.js"></script>
+  <script src="games/multiplying-ball-race-premium/game-adapter.js"></script>
+  <script src="games/multiplying-ball-race-premium/manifest.js"></script>
+  <script src="games/marble-lab/engine/mechanics.js"></script>
+  <script src="games/marble-lab/engine/simulation.js"></script>
+  <script src="games/marble-lab/rendering/renderer.js"></script>
+  <script src="games/marble-lab/game-adapter.js"></script>
+  <script src="games/marble-lab/manifest.js"></script>
+  <script src="games/mob-multiplier-rush/game-adapter.js"></script>
+  <script src="games/mob-multiplier-rush/effects.js"></script>
+  <script src="games/mob-multiplier-rush/audio-profile.js"></script>
+  <script src="games/mob-multiplier-rush/vs-mode.js"></script>
+  <script src="games/mob-multiplier-rush/classic-mode.js"></script>
+  <script src="games/mob-multiplier-rush/renderers/shared-renderer.js"></script>
+  <script src="games/mob-multiplier-rush/renderers/vs-renderer.js"></script>
+  <script src="games/mob-multiplier-rush/renderers/classic-renderer.js"></script>
+  <script src="games/mob-multiplier-rush/manifest.js"></script>
   <script src="games/mega-plinko/game-adapter.js"></script>
-  <script src="src/games/mega_plinko.js"></script>
+  <script src="games/mega-plinko/manifest.js"></script>
   <script src="games/sumo-battle-royale/game-adapter.js"></script>
-  <script src="src/games/sumo_arena.js"></script>
+  <script src="games/sumo-battle-royale/manifest.js"></script>
   <script src="games/neon-brick-breaker/game-adapter.js"></script>
-  <script src="src/games/brick_breaker.js"></script>
+  <script src="games/neon-brick-breaker/manifest.js"></script>
   <script src="games/marble-run/game-adapter.js"></script>
-  <script src="src/games/marble_run.js"></script>
+  <script src="games/marble-run/manifest.js"></script>
   <script src="games/canvas-arcade/upstream/rng.js"></script>
   <script src="games/canvas-arcade/upstream/input.js"></script>
   <script src="games/canvas-arcade/upstream/draw.js"></script>
@@ -421,9 +788,12 @@
   <script src="games/canvas-arcade/upstream/tetris/autopilot.js"></script>
   <script src="games/canvas-arcade/upstream/tetris/render.js"></script>
   <script src="games/canvas-arcade/game-adapter.js"></script>
+  <script src="games/canvas-arcade/manifest.js"></script>
   <script src="games/suika-game/game-adapter.js"></script>
+  <script src="games/suika-game/manifest.js"></script>
   <script src="games/knife-hit/game-adapter.js"></script>
-  <script src="games/mob-control/game-adapter.js"></script>
+  <script src="games/knife-hit/manifest.js"></script>
+  <!-- GAMES:END -->
   <script src="src/game_manager.js"></script>
   <script src="core/ai-director/ai-director.js"></script>
   <script src="src/ai_director.js"></script>
@@ -434,98 +804,33 @@
     const sound = new WebAudioSynthesizer();
     const director = new AIDirector();
 
-    const PRESETS = {
-      math_showdown: MathEvaluator.generateEquationConfig('n!_vs_n^n'),
-      multi_race: {
-        gameType: 'multi_race',
-        title: "⚡ UNDERDOG: 1 BALL VS 12 BALLS ⚡",
-        subtitle: "Can exponential growth beat a starting headstart?",
-        durationSeconds: 15,
-        fps: 60,
-        lanes: {
-          left: {
-            name: "MULTIPLY",
-            ruleLabel: "×3 BALLS",
-            subtitle: "starts with 1 ball",
-            color: "#cb72ff",
-            glowColor: "rgba(203,114,255,0.45)",
-            accentColor: "#f094ff",
-            startBalls: 1,
-            stages: Array(6).fill(0).map(() => ({ type: 'multiply', value: 3, label: '×3', pegRows: 2, pegsPerRow: 5 }))
-          },
-          right: {
-            name: "ADD",
-            ruleLabel: "+2 BALLS",
-            subtitle: "starts with 12 balls",
-            color: "#79ef43",
-            glowColor: "rgba(121,239,67,0.45)",
-            accentColor: "#b2ff8a",
-            startBalls: 12,
-            stages: Array(6).fill(0).map(() => ({ type: 'add', value: 2, label: '+2', pegRows: 2, pegsPerRow: 5 }))
-          }
-        },
-        metadata: {
-          youtubeTitle: "Can 1 Ball Beat 12 Balls?! 😱 Multiplying Physics Simulation #shorts",
-          description: "Watch what happens when 1 ball multiplying by ×3 races against 12 balls adding +2! Who crosses first? #physics #satisfying #shorts",
-          tags: ["physics simulation", "marble run", "oddly satisfying", "youtube shorts", "ball race"]
-        }
-      },
-      mega_plinko: {
-        gameType: 'mega_plinko',
-        title: "🎰 1,000× IMPOSSIBLE PLINKO JACKPOT 🎰",
-        subtitle: "Dropping 220 balls · Can anyone hit the golden 1,000× slot?",
-        durationSeconds: 16,
-        fps: 60,
-        ballCount: 220,
-        rows: 14,
-        metadata: {
-          youtubeTitle: "1,000× Plinko Jackpot Drop! 😱 Can Anyone Hit It? #shorts #plinko",
-          description: "Dropping 220 balls down the mega peg pyramid! Will we hit the 1,000× jackpot? #physics #satisfying #oddlysatisfying #shorts",
-          tags: ["plinko", "physics simulation", "marble run", "jackpot", "shorts"]
-        }
-      },
-      sumo_arena: {
-        gameType: 'sumo_arena',
-        title: "👑 32 MARBLE BATTLE ROYALE · 1 WINNER 👑",
-        subtitle: "Shrinking neon death ring · Last marble standing takes the crown!",
-        durationSeconds: 16,
-        fps: 60,
-        competitorCount: 32,
-        metadata: {
-          youtubeTitle: "32 Marble Battle Royale! 🤯 Who Takes The Crown? #shorts #gaming",
-          description: "32 competitors enter the shrinking arena, only ONE survives! Tell me who you picked before second 3! #battle #marblerace #shorts",
-          tags: ["marble race", "battle royale", "sumo arena", "gaming", "shorts"]
-        }
-      },
-      brick_breaker: {
-        gameType: 'brick_breaker',
-        title: "💥 300 BALLS VS 1,200 HP NEON BRICKS 💥",
-        subtitle: "High-speed demolition swarm · Can they clear 100% of the board?",
-        durationSeconds: 16,
-        fps: 60,
-        ballCount: 260,
-        metadata: {
-          youtubeTitle: "300 Physics Balls vs 1,200 HP Bricks! 🤯 #shorts #satisfying #asmr",
-          description: "Hundreds of glowing physics balls vs tough neon bricks! Will the board reach 100% clearance? #asmr #satisfying #shorts",
-          tags: ["brick breaker", "oddly satisfying", "physics swarm", "asmr", "shorts"]
-        }
-      },
-      marble_run: {
-        gameType: 'marble_run',
-        title: "🌀 EPIC RUBE GOLDBERG MARBLE MACHINE 🌀",
-        subtitle: "Can your marble survive the seesaws and rotary wheels?",
-        durationSeconds: 16,
-        fps: 60,
-        marbleCount: 6,
-        metadata: {
-          youtubeTitle: "Rube Goldberg Marble Run Machine! 😱 Who Wins? #shorts #marblerun",
-          description: "6 marbles enter the multi-tier Rube Goldberg track! Watch them navigate the seesaws and paddle wheel! #marblerun #physics #shorts",
-          tags: ["marble run", "rube goldberg", "physics simulation", "shorts"]
-        }
-      }
-    };
+    // Studio presets come from the registered games (games/<id>/manifest.js -> studio.tabs).
+    const STUDIO_TABS = BurstpointRegistry.studioTabs()
+      .map((t, i) => Object.assign({ order: (BurstpointRegistry.get(t.gameId).order || 100) + i * 0.01 }, t))
+      .sort((a, b) => a.order - b.order);
+    function presetFor(key) {
+      const tab = STUDIO_TABS.find(t => t.key === key);
+      if (!tab) throw new Error('Unknown studio tab: ' + key);
+      return tab.presetFactory ? tab.presetFactory() : JSON.parse(JSON.stringify(tab.preset));
+    }
+    for (const tab of STUDIO_TABS) {
+      const el = document.createElement('div');
+      el.className = 'mode-tab';
+      el.dataset.mode = tab.key;
+      el.textContent = tab.label;
+      document.getElementById('modeTabs').appendChild(el);
+    }
+    const DEFAULT_TAB = STUDIO_TABS[0].key;
+    document.querySelector(`.mode-tab[data-mode="${DEFAULT_TAB}"]`).classList.add('active');
 
-    let activeConfig = JSON.parse(JSON.stringify(PRESETS.multi_race));
+    // Additive Marble Lab Studio Tab
+    const mlTabEl = document.createElement('div');
+    mlTabEl.className = 'mode-tab ml-tab-highlight';
+    mlTabEl.dataset.mode = 'marble_lab_studio';
+    mlTabEl.textContent = '🧪 Marble Lab';
+    document.getElementById('modeTabs').appendChild(mlTabEl);
+
+    let activeConfig = presetFor(DEFAULT_TAB);
     let game = GameManager.createGame(activeConfig);
 
     let currentTheme = localStorage.getItem('burstpoint_theme') || 'dark';
@@ -558,13 +863,26 @@
     let animId = null;
     let processedEventCount = 0;
 
+    let mlEventAudioEnabled = true;
+    let mlSimTime = 0;
+
     function syncLiveAudio() {
       const events = game.events || [];
       while (processedEventCount < events.length) {
         const ev = events[processedEventCount++];
+        const playRich = mlEventAudioEnabled;
         if (ev.type === 'bounce') sound.playBounce(ev.pitch, ev.volume);
-        else if (ev.type === 'gate') sound.playGate(ev.tier, ev.multiplier);
-        else if (ev.type === 'finish') sound.playFinish();
+        else if (ev.type === 'gate' || (playRich && (ev.type === 'multiplication' || ev.type === 'barrier_break'))) {
+          sound.playGate(ev.tier || 0, ev.type === 'multiplication' || ev.multiplier);
+        } else if (ev.type === 'finish' || (playRich && ev.type === 'comeback_trigger')) {
+          sound.playFinish();
+        } else if (playRich && (ev.type === 'shield_block' || ev.type === 'elimination' || ev.type === 'gravity_shift' || ev.type === 'near_miss' || ev.type === 'lead')) {
+          const pitchMap = { shield_block: 740, elimination: 220, gravity_shift: 420, near_miss: 640, lead: 580 };
+          sound.playBounce(pitchMap[ev.type] || 500, Math.min(0.2, 0.06 + (ev.intensity || 0.5) * 0.12));
+        }
+        if (typeof window.__mlAppendCue === 'function') {
+          window.__mlAppendCue(ev);
+        }
       }
     }
 
@@ -579,17 +897,20 @@
       while (accumulator >= fixedDt) {
         if (typeof game.update === 'function') game.update(fixedDt);
         else if (typeof game.step === 'function') game.step(fixedDt);
+        mlSimTime += fixedDt;
         syncLiveAudio();
         accumulator -= fixedDt;
         const isDone = typeof game.isFinished === 'function' ? game.isFinished() : !!game.isFinished;
         if (isDone) {
           isRunning = false;
           document.getElementById('playBtn').textContent = '↻ Replay';
+          if (typeof window.__mlOnFinish === 'function') window.__mlOnFinish();
           break;
         }
       }
 
       game.render(ctx, { theme: currentTheme });
+      if (typeof window.__mlOnFrame === 'function') window.__mlOnFrame(mlSimTime);
 
       if (isRunning) {
         animId = requestAnimationFrame(loop);
@@ -613,6 +934,7 @@
 
     function reset() {
       pause();
+      mlSimTime = 0;
       const configWithTheme = { ...activeConfig, theme: currentTheme };
       game = GameManager.createGame(configWithTheme);
       if (typeof game.setTheme === 'function') {
@@ -620,6 +942,7 @@
       }
       processedEventCount = 0;
       game.render(ctx, { theme: currentTheme });
+      if (typeof window.__mlOnReset === 'function') window.__mlOnReset();
     }
 
     function updateUI() {
@@ -643,11 +966,14 @@ ${(meta.tags || []).join(', ')}`;
         document.querySelectorAll('.mode-tab').forEach(t => t.classList.remove('active'));
         tab.classList.add('active');
         const mode = tab.dataset.mode;
-        if (mode === 'math_showdown') {
-          activeConfig = MathEvaluator.generateEquationConfig('n!_vs_n^n');
-        } else {
-          activeConfig = JSON.parse(JSON.stringify(PRESETS[mode]));
+        const mlPanel = document.getElementById('marbleLabPanel');
+        if (mode === 'marble_lab_studio') {
+          if (mlPanel) mlPanel.classList.remove('hidden');
+          if (typeof window.__mlActivate === 'function') window.__mlActivate();
+          return;
         }
+        if (mlPanel) mlPanel.classList.add('hidden');
+        activeConfig = presetFor(mode);
         reset();
         updateUI();
         play();
@@ -802,6 +1128,430 @@ ${(meta.tags || []).join(', ')}`;
         }
       }, 250);
     });
+
+    // =========================================================================
+    // Marble Lab Studio Controller (Additive)
+    // =========================================================================
+    (function initMarbleLabStudio() {
+      const BEAT_COLORS = {
+        stop_scroll: '#ff2e93',
+        establish_challenge: '#7c3aed',
+        first_payoff: '#00b4d8',
+        escalation: '#10b981',
+        tension: '#f59e0b',
+        payoff_loop: '#ef4444'
+      };
+      const EVENT_COLORS = {
+        multiplication: '#79ef43',
+        barrier_break: '#f59e0b',
+        shield_block: '#00f0ff',
+        elimination: '#ef4444',
+        comeback_trigger: '#cb72ff',
+        gravity_shift: '#a855f7',
+        near_miss: '#ffd700',
+        lead: '#38bdf8',
+        finish: '#ffffff'
+      };
+
+      const modeEl = document.getElementById('mlModeSelect');
+      const seriesEl = document.getElementById('mlSeriesSelect');
+      const hookEl = document.getElementById('mlHookSelect');
+      const seedEl = document.getElementById('mlSeedInput');
+      const themeEl = document.getElementById('mlThemeSelect');
+      const cueLogEl = document.getElementById('mlCueLog');
+      const scrubberEl = document.getElementById('mlTimelineScrubber');
+
+      let currentConcept = null;
+      let currentNarrative = null;
+      let currentTimeline = null;
+      const cueLines = [];
+
+      function resolveClass(globalObj, propName) {
+        if (!globalObj) return null;
+        if (typeof globalObj === 'function') return globalObj;
+        if (propName && typeof globalObj[propName] === 'function') return globalObj[propName];
+        return null;
+      }
+
+      function generateConceptSpec() {
+        const mode = modeEl.value;
+        const series = seriesEl.value;
+        const hookStyle = hookEl.value;
+        const seed = Math.max(1, parseInt(seedEl.value, 10) || 1337);
+
+        const Gen = resolveClass(window.ConceptGenerator, 'ConceptGenerator');
+        if (Gen) {
+          try {
+            if (typeof Gen.generate === 'function') {
+              return Gen.generate({ mode, series, hookStyle, seed });
+            }
+            const inst = new Gen();
+            if (typeof inst.generate === 'function') {
+              return inst.generate({ mode, series, hookStyle, seed });
+            }
+          } catch (e) {
+            console.warn('ConceptGenerator fallback:', e);
+          }
+        }
+
+        const modeLabel = mode.replace(/_/g, ' ').toUpperCase();
+        const hookHeadlines = {
+          simple_competition: `1 BALL vs 36 BALLS (${modeLabel})`,
+          unexpected_mechanics: `WAIT UNTIL THIS TRIGGERS — ${modeLabel}`,
+          direct_prediction: `WHO SURVIVES? PICK NOW — ${modeLabel}`
+        };
+        return {
+          id: `${mode}_${seed}`,
+          version: '1.0.0',
+          series,
+          channelIdentity: 'The Marble Lab',
+          mode,
+          premise: `${modeLabel} in ${series.replace(/_/g, ' ')} (seed ${seed}).`,
+          curiosityQuestion: `Can the underdog overcome ${mode.replace(/_/g, ' ')} physics?`,
+          openingHook: {
+            style: hookStyle,
+            headline: hookHeadlines[hookStyle] || modeLabel,
+            subline: 'Deterministic physics with escalating stakes.',
+            firstFrameAction: 'Immediate launch & first collision at t=0.4s'
+          },
+          competitors: [
+            { id: 'left', label: 'ALPHA', color: '#cb72ff', initialCount: 1, radius: 14, mass: 1, speedMultiplier: 1.2, abilities: ['multiply_on_hit'] },
+            { id: 'right', label: 'OMEGA', color: '#00f0ff', initialCount: 12, radius: 14, mass: 1, speedMultiplier: 1.0, abilities: ['shield'] }
+          ],
+          rules: {
+            durationProfile: 'STANDARD',
+            targetDurationSeconds: 30,
+            winCondition: 'highest_count',
+            maxEntities: 240,
+            gravityMode: mode === 'gravity_vs_chaos' ? 'chaos' : 'normal',
+            gateMode: mode === 'impossible_gate' ? 'narrowing' : 'standard',
+            comebackThreshold: mode === 'comeback_machine' ? 0.35 : null
+          },
+          payoff: {
+            revealStyle: 'photo_finish',
+            replayPrompt: 'Did you spot the turning point? Watch again!',
+            loopTransition: 'seamless_reset'
+          },
+          seed
+        };
+      }
+
+      function renderConceptPreview(concept) {
+        currentConcept = concept;
+        document.getElementById('mlHookHeadline').textContent = (concept.openingHook && concept.openingHook.headline) || concept.id;
+        document.getElementById('mlCuriosityQuestion').textContent = concept.curiosityQuestion || '';
+        document.getElementById('mlPremiseText').textContent = 'Premise: ' + (concept.premise || '');
+        document.getElementById('mlHookSubline').textContent = 'First-frame action: ' + ((concept.openingHook && concept.openingHook.firstFrameAction) || 'Immediate drop');
+      }
+
+      function buildNarrativeAndTimeline(events) {
+        const evs = Array.isArray(events) ? events : [];
+        const duration = Math.max(10, (currentConcept && currentConcept.rules && currentConcept.rules.targetDurationSeconds) || 30, mlSimTime || 0);
+
+        const ND = resolveClass(window.NarrativeDirector, 'NarrativeDirector');
+        if (ND && evs.length > 0) {
+          try {
+            const dirInst = (typeof ND.buildPlan === 'function' || typeof ND.analyze === 'function') ? ND : new ND();
+            if (typeof dirInst.buildPlan === 'function') {
+              currentNarrative = dirInst.buildPlan(evs, currentConcept);
+            } else if (typeof dirInst.analyze === 'function') {
+              currentNarrative = dirInst.analyze(evs, currentConcept);
+            }
+          } catch (e) {
+            currentNarrative = null;
+          }
+        }
+        if (!currentNarrative) {
+          const b = duration / 6;
+          currentNarrative = {
+            conceptId: currentConcept ? currentConcept.id : 'marble_lab',
+            durationSeconds: duration,
+            beats: [
+              { beatType: 'stop_scroll', startTime: 0, endTime: b, summary: 'Hook & immediate action', intensity: 0.9 },
+              { beatType: 'establish_challenge', startTime: b, endTime: b * 2, summary: 'Rules & stakes clear', intensity: 0.6 },
+              { beatType: 'first_payoff', startTime: b * 2, endTime: b * 3, summary: 'First major swing', intensity: 0.75 },
+              { beatType: 'escalation', startTime: b * 3, endTime: b * 4, summary: 'Momentum builds', intensity: 0.85 },
+              { beatType: 'tension', startTime: b * 4, endTime: b * 5, summary: 'Climax & near-miss', intensity: 1.0 },
+              { beatType: 'payoff_loop', startTime: b * 5, endTime: duration, summary: 'Reveal & loop', intensity: 0.95 }
+            ],
+            deadZones: [],
+            leadChanges: 0,
+            winner: null,
+            replayScore: 80,
+            verifiedTruth: true
+          };
+        }
+
+        const EE = resolveClass(window.EditorialEngine, 'EditorialEngine');
+        if (EE) {
+          try {
+            const eeInst = typeof EE.buildTimeline === 'function' ? EE : new EE();
+            currentTimeline = eeInst.buildTimeline(currentConcept, evs, currentNarrative);
+          } catch (e) {
+            currentTimeline = null;
+          }
+        }
+        if (!currentTimeline) {
+          currentTimeline = {
+            conceptId: currentNarrative.conceptId,
+            seed: currentConcept ? currentConcept.seed : 1337,
+            totalSimSeconds: duration,
+            targetOutputSeconds: duration,
+            coverFrameSeconds: +(duration * 0.72).toFixed(2),
+            segments: currentNarrative.beats.map(bt => ({
+              simStart: bt.startTime,
+              simEnd: bt.endTime,
+              playbackRate: 1.0,
+              beatType: bt.beatType
+            })),
+            cameraMarkers: [],
+            audioCues: [],
+            captionOverlays: [],
+            loopTransition: { enabled: true, fadeSeconds: 0.3 }
+          };
+        }
+
+        renderTimelineUI(evs);
+      }
+
+      function renderTimelineUI(evs) {
+        const total = Math.max(1, currentNarrative.durationSeconds || 30);
+        scrubberEl.max = total.toFixed(1);
+        document.getElementById('mlTimelineSummary').textContent =
+          `${mlSimTime.toFixed(1)}s / ${(currentTimeline.targetOutputSeconds || total).toFixed(1)}s`;
+
+        const beatBar = document.getElementById('mlBeatBar');
+        beatBar.innerHTML = '';
+        for (const beat of (currentNarrative.beats || [])) {
+          const pct = Math.max(4, ((beat.endTime - beat.startTime) / total) * 100);
+          const seg = document.createElement('div');
+          seg.className = 'ml-beat-seg';
+          seg.style.width = pct + '%';
+          seg.style.background = BEAT_COLORS[beat.beatType] || '#64748b';
+          seg.title = `${beat.beatType} (${beat.startTime.toFixed(1)}s–${beat.endTime.toFixed(1)}s): ${beat.summary}`;
+          seg.textContent = beat.beatType.replace(/_/g, ' ').slice(0, 10);
+          seg.addEventListener('click', () => {
+            scrubberEl.value = beat.startTime.toFixed(1);
+            updateScrubInfo(beat.startTime);
+          });
+          beatBar.appendChild(seg);
+        }
+
+        const markerTrack = document.getElementById('mlMarkerTrack');
+        markerTrack.innerHTML = '';
+        const coverPct = Math.min(100, Math.max(0, ((currentTimeline.coverFrameSeconds || 0) / total) * 100));
+        const coverEl = document.createElement('div');
+        coverEl.className = 'ml-cover-marker';
+        coverEl.style.left = coverPct + '%';
+        coverEl.title = `Cover Frame: ${(currentTimeline.coverFrameSeconds || 0).toFixed(2)}s`;
+        markerTrack.appendChild(coverEl);
+
+        const keyEvents = evs.filter(e => e && e.type !== 'bounce').slice(0, 60);
+        for (const ev of keyEvents) {
+          const pct = Math.min(100, Math.max(0, ((ev.time || 0) / total) * 100));
+          const dot = document.createElement('div');
+          dot.className = 'ml-event-dot';
+          dot.style.left = pct + '%';
+          dot.style.background = EVENT_COLORS[ev.type] || '#94a3b8';
+          dot.title = `${ev.type} @ ${(ev.time || 0).toFixed(2)}s`;
+          dot.addEventListener('click', () => {
+            scrubberEl.value = (ev.time || 0).toFixed(1);
+            updateScrubInfo(ev.time || 0);
+          });
+          markerTrack.appendChild(dot);
+        }
+
+        updateScrubInfo(parseFloat(scrubberEl.value) || 0);
+      }
+
+      function updateScrubInfo(t) {
+        const beats = (currentNarrative && currentNarrative.beats) || [];
+        const activeBeat = beats.find(b => t >= b.startTime && t <= b.endTime) || beats[0];
+        const cover = currentTimeline ? (currentTimeline.coverFrameSeconds || 0).toFixed(2) + 's' : '—';
+        const score = currentNarrative && currentNarrative.replayScore != null ? currentNarrative.replayScore : '—';
+        document.getElementById('mlScrubInfo').textContent =
+          `t=${t.toFixed(1)}s • Beat: ${activeBeat ? activeBeat.beatType : '—'} • Cover Frame: ${cover} • Replay Score: ${score}`;
+      }
+
+      function applyAndRunMarbleLab() {
+        const concept = generateConceptSpec();
+        renderConceptPreview(concept);
+        cueLines.length = 0;
+        cueLogEl.textContent = 'Simulation started — listening for events...';
+
+        const hasMarbleLab = typeof BurstpointRegistry !== 'undefined' && BurstpointRegistry.has('marble_lab');
+        document.getElementById('mlRegistryBadge').textContent = hasMarbleLab ? 'MARBLE LAB ACTIVE' : 'PREVIEW MODE';
+
+        if (hasMarbleLab) {
+          activeConfig = {
+            gameType: 'marble_lab',
+            title: (concept.openingHook && concept.openingHook.headline) || concept.id,
+            subtitle: concept.curiosityQuestion,
+            seed: concept.seed,
+            theme: themeEl.value,
+            conceptSpec: concept,
+            metadata: {
+              youtubeTitle: (concept.openingHook && concept.openingHook.headline) || concept.id,
+              description: `${concept.premise}\n${concept.curiosityQuestion}`,
+              tags: ['marblelab', concept.series, concept.mode, 'shorts']
+            }
+          };
+          applyTheme(themeEl.value);
+          reset();
+          updateUI();
+          play();
+        } else {
+          buildNarrativeAndTimeline([]);
+        }
+      }
+
+      function computeMedian(nums) {
+        if (!nums.length) return 0;
+        const sorted = [...nums].sort((a, b) => a - b);
+        const mid = Math.floor(sorted.length / 2);
+        return sorted.length % 2 !== 0 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+      }
+
+      async function loadAnalyticsHistory() {
+        const statsEl = document.getElementById('mlMedianStats');
+        const tbody = document.getElementById('mlHistoryTableBody');
+        const recEl = document.getElementById('mlNextExperimentText');
+        let rows = [];
+        try {
+          const resp = await fetch('data/history.jsonl');
+          if (resp.ok) {
+            const text = await resp.text();
+            rows = text.split(/\r?\n/).filter(Boolean).map(line => {
+              try { return JSON.parse(line); } catch (e) { return null; }
+            }).filter(Boolean);
+          }
+        } catch (e) {
+          console.warn('Could not fetch history.jsonl:', e);
+        }
+
+        const watchScores = rows.map(r => r.watchScore).filter(v => typeof v === 'number');
+        const durations = rows.map(r => r.durationSeconds).filter(v => typeof v === 'number');
+        const leadChanges = rows.map(r => r.leadChanges).filter(v => typeof v === 'number');
+
+        const medScore = computeMedian(watchScores);
+        const medDur = computeMedian(durations);
+        const medLeads = computeMedian(leadChanges);
+
+        statsEl.innerHTML = `
+          <div class="ml-stat-card"><div class="ml-stat-val">${rows.length}</div><div class="ml-stat-lbl">Logged Shorts</div></div>
+          <div class="ml-stat-card"><div class="ml-stat-val">${medScore.toFixed(0)}</div><div class="ml-stat-lbl">Median Watch Score</div></div>
+          <div class="ml-stat-card"><div class="ml-stat-val">${medDur.toFixed(1)}s</div><div class="ml-stat-lbl">Median Duration</div></div>
+          <div class="ml-stat-card"><div class="ml-stat-val">${medLeads.toFixed(1)}</div><div class="ml-stat-lbl">Median Lead Changes</div></div>
+        `;
+
+        const Tracker = resolveClass(window.ExperimentTracker, 'ExperimentTracker');
+        let recommendation = 'Run 10 controlled Shorts isolating one variable (Hook Style A/B/C → Mechanic → Duration) and compare against channel medians.';
+        if (Tracker) {
+          try {
+            const tr = new Tracker();
+            const fn = tr.recommendNextExperiment || tr.recommendNext;
+            if (typeof fn === 'function') {
+              const rec = fn.call(tr, rows);
+              if (rec && (rec.reason || rec.recommendation || rec.summary)) {
+                recommendation = rec.reason || rec.recommendation || rec.summary;
+              }
+            }
+          } catch (e) {}
+        } else if (rows.length > 0) {
+          const recent10 = rows.slice(-10);
+          const recentMed = computeMedian(recent10.map(r => r.watchScore).filter(v => typeof v === 'number'));
+          recommendation = `Last ${recent10.length} Shorts median Watch Score = ${recentMed.toFixed(1)} (Channel median: ${medScore.toFixed(1)}). Next: isolate Hook Style (${hookEl.value}) on ${modeEl.value} with ${seriesEl.value}.`;
+        }
+        recEl.textContent = recommendation;
+
+        tbody.innerHTML = '';
+        rows.slice(-10).reverse().forEach((r, idx) => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${rows.length - idx}</td>
+            <td>${(r.title || r.id || '—').slice(0, 34)}</td>
+            <td>${r.game || r.mode || 'multi_race'}</td>
+            <td>${r.watchScore != null ? r.watchScore : '—'}</td>
+            <td>${r.durationSeconds != null ? r.durationSeconds + 's' : '—'}</td>
+          `;
+          tbody.appendChild(tr);
+        });
+        if (!rows.length) {
+          tbody.innerHTML = '<tr><td colspan="5" style="color:var(--text-muted);">No history.jsonl rows loaded (serve via npm start to fetch data/history.jsonl).</td></tr>';
+        }
+      }
+
+      window.__mlAppendCue = function (ev) {
+        if (!ev || ev.type === 'bounce') return;
+        const t = typeof ev.time === 'number' ? ev.time.toFixed(2) : mlSimTime.toFixed(2);
+        const profile = document.getElementById('mlAudioProfileSelect').value;
+        cueLines.push(`[${t}s] ${ev.type} | lane=${ev.lane || 'center'} | int=${(ev.intensity != null ? ev.intensity : 0.5).toFixed(2)} | ${profile}`);
+        if (cueLines.length > 60) cueLines.shift();
+        cueLogEl.textContent = cueLines.join('\n');
+        cueLogEl.scrollTop = cueLogEl.scrollHeight;
+      };
+
+      window.__mlOnFrame = function (t) {
+        if (document.getElementById('marbleLabPanel').classList.contains('hidden')) return;
+        scrubberEl.value = Math.min(parseFloat(scrubberEl.max) || 30, t).toFixed(1);
+        document.getElementById('mlTimelineSummary').textContent =
+          `${t.toFixed(1)}s / ${(parseFloat(scrubberEl.max) || 30).toFixed(1)}s`;
+        updateScrubInfo(t);
+      };
+
+      window.__mlOnFinish = function () {
+        if (!document.getElementById('marbleLabPanel').classList.contains('hidden')) {
+          buildNarrativeAndTimeline(game && game.events ? game.events : []);
+        }
+      };
+
+      window.__mlOnReset = function () {
+        if (!document.getElementById('marbleLabPanel').classList.contains('hidden')) {
+          buildNarrativeAndTimeline([]);
+        }
+      };
+
+      window.__mlActivate = function () {
+        renderConceptPreview(generateConceptSpec());
+        buildNarrativeAndTimeline(game && game.events ? game.events : []);
+        loadAnalyticsHistory();
+      };
+
+      document.getElementById('mlRandomSeedBtn').addEventListener('click', () => {
+        seedEl.value = Math.floor(1000 + Math.random() * 90000);
+        renderConceptPreview(generateConceptSpec());
+      });
+      [modeEl, seriesEl, hookEl, seedEl].forEach(el => {
+        el.addEventListener('change', () => renderConceptPreview(generateConceptSpec()));
+      });
+      themeEl.addEventListener('change', () => applyTheme(themeEl.value));
+      document.getElementById('mlRegenConceptBtn').addEventListener('click', () => {
+        seedEl.value = (parseInt(seedEl.value, 10) || 1337) + 1;
+        const c = generateConceptSpec();
+        renderConceptPreview(c);
+        buildNarrativeAndTimeline([]);
+      });
+      document.getElementById('mlRunLabBtn').addEventListener('click', applyAndRunMarbleLab);
+      scrubberEl.addEventListener('input', () => updateScrubInfo(parseFloat(scrubberEl.value) || 0));
+      document.getElementById('mlEventAudioToggle').addEventListener('click', (e) => {
+        mlEventAudioEnabled = !mlEventAudioEnabled;
+        e.target.textContent = mlEventAudioEnabled ? '🎧 Event Audio: ON' : '🎧 Event Audio: OFF';
+      });
+      document.getElementById('mlClearCueLogBtn').addEventListener('click', () => {
+        cueLines.length = 0;
+        cueLogEl.textContent = 'Cue log cleared.';
+      });
+      document.getElementById('mlToggleDrawerBtn').addEventListener('click', (e) => {
+        const drawer = document.getElementById('mlAnalyticsDrawer');
+        const collapsed = drawer.classList.toggle('collapsed');
+        e.target.textContent = collapsed ? '▾ Expand' : '▴ Collapse';
+        if (!collapsed) loadAnalyticsHistory();
+      });
+      document.getElementById('mlLoadHistoryBtn').addEventListener('click', loadAnalyticsHistory);
+
+      renderConceptPreview(generateConceptSpec());
+      buildNarrativeAndTimeline([]);
+    })();
 
     applyTheme(currentTheme);
     updateUI();

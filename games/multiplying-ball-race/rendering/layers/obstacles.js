@@ -160,6 +160,10 @@ function drawObstaclesAndTiles(renderer, engine) {
       const tileW = tile.width;
       const tileH = tile.height;
       const isActive = (tile.index === lane.currentTier);
+      // Clean presentation: the gate's big label is what it does (×2, +10); its strength is shown
+      // as a fill that drains from both ends, like a health bar. Legacy/math-showdown keep HP numbers.
+      const cleanGate = !engine.config.isMathShowdown &&
+        !(engine.config.presentation && engine.config.presentation.header === 'legacy');
 
       if (tile.intact) {
         // A. Metallic Anchor Pylons on Lane Walls (Subdued on inactive gates)
@@ -240,7 +244,13 @@ function drawObstaclesAndTiles(renderer, engine) {
 
         // Internal Shield Plasma Fill
         const shieldGrad = ctx.createLinearGradient(fieldX, tileY + 4, fieldX + fieldW, tileY + 4);
-        if (isHitFlash) {
+        if (isActive && cleanGate) {
+          // Neutral base (the drained part); remaining strength is drawn on top as a solid fill,
+          // so warning/hit colours must not paint the full width here.
+          const base = isDark ? 'rgba(4, 7, 14, 0.75)' : 'rgba(226, 232, 240, 0.85)';
+          shieldGrad.addColorStop(0, base);
+          shieldGrad.addColorStop(1, base);
+        } else if (isHitFlash) {
           shieldGrad.addColorStop(0, isDark ? 'rgba(255, 255, 255, 0.35)' : 'rgba(255, 255, 255, 0.65)');
           shieldGrad.addColorStop(0.5, isWarning ? 'rgba(255, 170, 0, 0.50)' : hexToRgba(accentColor, 0.50));
           shieldGrad.addColorStop(1, isDark ? 'rgba(255, 255, 255, 0.35)' : 'rgba(255, 255, 255, 0.65)');
@@ -284,7 +294,7 @@ function drawObstaclesAndTiles(renderer, engine) {
           }
 
           // 3. Dynamic Internal Shield Energy Excitation & Stress Field
-          if (hpRatio < 0.85) {
+          if (hpRatio < 0.85 && !cleanGate) {
             const stressAmount = Math.max(0, 1.0 - hpRatio);
             const stressAlpha = Math.min(0.85, stressAmount * 0.9);
 
@@ -305,10 +315,30 @@ function drawObstaclesAndTiles(renderer, engine) {
           }
         }
 
+        // Clean mode: remaining strength as a solid fill that shrinks toward the centre on every hit
+        if (isActive && cleanGate) {
+          const innerW = fieldW - 4;
+          const fillW = innerW * hpRatio;
+          const fx = fieldX + 2 + (innerW - fillW) / 2;
+          const hpGrad = ctx.createLinearGradient(0, tileY + 4, 0, tileY + tileH - 4);
+          const c1 = isWarning ? '#ffb020' : accentColor;
+          const c2 = isWarning ? '#ff6a00' : laneColor;
+          hpGrad.addColorStop(0, hexToRgba(c1, isDark ? 0.95 : 0.9));
+          hpGrad.addColorStop(1, hexToRgba(c2, isDark ? 0.85 : 0.8));
+          ctx.globalAlpha = isWarning ? warningPulse : 1;
+          ctx.fillStyle = hpGrad;
+          ctx.fillRect(fx, tileY + 4, fillW, tileH - 8);
+          ctx.globalAlpha = 1;
+          if (isHitFlash) {
+            ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.35, tile.glowIntensity * 0.3)})`;
+            ctx.fillRect(fieldX + 2, tileY + 4, innerW, tileH - 8);
+          }
+        }
+
         ctx.restore(); // end clip
 
         // 4. Sleek Internal Durability Gauge (Rendered ONLY on active gate to maintain clean hierarchy)
-        if (isActive) {
+        if (isActive && !cleanGate) {
           const gaugePad = 16;
           const gaugeX = fieldX + gaugePad;
           const gaugeW = fieldW - (gaugePad * 2);
@@ -467,13 +497,20 @@ function drawObstaclesAndTiles(renderer, engine) {
         } else if (displayLabel && (displayLabel.includes('=') || displayLabel.includes('^'))) {
           displayLabel = Math.ceil(tile.currentHP).toLocaleString();
         }
+        const effSym = tile.type === 'multiply' ? '×' : tile.type === 'subtract' ? '−' : tile.type === 'divide' ? '÷' : '+';
+        const effectText = (tile.label && /^[×x+\-−÷]/.test(tile.label)) ? tile.label.replace(/^x/, '×') : `${effSym}${tile.value}`;
+        if (cleanGate) displayLabel = effectText;
 
-        ctx.font = isActive ? '950 24px "Inter", "Segoe UI", sans-serif' : '800 20px "Inter", "Segoe UI", sans-serif';
+        ctx.font = cleanGate
+          ? (isActive ? '950 31px "Inter", "Segoe UI", sans-serif' : '850 25px "Inter", "Segoe UI", sans-serif')
+          : (isActive ? '950 24px "Inter", "Segoe UI", sans-serif' : '800 20px "Inter", "Segoe UI", sans-serif');
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
 
         ctx.save();
-        if (isActive) {
+        if (cleanGate && !isActive) {
+          ctx.fillStyle = isDark ? 'rgba(255, 255, 255, 0.62)' : '#475569';
+        } else if (isActive) {
           ctx.shadowColor = 'rgba(0, 0, 0, 0.95)';
           ctx.shadowBlur = 8;
           ctx.shadowOffsetY = 1;
@@ -490,6 +527,24 @@ function drawObstaclesAndTiles(renderer, engine) {
         }
         ctx.fillText(displayLabel, tileX + tileW / 2, tile.y);
         ctx.restore();
+
+        // Gate effect tag (what breaking this level gives: ×2, +8 …) left of the HP capsule.
+        // Skipped for math-showdown tiles, whose numbers are targets rather than effects.
+        if (!engine.config.isMathShowdown && !cleanGate) {
+          const opText = effectText;
+          const tagX = tileX + (tileW - coreW) / 4;
+          ctx.save();
+          ctx.font = isActive ? `900 26px "Inter", "Segoe UI", sans-serif` : `800 21px "Inter", "Segoe UI", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.lineWidth = 5;
+          ctx.lineJoin = 'round';
+          ctx.strokeStyle = isDark ? 'rgba(5, 8, 16, 0.85)' : 'rgba(255, 255, 255, 0.9)';
+          ctx.fillStyle = isActive ? (accentColor || laneColor) : (isDark ? 'rgba(255, 255, 255, 0.52)' : (tileTok.inactiveLabel || '#64748b'));
+          ctx.strokeText(opText, tagX, tile.y + 1);
+          ctx.fillText(opText, tagX, tile.y + 1);
+          ctx.restore();
+        }
 
         // D. Attached Collision Kinetic Feedback
         if (tile.recentImpacts && tile.recentImpacts.length > 0) {

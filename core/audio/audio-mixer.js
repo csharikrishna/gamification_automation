@@ -54,7 +54,7 @@ class AudioSynthesizer {
         // High-priority barrier breakthrough with sub-harmonic thump & resonant chime
         const tier = ev.tier || 0;
         const baseFreq = 300 * Math.pow(1.15, tier);
-        const isFinalTier = (tier >= 5);
+        const isFinalTier = ev.final !== undefined ? !!ev.final : (tier >= 5);
         // Gate chimes receive ducking from finish fanfare and any overlapping external gate breakthroughs
         const chimeIntervals = breakthroughAndFanfareIntervals.filter(interval => interval.eventIndex !== i);
         const chimeDucking = chimeIntervals.length > 0
@@ -68,6 +68,12 @@ class AudioSynthesizer {
         this.renderBlip(leftChannel, rightChannel, startSample, 880 + (ev.count || 0) % 200, 0.08, leftGain, rightGain, backgroundDuckingEnvelope);
       } else if (ev.type === 'finish') {
         this.renderFanfare(leftChannel, rightChannel, startSample);
+      } else if (ev.type === 'tension') {
+        this.renderHeartbeat(leftChannel, rightChannel, startSample);
+      } else if (ev.type === 'intro') {
+        this.renderIntroHit(leftChannel, rightChannel, startSample);
+      } else if (ev.type === 'lead') {
+        this.renderLeadCue(leftChannel, rightChannel, startSample, leftGain, rightGain);
       }
     }
 
@@ -198,6 +204,54 @@ class AudioSynthesizer {
       const val = ((sample * env * volume) + crackNoise + subThump) * duck;
       left[sIdx] += val * leftGain;
       right[sIdx] += val * rightGain;
+    }
+  }
+
+  // Frame-0 hook: a deep impact with a short bright tail, so the first second is never silent.
+  renderIntroHit(left, right, startSample) {
+    const n = Math.min(Math.floor(0.9 * this.sampleRate), left.length - startSample);
+    for (let i = 0; i < n; i++) {
+      const t = i / this.sampleRate;
+      const boomF = 70 * Math.exp(-t * 3) + 38;
+      const boom = Math.sin(2 * Math.PI * boomF * t) * Math.exp(-t * 5.5) * 0.55;
+      const noise = t < 0.06 ? ((Math.sin(i * 12.9898) * 43758.5453) % 1) * Math.exp(-t * 70) * 0.25 : 0;
+      const shimmer = (Math.sin(2 * Math.PI * 880 * t) + 0.6 * Math.sin(2 * Math.PI * 1320 * t)) * Math.exp(-t * 7) * 0.07 * Math.min(1, t * 40);
+      const v = boom + noise + shimmer;
+      left[startSample + i] += v;
+      right[startSample + i] += v;
+    }
+  }
+
+  // Lead change: a quick rising two-note, panned to the new leader's side.
+  renderLeadCue(left, right, startSample, leftGain, rightGain) {
+    const notes = [[0, 659.25], [0.075, 987.77]];
+    for (const [offset, f] of notes) {
+      const s0 = startSample + Math.floor(offset * this.sampleRate);
+      const n = Math.min(Math.floor(0.22 * this.sampleRate), left.length - s0);
+      for (let i = 0; i < n; i++) {
+        const t = i / this.sampleRate;
+        const v = (Math.sin(2 * Math.PI * f * t) + 0.3 * Math.sin(2 * Math.PI * f * 2 * t)) * Math.exp(-t * 14) * Math.min(1, t * 300) * 0.2;
+        left[s0 + i] += v * leftGain;
+        right[s0 + i] += v * rightGain;
+      }
+    }
+  }
+
+  // Climax cue under slow motion: three low double-thump heartbeats, slowing down.
+  renderHeartbeat(left, right, startSample) {
+    const beats = [0, 0.62, 1.34];
+    for (const b of beats) {
+      for (const [offset, gain] of [[0, 0.42], [0.17, 0.28]]) {
+        const s0 = startSample + Math.floor((b + offset) * this.sampleRate);
+        const n = Math.min(Math.floor(0.22 * this.sampleRate), left.length - s0);
+        for (let i = 0; i < n; i++) {
+          const t = i / this.sampleRate;
+          const f = 58 - t * 40;
+          const val = Math.sin(2 * Math.PI * f * t) * Math.exp(-t * 16) * gain;
+          left[s0 + i] += val;
+          right[s0 + i] += val;
+        }
+      }
     }
   }
 

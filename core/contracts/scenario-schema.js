@@ -34,7 +34,7 @@ const DURATION_PROFILES = {
   }
 };
 
-const VALID_THEMES = ['dark_arcade', 'light_clean', 'dark', 'light'];
+const VALID_THEMES = ['dark_arcade', 'light_clean', 'dark', 'light', 'dark_midnight', 'dark_carbon', 'light_warm', 'light_mist'];
 
 class ConfigValidator {
   static VALID_OPERATIONS = ['multiply', 'add', 'subtract', 'divide', 'fibonacci', 'factorial', 'power'];
@@ -85,8 +85,8 @@ class ConfigValidator {
 
     // 2. Theme Preset Validation & Normalization
     if (config.theme !== undefined) {
-      if (typeof config.theme !== 'string' || !VALID_THEMES.includes(config.theme)) {
-        errors.push(`Invalid theme: "${config.theme}". Supported: dark_arcade, light_clean (or aliases dark, light).`);
+      if (typeof config.theme !== 'string' || !(VALID_THEMES.includes(config.theme) || /^(dark|light)_h\d{1,3}$/.test(config.theme))) {
+        errors.push(`Invalid theme: "${config.theme}". Supported: ${VALID_THEMES.join(', ')}.`);
       } else {
         // Normalize alias names
         if (config.theme === 'dark') config.theme = 'dark_arcade';
@@ -107,12 +107,12 @@ class ConfigValidator {
     if (rawType === 'suika' || rawType === 'fruits_maker' || rawType === 'fruit_merge' || rawType === 'watermelon') gameType = 'suika_game';
     if (rawType === 'knife' || rawType === 'knifehit' || rawType === 'knife_hit_replica') gameType = 'knife_hit';
     if (rawType === 'mob' || rawType === 'mob_rush' || rawType === 'mob_control' || rawType === 'mob_multiplier_rush') gameType = 'mob_multiplier_rush';
-    const supportedTypes = ['multi_race', 'mega_plinko', 'sumo_arena', 'brick_breaker', 'marble_run', 'canvas_tetris', 'suika_game', 'knife_hit', 'mob_multiplier_rush'];
+    const supportedTypes = ['multi_race', 'multi_race_premium', 'mega_plinko', 'sumo_arena', 'brick_breaker', 'marble_run', 'canvas_tetris', 'suika_game', 'knife_hit', 'mob_multiplier_rush'];
     if (!supportedTypes.includes(gameType)) {
       errors.push(`Unsupported gameType "${rawType}". Supported: ${supportedTypes.join(', ')}.`);
     }
 
-    if (gameType === 'multi_race') {
+    if (gameType === 'multi_race' || gameType === 'multi_race_premium') {   // premium: same race format
       this._validateMultiRace(config, errors, warnings);
     } else if (gameType === 'canvas_tetris') {
       this._validateTetris(config, errors, warnings);

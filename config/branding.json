@@ -1,0 +1,16 @@
+{
+  "_about": "Channel identity. channelHandle appears on the end card (last ~2 s of every video) and in post text; leave it empty until you have one. channelName is for post text only. hashtags.always is added to every post on every platform; youtube/instagram are platform extras (YouTube shows ~8, Instagram 5 max). keywords feed YouTube's hidden tags. Re-read for every video; no restart needed.",
+  "channelName": "Marble Clashes",
+  "channelHandle": "@marbleclashes",
+  "endCard": {
+    "enabled": true,
+    "question": "WHO SHOULD RACE NEXT?",
+    "callToAction": "FOLLOW FOR A NEW RACE EVERY DAY"
+  },
+  "hashtags": {
+    "always": ["#marblerace"],
+    "youtube": ["#satisfying", "#physics"],
+    "instagram": ["#reels", "#satisfying"]
+  },
+  "keywords": ["marble race", "ball race", "who will win", "simulation"]
+}

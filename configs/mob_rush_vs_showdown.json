@@ -1,16 +1,40 @@
 {
-  "scenarioVersion": "1.0.0",
+  "scenarioVersion": "2.0.0",
   "id": "mob_rush_vs_showdown",
   "gameType": "mob_multiplier_rush",
   "mode": "vs_race",
   "theme": "dark_arcade",
-  "durationSeconds": 16.0,
-  "title": "CAN 1 BALL BEAT 10,000?",
+  "durationSeconds": 13.0,
+  "fps": 60,
+  "seed": 11,
+  "title": "Can 1 ball beat 400?",
   "gameSpecific": {
     "mode": "vs_race",
-    "floors": 10,
-    "leftMultiplier": 4,
-    "rightInitial": 10000,
-    "rightPerFloor": 1000
+    "leftStart": 1,
+    "rightStart": 400,
+    "dropTime": 1.0,
+    "gates": {
+      "left": [
+        { "op": "×", "val": 3, "width": 0.6 },
+        { "op": "×", "val": 3, "width": 0.55 },
+        { "op": "×", "val": 4, "width": 0.55 },
+        { "op": "×", "val": 4, "width": 0.6 },
+        { "op": "×", "val": 5, "width": 0.6 },
+        { "op": "×", "val": 5, "width": 0.65 }
+      ],
+      "right": [
+        { "op": "+", "val": 200, "width": 0.7 },
+        { "op": "+", "val": 200, "width": 0.7 },
+        { "op": "+", "val": 200, "width": 0.7 },
+        { "op": "+", "val": 200, "width": 0.7 },
+        { "op": "+", "val": 200, "width": 0.7 },
+        { "op": "+", "val": 200, "width": 0.7 }
+      ]
+    }
+  },
+  "metadata": {
+    "youtubeTitle": "Can 1 ball beat 400? #shorts",
+    "description": "One ball against four hundred. Every ball is simulated: gates multiply only the balls that pass through them. #physics #satisfying #shorts",
+    "tags": ["physics simulation", "satisfying", "marble race", "exponential", "shorts"]
   }
 }

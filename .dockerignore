@@ -1,0 +1,21 @@
+# Keep the image small and free of secrets and local data
+.git
+.env
+.env.*
+!.env.example
+node_modules
+output
+data
+daily_queue
+storage
+scratch
+external
+tests
+test
+docs
+*.mp4
+*.png
+*.log
+.claude
+share_server.py
+scripts/legacy/share_server.py

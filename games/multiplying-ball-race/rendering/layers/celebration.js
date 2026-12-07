@@ -85,8 +85,36 @@ function drawArenaCelebrationGlow(renderer, engine) {
     const visualTrackH = visualBottomY - visualTopY;
     ctx.beginPath();
     ctx.roundRect(loseLane.minX, visualTopY, loseLane.width, visualTrackH, 18);
-    ctx.fillStyle = isDark ? 'rgba(0, 0, 0, 0.16)' : 'rgba(15, 23, 42, 0.07)';
+    const cleanEnd = !(engine.config && engine.config.presentation && engine.config.presentation.header === 'legacy');
+    ctx.fillStyle = cleanEnd
+      ? (isDark ? 'rgba(2, 4, 10, 0.45)' : 'rgba(241, 245, 249, 0.55)')
+      : (isDark ? 'rgba(0, 0, 0, 0.16)' : 'rgba(15, 23, 42, 0.07)');
     ctx.fill();
+  }
+
+  // Clean presentation: one word over the winning lane, in the empty space above the finish
+  const cleanEnd = !(engine.config && engine.config.presentation && engine.config.presentation.header === 'legacy');
+  if (cleanEnd && winLane) {
+    const a = Math.max(0, Math.min(1, engine.winnerBannerAlpha));
+    const s = 0.86 + 0.14 * (1 - Math.pow(1 - a, 3));
+    const cx = winLane.minX + winLane.width / 2;
+    const cy = engine.topY + 250;
+    const color = isDefaultThemeColor(winLane.color) ? winTok.color : winLane.color;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(s, s);
+    ctx.font = '900 76px "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '6px';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 12;
+    ctx.strokeStyle = isDark ? 'rgba(5, 8, 16, 0.9)' : 'rgba(255, 255, 255, 0.95)';
+    ctx.strokeText('WINNER', 0, 0);
+    ctx.fillStyle = color;
+    ctx.fillText('WINNER', 0, 0);
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+    ctx.restore();
   }
 
   // Soft ambient spotlight over winning reservoir
@@ -131,6 +159,10 @@ function drawCelebration(renderer, engine) {
   const h = renderer.height;
   const winner = engine.winner;
   if (!winner) return;
+  // Clean presentation: the result lives in the header and the winning reservoir glows —
+  // no scrim or results card covering the race. ('legacy' keeps the broadcast card.)
+  const headerStyle = (engine.config && engine.config.presentation && engine.config.presentation.header) || 'clean';
+  if (headerStyle !== 'legacy') return;
 
   const alpha = Math.max(0, Math.min(1.0, engine.winnerBannerAlpha));
   if (alpha <= 0.01) return;

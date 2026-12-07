@@ -1,0 +1,209 @@
+{
+  "_about": "Team colours. Each has a shade for dark themes and one for light themes (chosen for contrast on that background). Ideas can ask for a colour by name or alias; otherwise the worker picks a pair it hasn't used recently. Two randomly paired teams are at least minHueGap degrees apart on the colour wheel (colours an idea asks for, like a team's real colours, only need minHueGapHints), never red+green (colour-blind viewers), and never close to a tinted background's hue. Avoid exact theme-default hexes (#c084fc #4ade80 #7c3aed #059669 #cb72ff #79ef43 #7e22ce #15803d) — the renderer treats those as 'use theme colour'.",
+  "minHueGap": 75,
+  "minHueGapHints": 47,
+  "colors": {
+    "red": {
+      "dark": {
+        "color": "#f87171",
+        "accent": "#fca5a5"
+      },
+      "light": {
+        "color": "#dc2626",
+        "accent": "#ef4444"
+      }
+    },
+    "coral": {
+      "dark": {
+        "color": "#ff8a65",
+        "accent": "#ffab91"
+      },
+      "light": {
+        "color": "#e8552f",
+        "accent": "#f4693f"
+      }
+    },
+    "orange": {
+      "dark": {
+        "color": "#fb923c",
+        "accent": "#fdba74"
+      },
+      "light": {
+        "color": "#ea580c",
+        "accent": "#f97316"
+      }
+    },
+    "gold": {
+      "dark": {
+        "color": "#fbbf24",
+        "accent": "#fcd34d"
+      },
+      "light": {
+        "color": "#b45309",
+        "accent": "#d97706"
+      }
+    },
+    "yellow": {
+      "dark": {
+        "color": "#facc15",
+        "accent": "#fde68a"
+      },
+      "light": {
+        "color": "#ca8a04",
+        "accent": "#eab308"
+      }
+    },
+    "lime": {
+      "dark": {
+        "color": "#a3e635",
+        "accent": "#bef264"
+      },
+      "light": {
+        "color": "#4d7c0f",
+        "accent": "#65a30d"
+      }
+    },
+    "green": {
+      "dark": {
+        "color": "#4ee08a",
+        "accent": "#86efac"
+      },
+      "light": {
+        "color": "#16a34a",
+        "accent": "#22c55e"
+      }
+    },
+    "teal": {
+      "dark": {
+        "color": "#2dd4bf",
+        "accent": "#5eead4"
+      },
+      "light": {
+        "color": "#0d9488",
+        "accent": "#14b8a6"
+      }
+    },
+    "cyan": {
+      "dark": {
+        "color": "#22d3ee",
+        "accent": "#67e8f9"
+      },
+      "light": {
+        "color": "#0891b2",
+        "accent": "#06b6d4"
+      }
+    },
+    "sky": {
+      "dark": {
+        "color": "#38bdf8",
+        "accent": "#7dd3fc"
+      },
+      "light": {
+        "color": "#0369a1",
+        "accent": "#0284c7"
+      }
+    },
+    "blue": {
+      "dark": {
+        "color": "#60a5fa",
+        "accent": "#93c5fd"
+      },
+      "light": {
+        "color": "#2563eb",
+        "accent": "#3b82f6"
+      }
+    },
+    "indigo": {
+      "dark": {
+        "color": "#818cf8",
+        "accent": "#a5b4fc"
+      },
+      "light": {
+        "color": "#4338ca",
+        "accent": "#4f46e5"
+      }
+    },
+    "purple": {
+      "dark": {
+        "color": "#b98cff",
+        "accent": "#e879f9"
+      },
+      "light": {
+        "color": "#8b3ff0",
+        "accent": "#a855f7"
+      }
+    },
+    "magenta": {
+      "dark": {
+        "color": "#e879f9",
+        "accent": "#f0abfc"
+      },
+      "light": {
+        "color": "#c026d3",
+        "accent": "#d946ef"
+      }
+    },
+    "pink": {
+      "dark": {
+        "color": "#f472b6",
+        "accent": "#f9a8d4"
+      },
+      "light": {
+        "color": "#db2777",
+        "accent": "#ec4899"
+      }
+    },
+    "white": {
+      "dark": {
+        "color": "#e5e7eb",
+        "accent": "#ffffff"
+      },
+      "light": {
+        "color": "#334155",
+        "accent": "#475569"
+      }
+    }
+  },
+  "aliases": {
+    "golden": "gold",
+    "amber": "gold",
+    "saffron": "orange",
+    "maroon": "red",
+    "crimson": "red",
+    "scarlet": "red",
+    "salmon": "coral",
+    "peach": "coral",
+    "navy": "indigo",
+    "royal blue": "blue",
+    "sky blue": "sky",
+    "light blue": "sky",
+    "aqua": "cyan",
+    "turquoise": "teal",
+    "mint": "teal",
+    "emerald": "green",
+    "olive": "lime",
+    "neon green": "lime",
+    "violet": "purple",
+    "lavender": "purple",
+    "fuchsia": "magenta",
+    "rose": "pink",
+    "black": "white",
+    "grey": "white",
+    "gray": "white",
+    "silver": "white"
+  },
+  "avoidPairs": [
+    [
+      "red",
+      "green"
+    ],
+    [
+      "coral",
+      "green"
+    ],
+    [
+      "red",
+      "lime"
+    ]
+  ]
+}

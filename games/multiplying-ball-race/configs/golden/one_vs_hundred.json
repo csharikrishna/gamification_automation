@@ -1,0 +1,155 @@
+{
+  "id": "race_20261123_041207_00004",
+  "gameType": "multi_race",
+  "title": "CAN 1 BALL BEAT 100?",
+  "subtitle": "1 BALL VS 100 BALLS",
+  "durationSeconds": 29,
+  "fps": 60,
+  "seed": 99524,
+  "theme": "dark_arcade",
+  "maxSimulatedBalls": 200,
+  "hpTiers": [
+    8,
+    16,
+    31,
+    60,
+    117,
+    228,
+    446,
+    614
+  ],
+  "resolution": {
+    "width": 1080,
+    "height": 1920
+  },
+  "presentation": {
+    "header": "clean",
+    "intro": "vs",
+    "laneNames": true
+  },
+  "drama": {
+    "slowMotion": true
+  },
+  "lanes": {
+    "left": {
+      "name": "1 BALL",
+      "ruleLabel": "×2 ×2 ×2 ×2 ×2 ×2 ×2 +40",
+      "subtitle": "starts with 1 ball",
+      "startBalls": 1,
+      "hpTiers": [
+        8,
+        16,
+        31,
+        60,
+        117,
+        228,
+        446,
+        614
+      ],
+      "stages": [
+        {
+          "type": "multiply",
+          "value": 2,
+          "label": "×2"
+        },
+        {
+          "type": "multiply",
+          "value": 2,
+          "label": "×2"
+        },
+        {
+          "type": "multiply",
+          "value": 2,
+          "label": "×2"
+        },
+        {
+          "type": "multiply",
+          "value": 2,
+          "label": "×2"
+        },
+        {
+          "type": "multiply",
+          "value": 2,
+          "label": "×2"
+        },
+        {
+          "type": "multiply",
+          "value": 2,
+          "label": "×2"
+        },
+        {
+          "type": "multiply",
+          "value": 2,
+          "label": "×2"
+        },
+        {
+          "type": "add",
+          "value": 40,
+          "label": "+40"
+        }
+      ],
+      "color": "#22d3ee",
+      "accentColor": "#67e8f9"
+    },
+    "right": {
+      "name": "100 BALLS",
+      "ruleLabel": "+8 +8 +8 +8 +8 +8 +8 +8",
+      "subtitle": "starts with 100 balls",
+      "startBalls": 100,
+      "hpTiers": [
+        1630,
+        1520,
+        1384,
+        1224,
+        1042,
+        839,
+        618,
+        269
+      ],
+      "stages": [
+        {
+          "type": "add",
+          "value": 8,
+          "label": "+8"
+        },
+        {
+          "type": "add",
+          "value": 8,
+          "label": "+8"
+        },
+        {
+          "type": "add",
+          "value": 8,
+          "label": "+8"
+        },
+        {
+          "type": "add",
+          "value": 8,
+          "label": "+8"
+        },
+        {
+          "type": "add",
+          "value": 8,
+          "label": "+8"
+        },
+        {
+          "type": "add",
+          "value": 8,
+          "label": "+8"
+        },
+        {
+          "type": "add",
+          "value": 8,
+          "label": "+8"
+        },
+        {
+          "type": "add",
+          "value": 8,
+          "label": "+8"
+        }
+      ],
+      "color": "#b98cff",
+      "accentColor": "#e879f9"
+    }
+  }
+}

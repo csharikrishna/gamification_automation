@@ -1,0 +1,53 @@
+{
+  "id": "multiplication_vs_speed_01",
+  "version": "1.0.0",
+  "gameType": "marble_lab",
+  "series": "impossible_races",
+  "channelIdentity": "The Marble Lab",
+  "mode": "multiplication_vs_speed",
+  "premise": "1 multiplying ball vs 4 hyper-speed balls in a 18s vertical showdown.",
+  "curiosityQuestion": "Can exponential growth beat pure speed?",
+  "openingHook": {
+    "style": "simple_competition",
+    "headline": "1 MULTIPLY vs 4 HYPER SPEED",
+    "subline": "Left doubles on hits. Right never slows down.",
+    "firstFrameAction": "Both teams drop into peg gauntlets simultaneously."
+  },
+  "competitors": [
+    {
+      "id": "left",
+      "label": "MULTIPLY",
+      "color": "#cb72ff",
+      "initialCount": 1,
+      "radius": 16,
+      "mass": 1.2,
+      "speedMultiplier": 0.9,
+      "abilities": ["multiply_on_hit"]
+    },
+    {
+      "id": "right",
+      "label": "HYPER SPEED",
+      "color": "#38bdf8",
+      "initialCount": 4,
+      "radius": 13,
+      "mass": 1.0,
+      "speedMultiplier": 1.85,
+      "abilities": ["speed_surge"]
+    }
+  ],
+  "rules": {
+    "durationProfile": "STANDARD",
+    "targetDurationSeconds": 18,
+    "winCondition": "highest_count",
+    "maxEntities": 240,
+    "gravityMode": "normal",
+    "gateMode": "standard",
+    "comebackThreshold": null
+  },
+  "payoff": {
+    "revealStyle": "count_explosion",
+    "replayPrompt": "Did you expect the swarm to overtake?",
+    "loopTransition": "seamless_reset"
+  },
+  "seed": 1001
+}

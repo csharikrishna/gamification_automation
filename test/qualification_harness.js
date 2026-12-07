@@ -361,6 +361,27 @@ async function runQualification() {
   console.log(`  ✓ PASSED: 30/30 scenarios completed autonomously (0 escaped particles).`);
 
   // =========================================================================
+  // Reference render: gates 7, 8 and 11 inspect a video (and frames from it) rendered fresh by this
+  // run with the current code, never leftovers from an earlier build.
+  // =========================================================================
+  console.log('\n[ref] 🎞️ Rendering the reference video for gates 7, 8 and 11...');
+  const refMp4 = 'output/underdog_slow_composed.mp4';
+  const refFrames = [[11, '11s'], [11.8, '11_8s'], [13.5, '13_5s']];
+  for (const f of [refMp4, ...refFrames.map(([, n]) => `output/render_verify_${n}.png`)]) {
+    if (fs.existsSync(f)) fs.unlinkSync(f);
+  }
+  try {
+    const { renderVideo } = require('../core/production/render-manager');
+    await renderVideo({ config: 'configs/underdog_slow_composed.json', output: refMp4, fps: 60, theme: 'dark_arcade' });
+    for (const [t, n] of refFrames) {
+      execSync(`ffmpeg -v error -y -ss ${t} -i "${refMp4}" -frames:v 1 "output/render_verify_${n}.png"`);
+    }
+    console.log('  ✓ reference video and frames rendered');
+  } catch (err) {
+    console.error('  ❌ reference render failed:', err.message);
+  }
+
+  // =========================================================================
   // 7. Audio Synchronization & Streams (Checklist Item 7)
   // =========================================================================
   console.log('\n[7/12] 🎵 Gate 7: Audio Synchronization & Stream Alignment Audit...');
@@ -378,7 +399,7 @@ async function runQualification() {
 
     // Verify stream parameters
     assert(probeOutput.includes('aac'), 'Audio stream must be AAC encoded!');
-    assert(probeOutput.includes('44100 Hz'), 'Audio sample rate must be 44.1 kHz!');
+    assert(probeOutput.includes('48000 Hz'), 'Audio sample rate must be 48 kHz (mastered output)!');
     assert(probeOutput.includes('stereo'), 'Audio must be 2-channel stereo!');
 
     // Parse exact video and audio stream durations
@@ -390,7 +411,7 @@ async function runQualification() {
     assert(Math.abs(totalSecs - targetDur) < 0.15, `Video duration (${totalSecs}s) must align with ${targetDur.toFixed(2)}s specification!`);
 
     results.checklist['7. Audio Synchronization & Streams'] = 'PASSED';
-    console.log(`  ✓ PASSED: AAC 44.1kHz stereo audio stream perfectly synchronized (${totalSecs.toFixed(2)}s).`);
+    console.log(`  ✓ PASSED: AAC 48kHz stereo audio stream perfectly synchronized (${totalSecs.toFixed(2)}s).`);
   } catch (err) {
     results.checklist['7. Audio Synchronization & Streams'] = `FAILED: ${err.message}`;
     console.error('  ❌ FAILED:', err.message);

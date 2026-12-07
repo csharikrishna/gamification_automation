@@ -1,19 +1,23 @@
-# Local environment
+# Secrets and local environment (.env.example is the committed template)
 .env
 .env.*
-node_modules/
-package-lock.json
+!.env.example
+.claude/
 
-# Scratch and temporary folders
-scratch/
+# Dependencies (package-lock.json IS committed: Docker builds use `npm ci`)
+node_modules/
+
+# Everything generated: renders, frames, reports, samples, test scratch, archive
+output/
 temp/
 .temp_*
 *.log
 
-# Large binary video files (generate via `node render.js` or `npm run production:proof`)
-output/*.mp4
-output/proof_clips/*.mp4
-output/temp_*
-output/verify_*
-daily_queue/**/*.mp4
+# Runtime state of the production worker and legacy pipelines (persistent, not source)
+data/
+storage/
+daily_queue/
+scratch/
+
+# Personal local helper, not part of the project
 share_server.py

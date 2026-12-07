@@ -352,10 +352,91 @@ const THEMES = {
 THEMES.dark = THEMES.dark_arcade;
 THEMES.light = THEMES.light_clean;
 
+// Background variants. Each one is an audited base theme with only the stage colours changed
+// (background, header, lane bodies), so every other token — text, gates, pegs, celebration — stays
+// certified. Names must start with "dark_" or "light_" (the renderer derives isDark from it).
+(function addThemeVariants() {
+  const merge = (base, over) => {
+    const out = Array.isArray(base) ? base.slice() : Object.assign({}, base);
+    for (const k of Object.keys(over)) {
+      out[k] = (over[k] && typeof over[k] === 'object' && !Array.isArray(over[k]) && base[k] && typeof base[k] === 'object')
+        ? merge(base[k], over[k]) : over[k];
+    }
+    return out;
+  };
+  const variant = (name, baseName, over) => { THEMES[name] = merge(THEMES[baseName], Object.assign({ name, preset: name }, over)); };
+  const darkLanes = (trackBg, trackBgLeader) => ({ lanes: { left: { trackBg, trackBgLeader }, right: { trackBg, trackBgLeader } } });
+  const lightLanes = (trackBg) => ({ lanes: { left: { trackBg }, right: { trackBg } } });
+
+  variant('dark_midnight', 'dark_arcade', Object.assign({
+    bg: { gradStops: ['#081226', '#0b1730', '#091329', '#050b1a'], grid: 'rgba(147, 197, 253, 0.03)' },
+    header: { gradStops: ['#060e20', '#0a1530', '#0d1a38'], border: 'rgba(147, 197, 253, 0.14)' }
+  }, darkLanes('rgba(9, 17, 36, 0.86)', 'rgba(13, 24, 48, 0.94)')));
+
+  variant('dark_carbon', 'dark_arcade', Object.assign({
+    bg: { gradStops: ['#111113', '#151517', '#121214', '#0b0b0c'], grid: 'rgba(255, 255, 255, 0.025)' },
+    header: { gradStops: ['#0d0d0f', '#131315', '#18181b'], border: 'rgba(255, 255, 255, 0.10)' }
+  }, darkLanes('rgba(20, 20, 23, 0.88)', 'rgba(27, 27, 31, 0.95)')));
+
+  variant('light_warm', 'light_clean', Object.assign({
+    bg: { gradStops: ['#f3ede3', '#f6f1e8', '#efe7da', '#e7ddcd'], grid: 'rgba(68, 51, 30, 0.045)' },
+    header: { gradStops: ['#fbf8f3', '#f7f2ea', '#efe6d8'], border: 'rgba(68, 51, 30, 0.12)' }
+  }, lightLanes('#fffdf9')));
+
+  variant('light_mist', 'light_clean', Object.assign({
+    bg: { gradStops: ['#e3edf5', '#e9f1f7', '#dde8f1', '#d1dfeb'], grid: 'rgba(12, 74, 110, 0.05)' },
+    header: { gradStops: ['#f5f9fc', '#eef4f9', '#dfe9f2'], border: 'rgba(12, 74, 110, 0.12)' }
+  }, lightLanes('#fbfdff')));
+})();
+
+const THEME_NAMES = ['dark_arcade', 'dark_midnight', 'dark_carbon', 'light_clean', 'light_warm', 'light_mist'];
+
+// Generated colour schemes: "dark_h210" / "light_h30" = the audited dark/light theme with its stage
+// (background, header, lanes, grid) tinted to that hue. Saturation and lightness stay in ranges that
+// keep every certified contrast (text, gates, pegs, marbles), so any hue 0–359 is safe. Created on
+// first use, identically in Node and the browser.
+function tintHex(h, s, l) {
+  s /= 100; l /= 100;
+  const k = (n) => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  const x = (v) => Math.round(v * 255).toString(16).padStart(2, '0');
+  return `#${x(f(0))}${x(f(8))}${x(f(4))}`;
+}
+function tintRgba(h, s, l, a) {
+  const hex = tintHex(h, s, l);
+  return `rgba(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice(3, 5), 16)}, ${parseInt(hex.slice(5, 7), 16)}, ${a})`;
+}
+function ensureTheme(name) {
+  if (!name || THEMES[name]) return THEMES[name] || null;
+  const m = /^(dark|light)_h(\d{1,3})$/.exec(name);
+  if (!m) return null;
+  const dark = m[1] === 'dark';
+  const h = (+m[2]) % 360;
+  const base = THEMES[dark ? 'dark_arcade' : 'light_clean'];
+  const clone = JSON.parse(JSON.stringify(base));
+  const lane = dark
+    ? { trackBg: tintRgba(h, 38, 8, 0.86), trackBgLeader: tintRgba(h, 40, 11, 0.94) }
+    : { trackBg: tintHex(h, 60, 99) };
+  Object.assign(clone, { name, preset: name });
+  Object.assign(clone.bg, dark
+    ? { gradStops: [tintHex(h, 45, 7), tintHex(h, 45, 9), tintHex(h, 42, 8), tintHex(h, 45, 5)], grid: tintRgba(h, 70, 75, 0.03) }
+    : { gradStops: [tintHex(h, 42, 92), tintHex(h, 45, 94), tintHex(h, 38, 90), tintHex(h, 34, 86)], grid: tintRgba(h, 45, 25, 0.05) });
+  Object.assign(clone.header, dark
+    ? { gradStops: [tintHex(h, 45, 5), tintHex(h, 45, 8), tintHex(h, 42, 10)], border: tintRgba(h, 70, 75, 0.14) }
+    : { gradStops: [tintHex(h, 50, 98), tintHex(h, 45, 96), tintHex(h, 35, 91)], border: tintRgba(h, 45, 25, 0.12) });
+  Object.assign(clone.lanes.left, lane);
+  Object.assign(clone.lanes.right, lane);
+  THEMES[name] = clone;
+  return clone;
+}
+
 if (typeof window !== 'undefined') {
   window.THEMES = THEMES;
+  window.THEME_NAMES = THEME_NAMES;
+  window.ensureTheme = ensureTheme;
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { THEMES };
+  module.exports = { THEMES, THEME_NAMES, ensureTheme, tintHex };
 }

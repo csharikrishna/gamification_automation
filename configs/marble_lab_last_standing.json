@@ -1,0 +1,53 @@
+{
+  "id": "last_marble_standing_01",
+  "version": "1.0.0",
+  "gameType": "marble_lab",
+  "series": "last_one_standing",
+  "channelIdentity": "The Marble Lab",
+  "mode": "last_marble_standing",
+  "premise": "20 marbles trapped in a shrinking safe zone with sweeping hazards.",
+  "curiosityQuestion": "Which team survives the shrinking ring?",
+  "openingHook": {
+    "style": "direct_prediction",
+    "headline": "LAST MARBLE STANDING",
+    "subline": "Safe zone shrinks every second. Touch the edge = out.",
+    "firstFrameAction": "20 marbles drop into the closing survival ring."
+  },
+  "competitors": [
+    {
+      "id": "left",
+      "label": "CRIMSON",
+      "color": "#fb7185",
+      "initialCount": 10,
+      "radius": 15,
+      "mass": 1.2,
+      "speedMultiplier": 1.08,
+      "abilities": ["survivor"]
+    },
+    {
+      "id": "right",
+      "label": "EMERALD",
+      "color": "#34d399",
+      "initialCount": 10,
+      "radius": 15,
+      "mass": 1.2,
+      "speedMultiplier": 1.08,
+      "abilities": ["survivor"]
+    }
+  ],
+  "rules": {
+    "durationProfile": "EXTENDED",
+    "targetDurationSeconds": 22,
+    "winCondition": "last_standing",
+    "maxEntities": 240,
+    "gravityMode": "normal",
+    "gateMode": "standard",
+    "comebackThreshold": null
+  },
+  "payoff": {
+    "revealStyle": "final_survivor",
+    "replayPrompt": "Did your color survive to the end?",
+    "loopTransition": "seamless_reset"
+  },
+  "seed": 5005
+}

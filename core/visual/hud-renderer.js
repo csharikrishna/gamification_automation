@@ -1,0 +1,426 @@
+// Core Visual - HUD Renderer
+// 1080x1920 mobile-readable dynamic scoreboard (animated population/HP counters),
+// 6-beat opening hook banner (t=0..2.5s), curiosity question badge,
+// and clean winner/loop card supporting dark_arcade and light_clean themes.
+
+(function (root) {
+  'use strict';
+
+  function clamp(val, min, max) {
+    return val < min ? min : (val > max ? max : val);
+  }
+
+  function hexToRgba(hex, alpha) {
+    if (!hex || typeof hex !== 'string') return `rgba(255, 255, 255, ${alpha})`;
+    if (hex.startsWith('rgba') || hex.startsWith('rgb')) return hex;
+    const clean = hex.replace('#', '').trim();
+    if (clean.length === 3) {
+      const r = parseInt(clean[0] + clean[0], 16) || 0;
+      const g = parseInt(clean[1] + clean[1], 16) || 0;
+      const b = parseInt(clean[2] + clean[2], 16) || 0;
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+    const r = parseInt(clean.slice(0, 2), 16) || 0;
+    const g = parseInt(clean.slice(2, 4), 16) || 0;
+    const b = parseInt(clean.slice(4, 6), 16) || 0;
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+
+  function drawRoundedRect(ctx, x, y, w, h, r) {
+    const rad = Math.min(r || 0, w * 0.5, h * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.lineTo(x + w - rad, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+    ctx.lineTo(x + w, y + h - rad);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    ctx.lineTo(x + rad, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+    ctx.lineTo(x, y + rad);
+    ctx.quadraticCurveTo(x, y, x + rad, y);
+    ctx.closePath();
+  }
+
+  const HUD_THEMES = {
+    dark_arcade: {
+      name: 'dark_arcade',
+      isDark: true,
+      headerBg: 'rgba(8, 12, 24, 0.92)',
+      headerBorder: 'rgba(255, 255, 255, 0.14)',
+      cardBg: 'rgba(15, 22, 38, 0.92)',
+      cardBorder: 'rgba(255, 255, 255, 0.16)',
+      badgeBg: 'rgba(20, 29, 50, 0.94)',
+      badgeBorder: 'rgba(250, 204, 21, 0.45)',
+      textPrimary: '#f8fafc',
+      textSecondary: '#cbd5e1',
+      textMuted: '#94a3b8',
+      accentGold: '#facc15',
+      hpTrack: 'rgba(255, 255, 255, 0.14)',
+      bannerBg: 'rgba(7, 10, 20, 0.90)',
+      bannerBorder: 'rgba(255, 255, 255, 0.20)',
+      overlayScrim: 'rgba(4, 6, 14, 0.62)'
+    },
+    light_clean: {
+      name: 'light_clean',
+      isDark: false,
+      headerBg: 'rgba(248, 250, 252, 0.94)',
+      headerBorder: 'rgba(15, 23, 42, 0.12)',
+      cardBg: 'rgba(255, 255, 255, 0.95)',
+      cardBorder: 'rgba(15, 23, 42, 0.14)',
+      badgeBg: 'rgba(241, 245, 249, 0.96)',
+      badgeBorder: 'rgba(217, 119, 6, 0.45)',
+      textPrimary: '#0f172a',
+      textSecondary: '#334155',
+      textMuted: '#64748b',
+      accentGold: '#d97706',
+      hpTrack: 'rgba(15, 23, 42, 0.10)',
+      bannerBg: 'rgba(255, 255, 255, 0.95)',
+      bannerBorder: 'rgba(15, 23, 42, 0.18)',
+      overlayScrim: 'rgba(241, 245, 249, 0.58)'
+    }
+  };
+
+  class HUDRenderer {
+    constructor(options = {}) {
+      this.width = options.width || 1080;
+      this.height = options.height || 1920;
+      this.theme = this._resolveThemeName(options.theme);
+      this._animatedCounts = new Map();
+      this._animatedHps = new Map();
+    }
+
+    _resolveThemeName(theme) {
+      if (theme === 'light' || theme === 'light_clean') return 'light_clean';
+      return 'dark_arcade';
+    }
+
+    setTheme(theme) {
+      this.theme = this._resolveThemeName(theme);
+    }
+
+    getThemeTokens(themeOverride) {
+      const name = themeOverride ? this._resolveThemeName(themeOverride) : this.theme;
+      return HUD_THEMES[name] || HUD_THEMES.dark_arcade;
+    }
+
+    reset() {
+      this._animatedCounts.clear();
+      this._animatedHps.clear();
+    }
+
+    _getSmoothValue(map, key, target, dt) {
+      const prev = map.has(key) ? map.get(key) : target;
+      const step = clamp((dt || 1 / 60) * 10, 0.08, 1.0);
+      const next = prev + (target - prev) * step;
+      const snapped = Math.abs(target - next) < 0.15 ? target : next;
+      map.set(key, snapped);
+      return snapped;
+    }
+
+    _extractCompetitors(simState) {
+      const concept = simState.concept || {};
+      const specList = Array.isArray(concept.competitors) ? concept.competitors : [];
+      const specMap = {};
+      for (let i = 0; i < specList.length; i++) {
+        specMap[specList[i].id] = specList[i];
+      }
+
+      if (Array.isArray(simState.competitors) && simState.competitors.length > 0) {
+        return simState.competitors.map((c, idx) => {
+          const spec = specMap[c.id] || {};
+          return {
+            id: c.id || `team_${idx}`,
+            label: c.label || spec.label || (c.id || `TEAM ${idx + 1}`).toUpperCase(),
+            color: c.color || spec.color || (idx === 0 ? '#c084fc' : '#4ade80'),
+            count: typeof c.count === 'number' ? c.count : (typeof c.score === 'number' ? c.score : (Array.isArray(c.balls) ? c.balls.length : 0)),
+            hp: typeof c.hp === 'number' ? c.hp : null,
+            maxHp: typeof c.maxHp === 'number' ? c.maxHp : 100,
+            eliminated: !!c.eliminated,
+            abilities: c.abilities || spec.abilities || []
+          };
+        });
+      }
+
+      if (simState.lanes && typeof simState.lanes === 'object') {
+        return Object.keys(simState.lanes).map((id, idx) => {
+          const lane = simState.lanes[id] || {};
+          const spec = specMap[id] || {};
+          return {
+            id,
+            label: lane.label || spec.label || id.toUpperCase(),
+            color: lane.color || spec.color || (idx === 0 ? '#c084fc' : '#4ade80'),
+            count: typeof lane.exactScore === 'number' ? lane.exactScore : (Array.isArray(lane.balls) ? lane.balls.length : 0),
+            hp: typeof lane.hp === 'number' ? lane.hp : null,
+            maxHp: typeof lane.maxHp === 'number' ? lane.maxHp : 100,
+            eliminated: !!lane.eliminated,
+            abilities: lane.abilities || spec.abilities || []
+          };
+        });
+      }
+
+      return specList.map((spec, idx) => ({
+        id: spec.id || `team_${idx}`,
+        label: spec.label || `TEAM ${idx + 1}`,
+        color: spec.color || (idx === 0 ? '#c084fc' : '#4ade80'),
+        count: spec.initialCount || 1,
+        hp: null,
+        maxHp: 100,
+        eliminated: false,
+        abilities: spec.abilities || []
+      }));
+    }
+
+    render(ctx, simState = {}, opts = {}) {
+      if (!ctx) return;
+      const w = opts.width || simState.width || this.width;
+      const h = opts.height || simState.height || this.height;
+      const dt = opts.dt || 1 / 60;
+      const tok = this.getThemeTokens(opts.theme);
+      const t = typeof simState.simTime === 'number' ? simState.simTime : (simState.time || 0);
+      const concept = simState.concept || {};
+      const competitors = this._extractCompetitors(simState);
+
+      this._drawScoreboard(ctx, w, tok, competitors, concept, simState, dt);
+      this._drawCuriosityBadge(ctx, w, tok, concept, simState);
+
+      if (t >= 0 && t <= 2.5 && !simState.winner && !simState.finished) {
+        this._drawOpeningHookBanner(ctx, w, h, tok, t, concept, competitors, simState);
+      }
+
+      if (simState.winner || simState.finished) {
+        this._drawWinnerLoopCard(ctx, w, h, tok, competitors, concept, simState);
+      }
+    }
+
+    _drawScoreboard(ctx, w, tok, competitors, concept, simState, dt) {
+      const headerH = 236;
+      ctx.save();
+
+      // Top header bar
+      ctx.fillStyle = tok.headerBg;
+      ctx.fillRect(0, 0, w, headerH);
+      ctx.strokeStyle = tok.headerBorder;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, headerH);
+      ctx.lineTo(w, headerH);
+      ctx.stroke();
+
+      // Channel identity + mode label
+      const channel = concept.channelIdentity || 'THE MARBLE LAB';
+      ctx.fillStyle = tok.textMuted;
+      ctx.font = '700 20px "Inter", "Segoe UI", Arial, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(channel.toUpperCase(), 42, 34);
+
+      const t = typeof simState.simTime === 'number' ? simState.simTime : (simState.time || 0);
+      const dur = simState.durationSeconds || (concept.rules && concept.rules.targetDurationSeconds) || 24;
+      ctx.textAlign = 'right';
+      ctx.fillStyle = tok.textMuted;
+      ctx.fillText(`${t.toFixed(1)}s / ${dur}s`, w - 42, 34);
+
+      // Competitor cards (2..4 competitors cleanly laid out)
+      const count = Math.max(1, competitors.length);
+      const padX = 36;
+      const gap = 18;
+      const cardW = (w - padX * 2 - gap * (count - 1)) / count;
+      const cardY = 58;
+      const cardH = 112;
+
+      // Determine leader by highest count/hp
+      let leaderId = simState.leader || null;
+      if (!leaderId && competitors.length >= 2) {
+        const sorted = competitors.slice().sort((a, b) => b.count - a.count);
+        if (sorted[0].count > sorted[1].count) leaderId = sorted[0].id;
+      }
+
+      for (let i = 0; i < competitors.length; i++) {
+        const c = competitors[i];
+        const x = padX + i * (cardW + gap);
+        const isLeader = leaderId && leaderId === c.id;
+
+        drawRoundedRect(ctx, x, cardY, cardW, cardH, 16);
+        ctx.fillStyle = tok.cardBg;
+        ctx.fill();
+        ctx.lineWidth = isLeader ? 3 : 1.5;
+        ctx.strokeStyle = isLeader ? c.color : tok.cardBorder;
+        ctx.stroke();
+
+        // Color dot + label
+        ctx.fillStyle = c.color;
+        ctx.beginPath();
+        ctx.arc(x + 24, cardY + 28, 8, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = tok.textSecondary;
+        ctx.font = '700 22px "Inter", "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(c.label.slice(0, 14), x + 42, cardY + 29);
+
+        if (isLeader) {
+          ctx.fillStyle = tok.accentGold;
+          ctx.font = '800 18px "Inter", "Segoe UI", Arial, sans-serif';
+          ctx.textAlign = 'right';
+          ctx.fillText('LEAD', x + cardW - 18, cardY + 29);
+        }
+
+        // Animated population / score counter
+        const animCount = Math.round(this._getSmoothValue(this._animatedCounts, c.id, c.count, dt));
+        ctx.fillStyle = c.eliminated ? tok.textMuted : tok.textPrimary;
+        ctx.font = '800 44px "Inter", "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(c.eliminated ? 'OUT' : String(animCount), x + 20, cardY + 76);
+
+        // Optional animated HP bar if competitor has HP
+        if (typeof c.hp === 'number') {
+          const animHp = this._getSmoothValue(this._animatedHps, c.id, c.hp, dt);
+          const ratio = clamp(animHp / Math.max(1, c.maxHp), 0, 1);
+          const barW = Math.min(160, cardW * 0.42);
+          const barX = x + cardW - barW - 18;
+          const barY = cardY + 70;
+          drawRoundedRect(ctx, barX, barY, barW, 14, 7);
+          ctx.fillStyle = tok.hpTrack;
+          ctx.fill();
+
+          if (ratio > 0) {
+            drawRoundedRect(ctx, barX, barY, Math.max(8, barW * ratio), 14, 7);
+            ctx.fillStyle = c.color;
+            ctx.fill();
+          }
+        }
+      }
+
+      ctx.restore();
+    }
+
+    _drawCuriosityBadge(ctx, w, tok, concept, simState) {
+      const question = concept.curiosityQuestion || simState.curiosityQuestion || concept.premise;
+      if (!question) return;
+
+      ctx.save();
+      const badgeW = w - 72;
+      const badgeH = 44;
+      const bx = 36;
+      const by = 182;
+
+      drawRoundedRect(ctx, bx, by, badgeW, badgeH, 12);
+      ctx.fillStyle = tok.badgeBg;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = tok.badgeBorder;
+      ctx.stroke();
+
+      ctx.fillStyle = tok.accentGold;
+      ctx.font = '800 22px "Inter", "Segoe UI", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(question).slice(0, 62), w * 0.5, by + badgeH * 0.5);
+      ctx.restore();
+    }
+
+    _drawOpeningHookBanner(ctx, w, h, tok, t, concept, competitors, simState) {
+      // Fade in quickly (0..0.15s), hold cleanly, fade out over 2.0..2.5s
+      const fadeOut = t > 2.0 ? clamp(1 - (t - 2.0) / 0.5, 0, 1) : 1.0;
+      const alpha = fadeOut;
+      if (alpha <= 0.01) return;
+
+      const hook = concept.openingHook || {};
+      const headline = hook.headline
+        || (competitors.length >= 2 ? `${competitors[0].label} vs ${competitors[1].label}` : 'THE MARBLE LAB');
+      const subline = hook.subline || concept.premise || 'Unusual physics rules decide the winner.';
+      const actionCue = hook.firstFrameAction || (simState.activeBeat ? simState.activeBeat.summary : '');
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      const boxW = w - 120;
+      const boxH = actionCue ? 188 : 148;
+      const bx = 60;
+      const by = 276;
+
+      drawRoundedRect(ctx, bx, by, boxW, boxH, 22);
+      ctx.fillStyle = tok.bannerBg;
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = tok.bannerBorder;
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      ctx.fillStyle = tok.accentGold;
+      ctx.font = '900 46px "Inter", "Segoe UI", Arial, sans-serif';
+      ctx.fillText(String(headline).slice(0, 34), w * 0.5, by + 54);
+
+      ctx.fillStyle = tok.textPrimary;
+      ctx.font = '600 26px "Inter", "Segoe UI", Arial, sans-serif';
+      ctx.fillText(String(subline).slice(0, 56), w * 0.5, by + 106);
+
+      if (actionCue) {
+        ctx.fillStyle = tok.textMuted;
+        ctx.font = '700 20px "Inter", "Segoe UI", Arial, sans-serif';
+        ctx.fillText(String(actionCue).slice(0, 64), w * 0.5, by + 150);
+      }
+
+      ctx.restore();
+    }
+
+    _drawWinnerLoopCard(ctx, w, h, tok, competitors, concept, simState) {
+      const winnerId = simState.winner;
+      const winnerComp = competitors.find((c) => c.id === winnerId) || competitors[0];
+      const winnerColor = winnerComp ? winnerComp.color : tok.accentGold;
+      const winnerLabel = winnerComp ? winnerComp.label : (winnerId ? String(winnerId).toUpperCase() : 'FINISH');
+      const payoff = concept.payoff || {};
+      const replayPrompt = payoff.replayPrompt || 'Watch again to catch the turning point!';
+
+      ctx.save();
+      ctx.fillStyle = tok.overlayScrim;
+      ctx.fillRect(0, 0, w, h);
+
+      const cardW = w - 140;
+      const cardH = 340;
+      const cx = 70;
+      const cy = Math.round(h * 0.42 - cardH * 0.5);
+
+      drawRoundedRect(ctx, cx, cy, cardW, cardH, 28);
+      ctx.fillStyle = tok.cardBg;
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = winnerColor;
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      ctx.fillStyle = tok.accentGold;
+      ctx.font = '800 26px "Inter", "Segoe UI", Arial, sans-serif';
+      ctx.fillText('FINAL RESULT', w * 0.5, cy + 56);
+
+      ctx.fillStyle = winnerColor;
+      ctx.font = '900 64px "Inter", "Segoe UI", Arial, sans-serif';
+      ctx.fillText(`${winnerLabel} WINS!`, w * 0.5, cy + 132);
+
+      if (competitors.length >= 2) {
+        const summary = competitors.map((c) => `${c.label}: ${c.count}`).join('   |   ');
+        ctx.fillStyle = tok.textPrimary;
+        ctx.font = '700 28px "Inter", "Segoe UI", Arial, sans-serif';
+        ctx.fillText(summary.slice(0, 48), w * 0.5, cy + 206);
+      }
+
+      ctx.fillStyle = tok.textSecondary;
+      ctx.font = '600 23px "Inter", "Segoe UI", Arial, sans-serif';
+      ctx.fillText(String(replayPrompt).slice(0, 58), w * 0.5, cy + 278);
+
+      ctx.restore();
+    }
+  }
+
+  if (typeof window !== 'undefined') {
+    window.HUDRenderer = HUDRenderer;
+    window.HUD_THEMES = HUD_THEMES;
+  }
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { HUDRenderer, HUD_THEMES };
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this);

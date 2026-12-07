@@ -173,6 +173,7 @@ console.log('\n▶ TEST 3: State C Deciding Condition Truthfulness...');
   const timeoutEngineA = {
     numStages: 6,
     winnerBannerAlpha: 1.0,
+    config: { presentation: { header: 'legacy' } }, // results card is the legacy presentation
     simTime: 20.0,
     lanes: {
       left: { currentTier: 3, balls: Array(25), name: 'MULTIPLY', color: '#cb72ff', side: 'left', tiles: Array(6) },
@@ -203,6 +204,7 @@ console.log('\n▶ TEST 3: State C Deciding Condition Truthfulness...');
   const timeoutEngineB = {
     numStages: 6,
     winnerBannerAlpha: 1.0,
+    config: { presentation: { header: 'legacy' } }, // results card is the legacy presentation
     simTime: 20.0,
     lanes: {
       left: { currentTier: 2, balls: Array(50), name: 'MULTIPLY', color: '#cb72ff', side: 'left', tiles: Array(6) },
@@ -231,6 +233,7 @@ console.log('\n▶ TEST 3: State C Deciding Condition Truthfulness...');
   const drawEngine = {
     numStages: 6,
     winnerBannerAlpha: 1.0,
+    config: { presentation: { header: 'legacy' } }, // results card is the legacy presentation
     simTime: 20.0,
     lanes: {
       left: { currentTier: 2, balls: Array(40), name: 'MULTIPLY', color: '#cb72ff', side: 'left', tiles: Array(6) },
@@ -250,6 +253,41 @@ console.log('\n▶ TEST 3: State C Deciding Condition Truthfulness...');
   const reasonOpC = mockCtx.ops.find(o => o.text && o.text.includes('MATCH TIED · TIMEOUT REACHED'));
   assert(reasonOpC, 'Must state MATCH TIED · TIMEOUT REACHED (20s)');
   console.log(`  ✓ PASSED: Draw condition truthful: "${reasonOpC.text}"`);
+}
+
+// -------------------------------------------------------------
+// TEST 3b: Clean presentation — result stated in the header, nothing covers the race
+// -------------------------------------------------------------
+console.log('\n▶ TEST 3b: Clean header result line truthfulness...');
+{
+  const { drawHeader } = require('../games/multiplying-ball-race/rendering/layers/header');
+  const mk = (winner) => ({
+    numStages: 6, winnerBannerAlpha: 1.0, simTime: 20.0, config: { title: '3 BALLS VS 12 — CAN THE UNDERDOG WIN?' },
+    lanes: {
+      left: { currentTier: 5, balls: Array(96), name: 'MULTIPLY', color: '#cb72ff', side: 'left', initialBalls: 3, minX: 40, maxX: 520, tiles: Array(6).fill({ intact: true, maxHP: 10, currentHP: 5 }) },
+      right: { currentTier: 6, balls: Array(86), name: 'ADD', color: '#79ef43', side: 'right', initialBalls: 12, minX: 560, maxX: 1040, tiles: Array(6).fill({ intact: false, maxHP: 10, currentHP: 0 }) }
+    },
+    winner
+  });
+  const renderer = (ctx) => ({ ctx, width: 1080, height: 1920, isDark: true, getThemeTokens: () => THEMES.dark_arcade });
+  const cases = [
+    [{ side: 'right', name: 'ADD', isTimeout: false }, 'ADD WINS · THROUGH ALL 6 GATES FIRST'],
+    [{ side: 'right', name: 'ADD', isTimeout: true }, 'ADD WINS · FURTHEST THROUGH THE GATES'],
+    [{ side: 'draw', isDraw: true, name: 'DRAW' }, 'DEAD HEAT']
+  ];
+  for (const [winner, expected] of cases) {
+    const ctx = new MockContext();
+    drawHeader(renderer(ctx), mk(winner));
+    assert(ctx.ops.find(o => o.text === expected), `clean header must state "${expected}"`);
+    assert(ctx.ops.find(o => o.text === '96') && ctx.ops.find(o => o.text === '86'), 'live marble counts shown');
+    const card = new MockContext();
+    drawCelebration(renderer(card), mk(winner));
+    assert.strictEqual(card.ops.length, 0, 'clean presentation draws no results card over the race');
+  }
+  const live = new MockContext();
+  drawHeader(renderer(live), mk(null));
+  assert(live.ops.find(o => o.text === 'FIRST THROUGH ALL 6 GATES WINS'), 'rule line shown while racing');
+  console.log('  ✓ PASSED: rule line → truthful result line (decided / timeout / draw); no card covers the race.');
 }
 
 // -------------------------------------------------------------

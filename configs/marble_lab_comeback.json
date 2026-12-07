@@ -1,0 +1,53 @@
+{
+  "id": "comeback_machine_01",
+  "version": "1.0.0",
+  "gameType": "marble_lab",
+  "series": "impossible_races",
+  "channelIdentity": "The Marble Lab",
+  "mode": "comeback_machine",
+  "premise": "2 Underdog marbles vs 10 Favorites — losing triggers a Comeback Surge!",
+  "curiosityQuestion": "Can the Comeback Machine flip a 2 vs 10 deficit?",
+  "openingHook": {
+    "style": "simple_competition",
+    "headline": "2 UNDERDOGS vs 10 FAVORITES",
+    "subline": "Fall behind by 4 and the Comeback Machine activates.",
+    "firstFrameAction": "Favorites sprint ahead while Underdogs charge the comeback."
+  },
+  "competitors": [
+    {
+      "id": "left",
+      "label": "UNDERDOG",
+      "color": "#a855f7",
+      "initialCount": 2,
+      "radius": 15,
+      "mass": 1.1,
+      "speedMultiplier": 0.95,
+      "abilities": ["comeback_boost", "multiply_on_hit"]
+    },
+    {
+      "id": "right",
+      "label": "FAVORITE",
+      "color": "#facc15",
+      "initialCount": 10,
+      "radius": 15,
+      "mass": 1.1,
+      "speedMultiplier": 1.15,
+      "abilities": ["frontrunner"]
+    }
+  ],
+  "rules": {
+    "durationProfile": "STANDARD",
+    "targetDurationSeconds": 20,
+    "winCondition": "highest_count",
+    "maxEntities": 240,
+    "gravityMode": "normal",
+    "gateMode": "standard",
+    "comebackThreshold": 4
+  },
+  "payoff": {
+    "revealStyle": "comeback_flip",
+    "replayPrompt": "Comment the exact second the comeback hit!",
+    "loopTransition": "seamless_reset"
+  },
+  "seed": 6006
+}

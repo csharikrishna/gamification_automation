@@ -5,9 +5,7 @@
 
 var _ConfigValidator = (typeof require !== 'undefined')
   ? (function() {
-      try { return require('../../../core/contracts/scenario-schema.js').ConfigValidator; } catch (e) {
-        try { return require('../../../src/config_validator.js').ConfigValidator; } catch (e2) { return null; }
-      }
+      return require('../../../core/contracts/scenario-schema.js').ConfigValidator;
     })()
   : (typeof window !== 'undefined' ? window.ConfigValidator : null);
 
@@ -15,16 +13,37 @@ var _ConfigValidator = (typeof require !== 'undefined')
 var _EnginePRNG = (typeof PRNG !== 'undefined')
   ? PRNG
   : (typeof require !== 'undefined' ? (function() {
-      try { return require('../../../core/simulation/prng.js').PRNG; } catch (e) {
-        try { return require('../../../src/prng.js').PRNG; } catch (e2) {
-          return class { constructor(seed = 1337) { this.s = (seed >>> 0) || 1337; } random() { return 0.5; } range(a, b) { return (a + b) / 2; } };
-        }
-      }
+      return require('../../../core/simulation/prng.js').PRNG;   // fail loudly: a stand-in PRNG would silently change every race
     })() : class {
       constructor(seed = 1337) { this.s = (seed >>> 0) || 1337; }
       random() { let t = (this.s += 0x6D2B79F5); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
       range(min, max) { return min + this.random() * (max - min); }
     });
+
+// Cross-runtime deterministic math. Math.sin/cos/pow/exp are NOT guaranteed bit-identical between
+// JavaScript engines (Node 22's V8 and Chrome 157's V8 differ by 1 ulp on thousands of inputs), and a
+// chaotic marble race amplifies 1 ulp into a different winner. The balancer plans in Node and the video
+// renders in Chrome, so anything that touches simulation state uses only + − × ÷ and sqrt, which IEEE 754
+// rounds identically everywhere.
+var DetMath = (function () {
+  const PI = 3.141592653589793, TWO_PI = 6.283185307179586, HALF_PI = 1.5707963267948966;
+  // sin on [-π/2, π/2] by Taylor series to x^17 (error < 1e-13); symmetric range reduction
+  function sinCore(x) {
+    const x2 = x * x;
+    return x * (1 - x2 / 6 * (1 - x2 / 20 * (1 - x2 / 42 * (1 - x2 / 72 * (1 - x2 / 110 * (1 - x2 / 156 * (1 - x2 / 210 * (1 - x2 / 272))))))));
+  }
+  function sin(x) {
+    x = x - TWO_PI * Math.round(x / TWO_PI);           // [-π, π]
+    if (x > HALF_PI) x = PI - x; else if (x < -HALF_PI) x = -PI - x;
+    return sinCore(x);
+  }
+  function cos(x) { return sin(x + HALF_PI); }
+  // |x|^1.5 — the gate funnel profile (was Math.pow(|x|, 1.4))
+  function pow15(x) { const a = x < 0 ? -x : x; return a * Math.sqrt(a); }
+  // b^n for integer n ≥ 0 by repeated multiplication
+  function powInt(b, n) { let r = 1; for (let i = 0; i < n; i++) r *= b; return r; }
+  return { sin, cos, pow15, powInt };
+})();
 
 class SimulationEngine {
   constructor(config = {}) {
@@ -48,6 +67,28 @@ class SimulationEngine {
     this.frameIndex = 0;
     this.simTime = 0;
     this.isFinished = false;
+
+    // Climax slow motion (opt-in: config.drama.slowMotion). simTime is physics time; videoTime is
+    // wall-clock video time used for event timestamps, duration and timeouts. With slow motion off
+    // both advance identically, so existing configs replay bit-for-bit.
+    const drama = config.drama || {};
+    this.slowMotion = !!drama.slowMotion;
+    this.slowMotionScale = drama.slowMotionScale || 0.4;
+    this.slowMotionBudget = drama.slowMotionBudget || 3.2;   // max video seconds spent slowed
+    this.slowMotionUsed = 0;
+    this.timeScale = 1;
+    this.videoTime = 0;
+    this.climax = false;          // true while the race is at its last gate (drives header + audio)
+    this.winnerVideoTime = null;
+
+    // Story beats (opt-in with any config.drama): an opening cue and lead changes, with hysteresis so
+    // near-ties don't flicker. Read by the header ("X TAKES THE LEAD"), the audio mix and the balancer.
+    this.dramaEnabled = !!config.drama;
+    this.introCue = this.dramaEnabled && drama.intro !== false;
+    this.leader = null;
+    this.leadChanges = 0;
+    this.lastLeadChange = null;   // { side, time } (video time)
+    this.leaderTimeline = [];     // [videoTime, side] samples, 4 per second
 
     // Track boundaries
     this.topY = 320;
@@ -111,7 +152,7 @@ class SimulationEngine {
     for (let i = 0; i < numStages; i++) {
       const stage = stages[i];
       const tileY = this.topY + (i + 1) * stageHeight;
-      const tierMaxHP = stage.maxHP || hpTiers[i] || (12 * Math.pow(2.8, i));
+      const tierMaxHP = stage.maxHP || hpTiers[i] || (12 * DetMath.powInt(2.8, i));
       const targetNumber = stage.targetNumber || stage.maxHP || tierMaxHP;
 
       let cleanLabel = stage.label;
@@ -209,14 +250,33 @@ class SimulationEngine {
       const count = Math.min(lane.initialBalls, this.maxSimulatedBalls);
       const startY = this.topY + 35;
 
+      const radius = count === 1 ? 13 : (count > 60 ? 9.5 : (count > 25 ? 10.5 : 11.5));
+      const centerX = (lane.minX + lane.maxX) / 2;
+      // Big teams start as a tidy staggered rack (no overlapping spawn → no opening explosion)
+      const pitch = radius * 2 + 3;
+      const perRow = Math.max(1, Math.floor((lane.width * 0.84) / pitch));
+      const xMin = lane.minX + 16 + radius, xMax = lane.maxX - 16 - radius;
+
       for (let i = 0; i < count; i++) {
-        const spread = count > 1 ? ((i / (count - 1)) - 0.5) * (lane.width * 0.70) : 0;
+        let x, y;
+        if (count > 12) {
+          const row = Math.floor(i / perRow);
+          const col = i % perRow;
+          const inRow = Math.min(perRow, count - row * perRow);
+          const stagger = (row % 2) ? pitch * 0.5 : 0;
+          x = Math.max(xMin, Math.min(xMax, centerX + (col - (inRow - 1) / 2) * pitch + stagger));
+          y = startY - row * pitch * 0.88;
+        } else {
+          const spread = count > 1 ? ((i / (count - 1)) - 0.5) * (lane.width * 0.70) : 0;
+          x = centerX + spread;
+          y = startY - (i % 6) * 18;
+        }
         this.addBall(lane, {
-          x: (lane.minX + lane.maxX) / 2 + spread,
-          y: startY - (i % 6) * 18,
+          x,
+          y,
           vx: this.rng.range(-20, 20),
           vy: this.rng.range(20, 50),
-          radius: count === 1 ? 13 : (count > 60 ? 9.5 : (count > 25 ? 10.5 : 11.5))
+          radius
         });
       }
     }
@@ -240,7 +300,61 @@ class SimulationEngine {
     lane.actualBallCount = lane.balls.filter(b => !b._dead).length;
   }
 
-  update(dt = 1 / 60) {
+  // Climax slow motion: physics slows when a team is about to break its last gate, while it falls to
+  // the finish, and for a beat after the winner lands. Driven only by sim state, so headless balancing
+  // and rendered video play out identically.
+  updateTimeScale(frameDt) {
+    const N = this.numStages;
+    const L = this.lanes.left, R = this.lanes.right;
+    this.climax = !this.winner && (L.currentTier >= N - 1 || R.currentTier >= N - 1);
+    let target = 1;
+    if (this.slowMotionUsed < this.slowMotionBudget) {
+      if (!this.winner) {
+        for (const lane of [L, R]) {
+          if (lane.currentTier >= N) target = this.slowMotionScale;
+          else if (lane.currentTier === N - 1) {
+            const t = lane.tiles[N - 1];
+            if (t && t.maxHP && t.currentHP / t.maxHP < 0.22) target = this.slowMotionScale;
+          }
+        }
+      } else if (this.winnerVideoTime !== null && this.videoTime - this.winnerVideoTime < 0.8) {
+        target = this.slowMotionScale;
+      }
+    }
+    if (target < 1 && !this._tensionLogged) {
+      this._tensionLogged = true;
+      this.events.push({ time: this.videoTime, type: 'tension' });
+    }
+    const k = Math.min(1, frameDt * (target < this.timeScale ? 8 : 3.5));
+    this.timeScale += (target - this.timeScale) * k;
+    if (Math.abs(this.timeScale - 1) < 0.003) this.timeScale = 1;
+    if (this.timeScale < 0.95) this.slowMotionUsed += frameDt;
+    return this.timeScale;
+  }
+
+  // Race leader: more gates broken; on the same gate, clearly more damage on it (15% margin).
+  currentLeader() {
+    const L = this.lanes.left, R = this.lanes.right;
+    if (L.currentTier !== R.currentTier) return L.currentTier > R.currentTier ? 'left' : 'right';
+    const dmg = (lane) => { const t = lane.tiles[lane.currentTier]; return t && t.maxHP ? (t.maxHP - t.currentHP) / t.maxHP : 1; };
+    const d = dmg(L) - dmg(R);
+    return Math.abs(d) > 0.15 ? (d > 0 ? 'left' : 'right') : null;
+  }
+
+  trackLeader() {
+    const now = this.currentLeader();
+    if (now && this.leader && now !== this.leader) {
+      this.leadChanges++;
+      this.lastLeadChange = { side: now, time: this.videoTime };
+      this.events.push({ time: this.videoTime, type: 'lead', lane: now });
+    }
+    if (now) this.leader = now;
+    this.leaderTimeline.push([this.videoTime, this.leader]);
+  }
+
+  update(frameDt = 1 / 60) {
+    this.videoTime += frameDt;
+    const dt = this.slowMotion ? frameDt * this.updateTimeScale(frameDt) : frameDt;
     this.simTime += dt;
     this.frameIndex++;
 
@@ -305,9 +419,15 @@ class SimulationEngine {
     }
 
     // P0-06, P0-07, RACE-04, RACE-10: Unbiased Race Resolution at end of frame
-    this.evaluateRaceResolution(dt);
+    this.evaluateRaceResolution(frameDt);   // banner + result timing run on the video clock
+    if (this.winner && this.winnerVideoTime === null) this.winnerVideoTime = this.videoTime;
 
-    if (this.simTime >= this.durationSeconds - 0.001 || (this.totalFrames && this.frameIndex >= this.totalFrames)) {
+    if (this.dramaEnabled) {
+      if (this.frameIndex === 1 && this.introCue) this.events.push({ time: 0, type: 'intro' });
+      if (!this.winner && this.frameIndex % 15 === 0) this.trackLeader();
+    }
+
+    if (this.videoTime >= this.durationSeconds - 0.001 || (this.totalFrames && this.frameIndex >= this.totalFrames)) {
       this.isFinished = true;
     }
   }
@@ -362,7 +482,7 @@ class SimulationEngine {
             const distFromCenter = b.x - tileCenter;
             const normDist = Math.max(-1, Math.min(1, distFromCenter / halfW));
             // Subtle arcade deflector funnel: 7px pitch toward central multiplier capsule
-            const funnelDip = 7 * (1 - Math.pow(Math.abs(normDist), 1.4));
+            const funnelDip = 7 * (1 - DetMath.pow15(normDist));
             const tileTop = (tile.y - tile.height / 2) + funnelDip;
             const tileBottom = tile.y + tile.height / 2;
 
@@ -474,7 +594,7 @@ class SimulationEngine {
           const allTilesBroken = lane.tiles.every(t => !t.intact);
           if (allTilesBroken && !lane.reachedBottom) {
             lane.reachedBottom = true;
-            lane.finishedTime = this.simTime;
+            lane.finishedTime = this.videoTime;
           }
         }
       }
@@ -492,7 +612,7 @@ class SimulationEngine {
             const halfW = tile.width / 2;
             const distFromCenter = b.x - tileCenter;
             const normDist = Math.max(-1, Math.min(1, distFromCenter / halfW));
-            const funnelDip = 7 * (1 - Math.pow(Math.abs(normDist), 1.4));
+            const funnelDip = 7 * (1 - DetMath.pow15(normDist));
             const tileTop = (tile.y - tile.height / 2) + funnelDip;
 
             if (b.y + b.radius > tileTop && b.y < tile.y) {
@@ -634,9 +754,10 @@ class SimulationEngine {
 
     // 2. Audio Event
     this.events.push({
-      time: this.simTime,
+      time: this.videoTime,
       type: 'gate',
       tier: tile.index,
+      final: tile.index === this.numStages - 1,
       lane: lane.side,
       multiplier: tile.type === 'multiply'
     });
@@ -696,8 +817,8 @@ class SimulationEngine {
         type: 'shard',
         x: sx,
         y: sy,
-        vx: Math.sin(angle) * speed,
-        vy: Math.abs(Math.cos(angle) * speed * 0.75) + 60,
+        vx: DetMath.sin(angle) * speed,
+        vy: Math.abs(DetMath.cos(angle) * speed * 0.75) + 60,
         w: sw,
         h: sh,
         angle: sAngle,
@@ -721,8 +842,8 @@ class SimulationEngine {
         type: 'spark',
         x: sparkX,
         y: tile.y,
-        vx: Math.cos(angle) * spd,
-        vy: Math.sin(angle) * spd,
+        vx: DetMath.cos(angle) * spd,
+        vy: DetMath.sin(angle) * spd,
         radius: sparkRadius,
         color: (k % 2 === 0 ? '#ffffff' : (lane.accentColor || '#ffffff')),
         life: 0.55,
@@ -739,7 +860,7 @@ class SimulationEngine {
       // Spawn new marbles
       const toSpawn = targetSimulated - currentBalls;
       this.events.push({
-        time: this.simTime,
+        time: this.videoTime,
         type: 'multiplication',
         lane: lane.side,
         count: toSpawn
@@ -753,8 +874,8 @@ class SimulationEngine {
           type: 'spawn_burst',
           x: (tile.minX + tile.maxX) / 2 + this.rng.range(-tile.width * 0.3, tile.width * 0.3),
           y: tile.y,
-          vx: Math.cos(sAngle) * sSpeed,
-          vy: Math.sin(sAngle) * sSpeed,
+          vx: DetMath.cos(sAngle) * sSpeed,
+          vy: DetMath.sin(sAngle) * sSpeed,
           radius: this.rng.range(2.5, 6),
           color: lane.accentColor,
           life: 0.45,
@@ -772,8 +893,8 @@ class SimulationEngine {
         this.addBall(lane, {
           x: spawnX,
           y: spawnY,
-          vx: Math.sin(spreadAngle) * speed,
-          vy: Math.abs(Math.cos(spreadAngle) * speed) + 85,
+          vx: DetMath.sin(spreadAngle) * speed,
+          vy: Math.abs(DetMath.cos(spreadAngle) * speed) + 85,
           radius: targetSimulated > 50 ? 9.5 : (targetSimulated > 20 ? 10.5 : 11.5),
           spawnTime: this.simTime,
           sourceX: spawnX,
@@ -819,7 +940,7 @@ class SimulationEngine {
       if (this.bannerDelay > 0.85) {
         this.winnerBannerAlpha = Math.min(1.0, this.winnerBannerAlpha + dt * 2.2);
       }
-      if (this.bannerDelay > 0.85 && this.rng.random() < 0.40 && this.simTime < this.durationSeconds) {
+      if (this.bannerDelay > 0.85 && this.rng.random() < 0.40 && this.videoTime < this.durationSeconds) {
         this.spawnConfetti();
       }
       return;
@@ -873,12 +994,12 @@ class SimulationEngine {
       };
 
       this.events.push({
-        time: this.simTime,
+        time: this.videoTime,
         type: 'finish',
         winner: this.winner.side
       });
 
-    } else if (this.simTime >= this.durationSeconds - 0.001 || (this.totalFrames && this.frameIndex >= this.totalFrames)) {
+    } else if (this.videoTime >= this.durationSeconds - 0.001 || (this.totalFrames && this.frameIndex >= this.totalFrames)) {
       // P0-06, RACE-03: Race timeout resolution
       const leftTier = left.currentTier;
       const rightTier = right.currentTier;
@@ -920,7 +1041,7 @@ class SimulationEngine {
         name: isDraw ? 'DRAW' : winnerLane.name,
         color: isDraw ? '#ffffff' : winnerLane.color,
         winningScore: isDraw ? Math.round(left.exactScore) : Math.round(winnerLane.exactScore),
-        finishTime: this.simTime,
+        finishTime: this.videoTime,
         losingScore: isDraw ? Math.round(right.exactScore) : Math.round(loserLane.exactScore),
         loserName: isDraw ? 'DRAW' : loserLane.name,
         loserStuckTier: isDraw ? left.currentTier : loserLane.currentTier,
@@ -929,7 +1050,7 @@ class SimulationEngine {
       };
 
       this.events.push({
-        time: this.simTime,
+        time: this.videoTime,
         type: 'finish',
         winner: this.winner.side
       });
@@ -943,7 +1064,7 @@ class SimulationEngine {
     if (lane) lane.lastBounceTime = this.simTime;
 
     this.events.push({
-      time: this.simTime,
+      time: this.videoTime,
       type: 'bounce',
       lane: side,
       volume,

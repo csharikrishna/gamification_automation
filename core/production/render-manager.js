@@ -9,11 +9,22 @@ const crypto = require('crypto');
 const { spawn, execSync } = require('child_process');
 const puppeteer = require('puppeteer-core');
 const { AudioSynthesizer } = require('../audio/audio-mixer');
+const { PremiumAudio } = require('../audio/premium-mixer');
 
+// Measured on rendered races: ≈ -14 LUFS integrated, true peak ≤ -1.4 dBTP after AAC. The limiter runs at
+// 192 kHz so inter-sample peaks from click transients are caught before encoding.
+const AUDIO_MASTER_FILTER = 'acompressor=threshold=0.125:ratio=3:attack=4:release=120:makeup=1,loudnorm=I=-12:TP=-2:LRA=11,volume=1.6dB,aresample=192000,alimiter=limit=0.7:attack=1:release=40:level=false,aresample=48000';
+
+// CHROME_BIN wins when set (containers, servers); then the usual install locations.
 const CHROME_PATHS = [
+  process.env.CHROME_BIN,
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
   'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-  process.env.CHROME_BIN
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+  '/usr/bin/google-chrome',
+  '/usr/bin/google-chrome-stable',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 ].filter(Boolean);
 
 function findChrome() {
@@ -23,23 +34,35 @@ function findChrome() {
   throw new Error('Google Chrome executable not found. Please install Chrome or set CHROME_BIN.');
 }
 
-async function createRenderBrowser(customChromePath = null) {
+function chromeArgs() {
+  const common = [
+    '--window-size=1080,1920',
+    '--disable-background-timer-throttling',
+    '--disable-backgrounding-occluded-windows',
+    '--disable-renderer-backgrounding',
+    '--font-render-hinting=none'          // identical glyph shapes across machines
+  ];
+  if (process.platform === 'win32') {
+    return common.concat(['--disable-gpu-sandbox', '--use-gl=angle', '--use-angle=d3d11', '--enable-gpu-rasterization', '--enable-zero-copy']);
+  }
+  // Linux servers/containers: no GPU, small /dev/shm, the container is the sandbox
+  return common.concat(['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu']);
+}
+
+// handleSignals=false: the caller (a long-running worker) owns shutdown, so Puppeteer must not close
+// Chrome on SIGTERM/SIGINT — the video in progress has to finish first.
+async function createRenderBrowser(customChromePath = null, { handleSignals = true } = {}) {
   const chromePath = customChromePath || findChrome();
   return await puppeteer.launch({
     executablePath: chromePath,
+    handleSIGINT: handleSignals,
+    handleSIGTERM: handleSignals,
+    handleSIGHUP: handleSignals,
     headless: 'new',
-    protocolTimeout: 300000,
-    args: [
-      '--window-size=1080,1920',
-      '--disable-gpu-sandbox',
-      '--use-gl=angle',
-      '--use-angle=d3d11',
-      '--enable-gpu-rasterization',
-      '--enable-zero-copy',
-      '--disable-background-timer-throttling',
-      '--disable-backgrounding-occluded-windows',
-      '--disable-renderer-backgrounding'
-    ]
+    // The whole video is drawn inside one browser call; on CPU-only servers a 40 s video can take
+    // well over 5 minutes, so allow up to an hour before Puppeteer gives up.
+    protocolTimeout: 60 * 60 * 1000,
+    args: chromeArgs()
   });
 }
 
@@ -61,11 +84,14 @@ function detectNvenc() {
       _nvencReason = 'h264_nvenc not supported by current FFmpeg build';
       return false;
     }
-    // Verify hardware encoding actually succeeds with a real hardware capability probe
-    execSync('ffmpeg -y -f lavfi -i color=c=black:s=64x64:d=0.04 -c:v h264_nvenc -f null -', {
+    // Verify hardware encoding actually succeeds with a real hardware capability probe.
+    // A cold GPU on a busy machine can take several seconds to open a session, so allow time and
+    // retry once; a spurious failure would silently drop a long-running worker to CPU encoding.
+    const probe = () => execSync('ffmpeg -y -f lavfi -i color=c=black:s=256x256:d=0.04 -c:v h264_nvenc -f null -', {
       stdio: 'ignore',
-      timeout: 3000
+      timeout: 20000
     });
+    try { probe(); } catch (first) { probe(); }
     _nvencAvailable = true;
     _nvencReason = 'NVIDIA GPU Accelerated (h264_nvenc verified by hardware probe)';
   } catch (e) {
@@ -134,12 +160,36 @@ async function renderVideo(options = {}) {
   const tempVideoMp4 = path.join(outputDir, `temp_${Date.now()}_${Math.random().toString(36).substring(2, 6)}_video.mp4`);
   const tempWavPath = path.join(outputDir, `temp_${Date.now()}_${Math.random().toString(36).substring(2, 6)}_audio.wav`);
 
-  const useNvenc = !options.noGpu && detectNvenc();
-  const targetBitrate = options.bitrate || '8M';
-  const maxBitrate = options.maxrate || '12M';
+  // Encoder. Default is x264 (CPU): measured against a lossless master it gives the same visual quality
+  // as the GPU encoder at less than half the file size (CRF 20 medium/animation ≈ VMAF 96, ~5 Mbps vs
+  // NVENC ~11 Mbps), and it keeps up with Chrome's frame rate on a multi-core CPU. VIDEO_ENCODER=nvenc
+  // trades size for speed on an NVIDIA machine; 'auto' uses NVENC when present.
+  const encoderPref = String(options.encoder || process.env.VIDEO_ENCODER || 'x264').toLowerCase();
+  const useNvenc = !options.noGpu && (encoderPref === 'nvenc' || encoderPref === 'auto') && detectNvenc();
+  if (!useNvenc && encoderPref === 'x264') _nvencReason = 'x264 selected (smaller files at equal quality; VIDEO_ENCODER=nvenc for GPU)';
+  const num = (v, d) => (v === undefined || v === null || v === '' ? d : String(v));
+  const fpsOut = config.fps || 60;
+  const gop = String(fpsOut * 2);                                    // keyframe every 2 s: clean seeking/preview
+  const x264Tune = String(options.tune || process.env.VIDEO_TUNE || 'animation');
+  const x264Params = options.x264Params || process.env.VIDEO_X264_PARAMS || '';
   const encoderArgs = useNvenc
-    ? ['-c:v', 'h264_nvenc', '-preset', 'p4', '-rc', 'vbr', '-cq', String(options.cq || 23), '-b:v', targetBitrate, '-maxrate', maxBitrate, '-bufsize', '16M', '-spatial_aq', '1', '-temporal_aq', '1']
-    : ['-c:v', 'libx264', '-preset', 'fast', '-crf', String(options.crf || 22)];
+    ? ['-c:v', 'h264_nvenc', '-preset', 'p7', '-tune', 'hq', '-multipass', 'fullres', '-rc', 'vbr',
+       '-cq', num(options.cq ?? process.env.VIDEO_CQ, 26), '-b:v', '0', '-maxrate', options.maxrate || '10M', '-bufsize', '20M',
+       '-rc-lookahead', '32', '-bf', '3', '-b_ref_mode', 'middle', '-spatial_aq', '1', '-temporal_aq', '1',
+       '-profile:v', 'high', '-g', gop]
+    : ['-c:v', 'libx264', '-preset', options.preset || process.env.VIDEO_PRESET || 'medium',
+       ...(x264Tune && x264Tune !== 'none' ? ['-tune', x264Tune] : []),
+       '-crf', num(options.crf ?? process.env.VIDEO_CRF, 20), '-maxrate', options.maxrate || '12M', '-bufsize', '24M',
+       ...(x264Params ? ['-x264-params', x264Params] : []),
+       '-profile:v', 'high', '-level', '4.2', '-g', gop];
+  // Frames travel from Chrome as JPEG (canvas.toBlob at `quality`). Raw RGBA was measured as an
+  // alternative: 8 MB per frame takes 36–370 ms to leave Chrome (fetch or WebSocket) against ~13 ms for
+  // the JPEG encode, so it made renders ~10× slower.
+  const inputArgs = ['-f', 'image2pipe', '-vcodec', 'mjpeg', '-r', String(fpsOut), '-i', 'pipe:0'];
+  // Canvas JPEGs are full-range BT.601; publish standard limited-range BT.709 with matching tags so
+  // YouTube/Instagram transcoders and phone players show the exact colours (no washed-out/crushed look).
+  const colorArgs = ['-vf', 'scale=in_range=pc:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709:flags=bicubic+accurate_rnd+full_chroma_int,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709',
+    '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv'];
 
   console.log('='.repeat(65));
   console.log(`🎬 BURSTPOINT 1080x1920 UNIVERSAL VIDEO RENDERER`);
@@ -147,7 +197,7 @@ async function renderVideo(options = {}) {
   console.log(`Game Mode: ${config.gameType || config.type || 'multi_race'}`);
   console.log(`Title:     ${config.title}`);
   console.log(`Duration:  ${clipDuration.toFixed(2)}s (${totalFrames} frames @ ${config.fps || 60} FPS, start: ${clipStartTime}s)`);
-  console.log(`Encoder:   ${useNvenc ? 'NVIDIA GPU Accelerated (h264_nvenc)' : 'CPU Software (libx264 fallback)'}`);
+  console.log(`Encoder:   ${useNvenc ? 'NVIDIA GPU (h264_nvenc)' : 'CPU x264'}`);
   if (!useNvenc) console.log(`Fallback Reason: ${_nvencReason}`);
   console.log(`Output:    ${finalMp4Path}`);
   console.log('='.repeat(65));
@@ -156,18 +206,19 @@ async function renderVideo(options = {}) {
 
   const ffmpegVideoProc = spawn('ffmpeg', [
     '-y',
-    '-f', 'image2pipe',
-    '-vcodec', 'mjpeg',
-    '-r', String(config.fps || 60),
-    '-i', 'pipe:0',
+    ...inputArgs,
+    ...colorArgs,
     ...encoderArgs,
-    '-pix_fmt', 'yuv420p',
     tempVideoMp4
-  ]);
+  ], {
+    // Own process group on Linux/macOS so a terminal Ctrl+C reaches only the worker, which then lets
+    // this video finish. If the worker dies, ffmpeg still exits when its stdin pipe closes.
+    detached: options.handleSignals === false && process.platform !== 'win32'
+  });
 
   let ffmpegStderr = '';
   ffmpegVideoProc.stderr.on('data', chunk => {
-    ffmpegStderr += chunk.toString();
+    ffmpegStderr = (ffmpegStderr + chunk.toString()).slice(-16000);   // bounded: long renders log a lot
   });
 
   // Guard against EPIPE when FFmpeg terminates prematurely
@@ -180,6 +231,9 @@ async function renderVideo(options = {}) {
     });
     ffmpegVideoProc.on('error', err => reject(new Error(`FFmpeg spawn error: ${err.message}`)));
   });
+  // If frame generation fails first, this rejects after cleanup kills ffmpeg; nobody awaits it then,
+  // and an unhandled rejection would crash a long-running worker.
+  ffmpegVideoClosed.catch(() => {});
 
   let browser = options.browser || null;
   const ownsBrowser = !options.browser;
@@ -199,8 +253,12 @@ async function renderVideo(options = {}) {
     cleanupAll();
     process.exit(1);
   };
-  process.on('SIGINT', onSignal);
-  process.on('SIGTERM', onSignal);
+  // Long-running workers handle signals themselves (finish the current video, then exit)
+  const handleSignals = options.handleSignals !== false;
+  if (handleSignals) {
+    process.on('SIGINT', onSignal);
+    process.on('SIGTERM', onSignal);
+  }
   const rootDir = path.resolve(__dirname, '../../');
 
   try {
@@ -257,7 +315,8 @@ async function renderVideo(options = {}) {
             '.html': 'text/html',
             '.js': 'application/javascript',
             '.json': 'application/json',
-            '.css': 'text/css'
+            '.css': 'text/css',
+            '.woff2': 'font/woff2'
           };
           res.writeHead(200, { 'Content-Type': mimeTypes[ext] || 'text/plain' });
           fs.createReadStream(filePath).pipe(res);
@@ -278,7 +337,7 @@ async function renderVideo(options = {}) {
     const startTime = Date.now();
 
     if (!browser) {
-      browser = await createRenderBrowser(chromePath);
+      browser = await createRenderBrowser(chromePath, { handleSignals });
     }
 
     page = await browser.newPage();
@@ -292,6 +351,11 @@ async function renderVideo(options = {}) {
     const endFrameStream = startStage('frame_stream');
     // Run deterministic frame generation in browser via GameManager with bounded backpressure streaming
     await page.evaluate(async (simConfig, jpegQuality, clipStartSec, clipDurationSec, renderTheme) => {
+      // Bundled Inter must be ready before frame 1, or early frames fall back to a system font
+      if (document.fonts && document.fonts.load) {
+        await Promise.all(['400', '700', '800', '900'].map(wt => document.fonts.load(`${wt} 48px Inter`, 'AZaz09×+·—')));
+        await document.fonts.ready;
+      }
       const canvas = document.createElement('canvas');
       canvas.width = 1080;
       canvas.height = 1920;
@@ -361,15 +425,22 @@ async function renderVideo(options = {}) {
         time: (e.time !== undefined ? e.time : (e.t !== undefined ? e.t : 0)) - clipStartTime
       })).filter(e => e.time >= 0 && e.time <= clipDuration);
 
-      const synth = new AudioSynthesizer(44100);
-      synth.generateWav(audioEvents, clipDuration, tempWavPath);
+      // Games declare their mix in the manifest: audio: 'premium' → modelled impacts, music bed, room
+      let audioKind = 'classic';
+      try { const m = require('../engine/registry').GameRegistry.get(config.gameType); if (m && m.audio === 'premium') audioKind = 'premium'; } catch (e) {}
+      const synth = audioKind === 'premium' ? new PremiumAudio(48000) : new AudioSynthesizer(44100);
+      synth.generateWav(audioEvents, clipDuration, tempWavPath, (config.audio && typeof config.audio === 'object') ? config.audio : {});
       endAudio();
 
       const endMux = startStage('video_mux_and_finalize');
       console.log('🎞️  Muxing video + audio into final MP4 (atomic staging)...');
       const atomicFinalPath = `${finalMp4Path}.${Date.now()}.atomic.tmp.mp4`;
       try {
-        execSync(`ffmpeg -y -i "${tempVideoMp4}" -i "${tempWavPath}" -c:v copy -c:a aac -b:a 192k -shortest "${atomicFinalPath}"`, { stdio: 'pipe' });
+        // Platform-ready loudness: gentle bus compression, then EBU R128 normalisation to ~-14 LUFS with a
+        // -1.5 dBTP ceiling (Shorts/Reels play at about -14; the raw mix sits near -25 with clicky peaks).
+        const audioFilter = options.audioFilter !== undefined ? options.audioFilter : AUDIO_MASTER_FILTER;
+        const af = audioFilter ? `-af "${audioFilter}" ` : '';
+        execSync(`ffmpeg -y -i "${tempVideoMp4}" -i "${tempWavPath}" -c:v copy ${af}-c:a aac -b:a 160k -shortest -movflags +faststart "${atomicFinalPath}"`, { stdio: 'pipe' });
         if (fs.existsSync(finalMp4Path)) fs.unlinkSync(finalMp4Path);
         fs.copyFileSync(atomicFinalPath, finalMp4Path);
       } finally {
@@ -390,7 +461,7 @@ async function renderVideo(options = {}) {
     console.log('='.repeat(65));
     console.log(`🎉 VIDEO RENDERED SUCCESSFULLY in ${renderTimeSec}s!`);
     console.log(`📁 File: ${finalMp4Path} (${fileSizeMb} MB)`);
-    console.log(`Encoder: ${useNvenc ? 'h264_nvenc (NVIDIA GPU)' : 'libx264 (CPU software fallback)'}`);
+    console.log(`Encoder: ${useNvenc ? 'h264_nvenc (NVIDIA GPU)' : 'libx264 (CPU)'}`);
     console.log(`Resolution: 1080x1920 | ${(config.fps || 60).toFixed(2)} FPS | YouTube Shorts Optimized`);
     console.log('='.repeat(65));
 
@@ -419,6 +490,12 @@ async function renderVideo(options = {}) {
       }
     };
   } finally {
+    // A render that failed mid-stream leaves ffmpeg waiting on stdin forever: stop it
+    if (ffmpegVideoProc.exitCode === null && ffmpegVideoProc.signalCode === null) {
+      try { ffmpegVideoProc.stdin.destroy(); } catch (e) {}
+      try { ffmpegVideoProc.kill('SIGKILL'); } catch (e) {}
+      await new Promise(r => { ffmpegVideoProc.once('close', r); setTimeout(r, 3000); });
+    }
     process.removeListener('SIGINT', onSignal);
     process.removeListener('SIGTERM', onSignal);
     if (page && !page.isClosed()) {

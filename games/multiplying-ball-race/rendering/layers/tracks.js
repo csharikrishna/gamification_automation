@@ -17,6 +17,13 @@ function hexToRgba(hex, alpha = 1.0) {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
+// Opaque light tint: `amount` of the colour over white
+function tintOnWhite(hex, amount) {
+  const c = String(hex || '').replace('#', '');
+  const ch = (i) => Math.round(255 + ((parseInt(c.slice(i, i + 2), 16) || 0) - 255) * amount);
+  return `rgb(${ch(0)}, ${ch(2)}, ${ch(4)})`;
+}
+
 function drawTracks(renderer, engine) {
   const ctx = renderer.ctx;
   const topY = engine.topY;
@@ -37,7 +44,10 @@ function drawTracks(renderer, engine) {
       accentColor: isCustom ? (lane.accentColor || lane.color) : baseTok.accentColor,
       borderColor: isCustom ? hexToRgba(lane.color, 0.35) : baseTok.borderColor,
       glowColor: isCustom ? (lane.glowColor || hexToRgba(lane.color, 0.25)) : baseTok.glowColor,
-      subtleBg: baseTok.subtleBg || (isDark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(15, 23, 42, 0.03)')
+      // Custom team colours get their own tints (theme tints are purple/green)
+      trackBgLeader: (isCustom && !isDark) ? tintOnWhite(lane.color, 0.06) : baseTok.trackBgLeader,
+      subtleBg: isCustom ? hexToRgba(lane.color, isDark ? 0.05 : 0.06)
+        : (baseTok.subtleBg || (isDark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(15, 23, 42, 0.03)'))
     };
     const isLeader = renderer.checkRaceLeader(lane, otherLane);
     const isWinner = engine.winner && engine.winner.side === side;

@@ -49,8 +49,9 @@ function drawHeader(renderer, engine) {
   const tok = renderer.getThemeTokens();
   const t = engine.simTime;
 
-  // 1. Base Header Background (Height 180px)
-  const headerH = 180;
+  // 1. Base Header Background (clean: 250px phone-readable header; legacy: 180px)
+  const isLegacyHeader = !!(engine.config && engine.config.presentation && engine.config.presentation.header === 'legacy');
+  const headerH = isLegacyHeader ? 180 : (renderer.headerHeight || 250);
   ctx.save();
   const headerGrad = ctx.createLinearGradient(0, 0, 0, headerH);
   headerGrad.addColorStop(0, tok.header.gradStops[0]);
@@ -67,7 +68,15 @@ function drawHeader(renderer, engine) {
   ctx.stroke();
   ctx.restore();
 
-  // 2. State Progression Timing (Connected Presentation States)
+  // 2. Clean header (default): question, live counts, rule/result line and gate tracker.
+  //    The legacy intro card + scorecards remain available with config.presentation.header = 'legacy'.
+  const headerStyle = (engine.config && engine.config.presentation && engine.config.presentation.header) || 'clean';
+  if (headerStyle !== 'legacy') {
+    drawCleanHeader(renderer, engine);
+    return;
+  }
+
+  // Legacy State Progression Timing (Connected Presentation States)
   // State A (Opening Match Intro): t < 1.4s (full), 1.4s to 1.8s (dissolve out)
   // State B (Live Scoreboard): 1.4s to 1.8s (dissolve in), t >= 1.8s (full)
   const introFadeStart = 1.4;
@@ -82,6 +91,195 @@ function drawHeader(renderer, engine) {
     const liveAlpha = t >= introEnd ? 1.0 : Math.min(1.0, (t - introFadeStart) / (introEnd - introFadeStart));
     drawLiveHeader(renderer, engine, liveAlpha);
   }
+}
+
+// =========================================================================
+// CLEAN HEADER — minimal broadcast header (default)
+// Everything shown is live race state: the question, each team's real marble count,
+// how many gates each team has broken (the current gate fills as its HP drops),
+// and the rule that decides the race — which turns into the result at the end.
+// =========================================================================
+const CLEAN_FONT = '"Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+
+function cleanLaneColor(renderer, lane) {
+  const tok = renderer.getThemeTokens();
+  const themeLane = tok.lanes && tok.lanes[lane.side];
+  return (themeLane && isDefaultThemeColor(lane.color)) ? themeLane.color : (lane.color || (themeLane && themeLane.color) || '#ffffff');
+}
+
+function fitFont(ctx, text, weight, maxSize, minSize, maxWidth) {
+  let size = maxSize;
+  ctx.font = `${weight} ${size}px ${CLEAN_FONT}`;
+  while (size > minSize && ctx.measureText(text).width > maxWidth) {
+    size -= 1;
+    ctx.font = `${weight} ${size}px ${CLEAN_FONT}`;
+  }
+  return size;
+}
+
+function drawCleanHeader(renderer, engine) {
+  const ctx = renderer.ctx;
+  const w = renderer.width;
+  const tok = renderer.getThemeTokens();
+  const isDark = renderer.isDark ?? true;
+  const left = engine.lanes.left;
+  const right = engine.lanes.right;
+  const totalGates = engine.numStages || (left.tiles ? left.tiles.length : 6);
+  const textMain = isDark ? '#f3f5f8' : '#11141a';
+  const textMuted = isDark ? 'rgba(255, 255, 255, 0.55)' : '#6b7280';
+
+  const winner = engine.winner;
+  const isDraw = !!(winner && (winner.isDraw || winner.side === 'draw'));
+  const leftLeads = winner ? (!isDraw && winner.side === 'left') : checkRaceLeader(left, right);
+  const rightLeads = winner ? (!isDraw && winner.side === 'right') : checkRaceLeader(right, left);
+
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  // 1. The question
+  const title = (engine.config.title || '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '').replace(/\s+/g, ' ').trim();
+  if (title) {
+    fitFont(ctx, title, 850, 48, 28, w - 70);
+    ctx.fillStyle = textMain;
+    ctx.fillText(title, w / 2, 48);
+  }
+
+  // 2. Rule line → result line once the race is decided
+  let ruleText = `FIRST THROUGH ALL ${totalGates} GATES WINS`;
+  let ruleColor = textMuted;
+  if (winner) {
+    const winLane = winner.side === 'left' ? left : right;
+    if (isDraw) ruleText = 'DEAD HEAT';
+    else if (winner.isTimeout) {
+      // Mirror the engine's timeout tiebreak order: gates broken → damage on current gate → marbles
+      const loseLane = winLane === left ? right : left;
+      const wt = winLane.currentTier || 0, lt = loseLane.currentTier || 0;
+      const wTile = winLane.tiles && winLane.tiles[wt], lTile = loseLane.tiles && loseLane.tiles[lt];
+      const wDmg = wTile && wTile.maxHP ? wTile.maxHP - wTile.currentHP : 0;
+      const lDmg = lTile && lTile.maxHP ? lTile.maxHP - lTile.currentHP : 0;
+      const reason = wt !== lt ? 'FURTHEST THROUGH THE GATES' : (wDmg !== lDmg ? `MORE DAMAGE ON GATE ${wt + 1}` : 'MORE MARBLES');
+      ruleText = `${winLane.name} WINS · ${reason}`;
+    }
+    else ruleText = `${winLane.name} WINS · THROUGH ALL ${totalGates} GATES FIRST`;
+    ruleColor = isDraw ? textMain : cleanLaneColor(renderer, winLane);
+  }
+  // Climax: someone is on the last gate — the rule line becomes the call
+  const lastGate = !winner && !!engine.climax;
+  if (lastGate) {
+    ruleText = 'LAST GATE!';
+    ruleColor = isDark ? '#ffb020' : '#d97706';
+  }
+  // Lead change: for ~1.6 s the rule line names the new leader
+  const tNow = engine.videoTime ?? engine.simTime;
+  const lc = engine.lastLeadChange;
+  const leadAge = lc ? tNow - lc.time : Infinity;
+  const leadLine = !winner && !lastGate && leadAge < 1.6 && engine.lanes[lc.side];
+  if (leadLine) {
+    const ll = engine.lanes[lc.side];
+    ruleText = `${String(ll.name || '').toUpperCase()} TAKES THE LEAD`;
+    ruleColor = cleanLaneColor(renderer, ll);
+  }
+  const ruleSize = winner ? 32 : (lastGate ? 36 : (leadLine ? 30 : 24));
+  fitFont(ctx, ruleText, winner || lastGate || leadLine ? 900 : 700, ruleSize, 14, w - 90);
+  if ('letterSpacing' in ctx) ctx.letterSpacing = winner ? '1px' : (lastGate ? '4px' : '2px');
+  ctx.fillStyle = ruleColor;
+  if (lastGate || leadLine) {
+    const beat = lastGate
+      ? 1 + 0.06 * Math.max(0, Math.sin(tNow * 9))
+      : 1 + 0.18 * Math.max(0, 1 - leadAge / 0.25);       // quick pop when the lead flips
+    ctx.save();
+    ctx.translate(w / 2, 96);
+    ctx.scale(beat, beat);
+    ctx.fillText(ruleText, 0, 0);
+    ctx.restore();
+  } else {
+    ctx.fillText(ruleText, w / 2, 96);
+  }
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+
+  // 3. Live marble counts (trailing team dimmed so the leader reads at a glance)
+  for (const [lane, leads, other] of [[left, leftLeads, rightLeads], [right, rightLeads, leftLeads]]) {
+    const cx = (renderer.worldTx || 0) + ((lane.minX + lane.maxX) / 2) * (renderer.worldScale || 1);
+    const color = cleanLaneColor(renderer, lane);
+    const count = lane.balls ? lane.balls.length : 0;
+    const dim = other && !leads;
+    ctx.globalAlpha = dim ? (isDark ? 0.5 : 0.62) : 1;
+    ctx.fillStyle = color;
+    const pop = Math.min(1.25, Math.max(1, lane.scoreScale || 1));
+    ctx.save();
+    ctx.translate(cx, 164);
+    ctx.scale(pop, pop);
+    const countText = count.toLocaleString();
+    fitFont(ctx, countText, 900, 86, 44, 260);
+    ctx.fillText(countText, 0, 0);
+    // A marble next to the number: the count is marbles
+    const mr = 15;
+    const mx = -ctx.measureText(countText).width / 2 - mr - 12;
+    const mg = ctx.createRadialGradient(mx - mr * 0.35, 2 - mr * 0.4, 1, mx, 2, mr);
+    mg.addColorStop(0, '#ffffff');
+    mg.addColorStop(0.35, color);
+    mg.addColorStop(1, hexToRgba(color, 0.75));
+    ctx.beginPath();
+    ctx.arc(mx, 2, mr, 0, Math.PI * 2);
+    ctx.fillStyle = mg;
+    ctx.fill();
+    ctx.restore();
+    ctx.globalAlpha = 1;
+
+    const startBalls = lane.initialBalls ?? 1;
+    // Team names sit above each lane (story layer) unless switched off; then the caption carries them
+    const namesInLanes = !(engine.config.presentation && engine.config.presentation.laneNames === false);
+    const caption = namesInLanes
+      ? `STARTS WITH ${startBalls.toLocaleString()}`
+      : `${(lane.name || '').toUpperCase()} · STARTS WITH ${startBalls.toLocaleString()}`;
+    fitFont(ctx, caption, 750, 22, 12, 360);
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '1.5px';
+    ctx.fillStyle = textMuted;
+    ctx.fillText(caption, cx, 224);
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+  }
+
+  // 4. Gate tracker: one row of pips per team. Broken gates are solid; the current gate fills with damage.
+  const pip = 24, gap = 8;
+  const rowW = totalGates * pip + (totalGates - 1) * gap;
+  const x0 = w / 2 - rowW / 2;
+  ctx.fillStyle = textMuted;
+  ctx.font = `750 16px ${CLEAN_FONT}`;
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '2px';
+  ctx.fillText('GATES', w / 2, 134);
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+  [[left, 164], [right, 198]].forEach(([lane, y]) => {
+    const color = cleanLaneColor(renderer, lane);
+    for (let i = 0; i < totalGates; i++) {
+      const px = x0 + i * (pip + gap);
+      const tile = lane.tiles && lane.tiles[i];
+      const broken = i < (lane.currentTier || 0) || (tile && !tile.intact);
+      ctx.beginPath();
+      ctx.roundRect(px, y - pip / 2, pip, pip, 6);
+      ctx.fillStyle = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.08)';
+      ctx.fill();
+      if (broken) {
+        ctx.fillStyle = color;
+        ctx.fill();
+      } else if (i === (lane.currentTier || 0) && tile && tile.maxHP) {
+        const dmg = Math.max(0, Math.min(1, (tile.maxHP - tile.currentHP) / tile.maxHP));
+        if (dmg > 0) {
+          ctx.save();
+          ctx.clip();
+          ctx.fillStyle = color;
+          ctx.globalAlpha = 0.85;
+          ctx.fillRect(px, y + pip / 2 - pip * dmg, pip, pip * dmg);
+          ctx.restore();
+        }
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+    }
+  });
+
+  ctx.restore();
 }
 
 // =========================================================================

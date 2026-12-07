@@ -1,105 +1,101 @@
-# 🚀 Burstpoint — AI Physics Simulation & Automated Shorts Engine
+# Burstpoint — automated physics Shorts factory
 
-An end-to-end automated production engine that pairs an **AI Director Model** with **multiple viral physics environments** to formulate, simulate, and render unique vertical (1080×1920 60 FPS) videos every day for YouTube Shorts, TikTok, and Instagram Reels.
+Burstpoint makes vertical 1080×1920 / 60 fps physics-race videos for YouTube Shorts and Instagram Reels
+with no one at the keyboard. Gemini invents the matchups, a balancer makes the real physics produce
+the planned winner and drama, every video gets its own look, and finished videos and post text go
+to Google Drive.
 
----
-
-## 🎮 4 Distinct Physics Environments & Game Modes
-
-### 1. ⚡ Multiplier Ball Cascade Race (`multi_race`)
-- **Premise:** Split-lane competition (Underdog exponential growth vs Linear lead).
-- **Physics:** Gravity, wall bouncing, pachinko deflection pins, glowing multiplier gates (`×3`, `+2`, `-20`).
-- **Hook:** Dynamic live score counters that punch up with spring scale animation when new balls spawn.
-
-### 2. 🎰 Mega Plinko 1,000× Jackpot Pyramid (`mega_plinko`)
-- **Premise:** 200–500 balls dropped from a top funnel down a 14-tier triangle peg pyramid.
-- **Physics:** Elastic restitution bouncing through hundreds of pachinko pins into bottom multiplier bins (`[ 1000× | 100× | 25× | 5× | 1× | 0.2× | 1× | 5× | 25× | 100× | 1000× ]`).
-- **Hook:** Golden screen flash, explosive particle burst, and celebration chimes whenever a marble lands in the golden 1,000× slot.
-
-### 3. 👑 Sumo Battle Royale Arena (`sumo_arena`)
-- **Premise:** 32–50 colored marbles or team tokens inside a circular shrinking neon arena.
-- **Physics:** 2D elastic momentum collision impulse. Balls knock each other off the rim into the dark void.
-- **Hook:** Live alive counter (`18 / 32 ALIVE`), kill feed notifications (`💀 TITAN GOLD ELIMINATED`), dramatic slow-mo 1v1 showdown, and Sole Survivor trophy ceremony.
-
-### 4. 💥 Neon Brick Breaker Swarm (`brick_breaker`)
-- **Premise:** 300 glowing physics balls fired upwards into a wall of high-HP numbered neon bricks (`25`, `50`, `100`, `250`).
-- **Physics:** High-speed continuous ricochet with ASMR audio feedback.
-- **Hook:** Bricks shatter into neon crystal shards upon reaching 0 HP. Giant board clearance percentage meter (`88% CLEARED`).
+The flagship game, **[Multiplying Ball Race](games/multiplying-ball-race/README.md)**, is finished and
+**locked at v1.0.0**.
 
 ---
 
-## 🤖 The AI Director Model (`src/ai_director.js`)
+## Quick start
 
-The **AI Director** acts as the automated showrunner:
-1. **Daily Formulation:** Devises new concepts every day, cycling game modes, physics constants, viewer prompts, and color palettes.
-2. **Psychological Hooks:** Generates high-retention questions ("Pick your color before second 3!", "Can 1 underdog beat 500?").
-3. **Automated Publishing Package:** Creates optimized YouTube Shorts titles with emojis, algorithm-targeted descriptions, pinned comment prompts, and tags.
-4. **Dual-AI Architecture:**
-   - Supports Google Gemini API (`GEMINI_API_KEY`) for open-ended LLM creativity.
-   - Built-in **Autonomous Combinatorial Engine** that guarantees 100% offline reliability with thousands of unique permutations.
+Needs Node 22+, ffmpeg and Chrome/Chromium, or just Docker.
 
----
-
-## 📁 Project Structure
-
-```
-Gamification/
-├── index.html                   # Unified Interactive Web Studio & Live Simulator
-├── auto_daily.js                # AI Director Daily Automated Production Runner
-├── render.js                    # Universal 1080×1920 60FPS Video Renderer (Puppeteer + FFmpeg)
-├── generate_scenarios.js        # Procedural variation generator for mass batching
-├── pipeline.js                  # Batch video pipeline
-├── src/
-│   ├── ai_director.js           # AI Director (LLM + autonomous creative brain)
-│   ├── game_manager.js          # Universal game factory & adapter
-│   ├── engine.js                # Multiplier race physics engine
-│   ├── renderer.js              # Multiplier race canvas renderer
-│   ├── sound.js                 # Web Audio API real-time synthesizer
-│   ├── audio_generator.js       # 44.1kHz stereo audio synthesizer for headless MP4
-│   └── games/
-│       ├── mega_plinko.js       # Plinko 1,000× jackpot pyramid environment
-│       ├── sumo_arena.js        # Battle Royale sumo arena environment
-│       └── brick_breaker.js     # Neon brick breaker swarm demolition environment
-├── configs/                     # Game configurations & presets
-├── daily_queue/                 # Automated daily outputs organized by YYYY-MM-DD
-└── output/                      # Rendered 1080×1920 MP4 videos & metadata JSON files
-```
-
----
-
-## ⚡ Quick Start & Commands
-
-### 1. Launch the Interactive Studio
 ```bash
-npm start
-# Opens http://localhost:8080
-```
-- Switch between all 4 game environments with one click.
-- Click **"🤖 AI Director: Formulate New Game"** to have the AI invent a brand new game live in your browser.
-- Record `.webm` / `.mp4` directly from the browser.
+npm install
+cp .env.example .env            # set GEMINI_API_KEY (and the Google Drive keys to upload)
 
-### 2. Run Daily Automation (Simulate & Render Today's Video)
-```bash
-npm run daily
-# or: node auto_daily.js
-```
-The AI Director:
-1. Formulates today's unique game concept & rules.
-2. Sets up the physics environment.
-3. Renders the 1080×1920 60 FPS MP4 video with synced audio.
-4. Saves everything to `daily_queue/YYYY-MM-DD/`.
-5. Updates the master `calendar_schedule.json`.
+npm run produce:plan            # plan 3 videos without rendering — a 1-minute sanity check
+npm run produce:local           # make videos into output/production/ (no upload)
+npm run produce                 # run forever with Drive upload; Ctrl+C finishes the current video
 
-### 3. Generate a Full Week of Daily Videos
-```bash
-npm run daily:week
-# or: node auto_daily.js --days 7
+docker compose up -d --build    # the same worker, unattended, on any Linux machine
 ```
 
-### 4. Render Specific Presets Directly
-```bash
-npm run render          # Multiplier Underdog Race
-npm run render:sumo     # Sumo Battle Royale
-npm run render:plinko   # 1,000× Plinko Jackpot
-npm run render:brick    # Neon Brick Breaker
+Full runbook (setup, Drive auth, cloud, failures, growth advice):
+**[docs/operations/PRODUCTION.md](docs/operations/PRODUCTION.md)**
+
+## Steering the channel (no code)
+
+| File | Controls |
+|---|---|
+| [config/idea-instructions.md](config/idea-instructions.md) | The creative brief Gemini follows: audience, tone, matchup styles |
+| [config/content-policy.json](config/content-policy.json) | Real-people rules, blocked topics and words, disclaimers |
+| [config/palettes.json](config/palettes.json) | Team colours and colour-spacing rules |
+| [config/branding.json](config/branding.json) | Channel handle and end-card wording |
+| `.env` | Keys, race length, rematch gap, upload on/off, video quality (see [.env.example](.env.example)) |
+
+## Repository map
+
 ```
+config/                 settings you edit (brief, policy, palettes, branding) — read every video
+games/                  one self-contained folder per game (manifest.js + adapter + engine + rendering)
+  multiplying-ball-race/   🔒 flagship, locked v1.0.0 — README, CHANGELOG, LOCK.json
+core/                   shared engine code
+  ai-director/             Gemini client, idea history, content policy, variation (winner/look)
+  production/              render manager (headless Chrome → ffmpeg), media checks
+  audio/                   procedural sound mixer and mastering
+  publishing/              Google Drive upload, scheduler
+  contracts/  engine/      GameAdapter contract, game registry
+scripts/                production-worker.js (the factory), game-lock.js, drive-auth.js, healthcheck.js
+  legacy/                  older daily/batch pipelines (npm run daily / batch / generate)
+configs/                scenario files for manual renders and tests (gameType picks the game)
+test/                   test suites and the 12-point render qualification
+docs/                   operations runbook, architecture, future games, history
+index.html              studio page and headless render page (game scripts synced from manifests)
+render.js               render one scenario: node render.js --config configs/<file>.json
+orchestrator/  src/     older pipeline and backward-compatibility shims (used by the studio and tests)
+external/               third-party upstream code used by prototype games
+assets/fonts/           bundled Inter font (OFL) so text renders identically everywhere
+output/                 generated only, git-ignored: production/, samples/, archive/
+data/                   factory memory, git-ignored: history.jsonl, idea-queue.jsonl, heartbeat
+```
+
+`config/` holds settings you edit; `configs/` holds scenario files.
+
+## Games
+
+| Game | Folder | Status |
+|---|---|---|
+| Multiplying Ball Race | `games/multiplying-ball-race/` | 🔒 **Locked v1.0.0**, runs the factory |
+| Mob Multiplier Rush | `games/mob-multiplier-rush/` | Active (manual renders) |
+| Suika Fruit Merge, Knife Hit | `games/suika-game/`, `games/knife-hit/` | Adapted |
+| Canvas Arcade Tetris | `games/canvas-arcade/` | Shelved |
+| Mega Plinko, Sumo, Neon Brick Breaker, Marble Run | `games/*` | Prototypes |
+
+- Adding a game: [docs/architecture/GAME_PLUGINS.md](docs/architecture/GAME_PLUGINS.md).
+- Next game ideas on the same engine: [docs/architecture/FUTURE_GAMES.md](docs/architecture/FUTURE_GAMES.md). Game #2 design: [docs/games/RING_ESCAPE.md](docs/games/RING_ESCAPE.md).
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `npm run produce` / `produce:local` / `produce:plan` | The factory: forever with upload / local only / plan without rendering |
+| `npm run batch:month -- 2026-12` | A monthly batch: 60 videos + post kits + covers + a CSV index in Drive folder `2026-12` (resumable) |
+| `npm run drive:auth` | One-time Google Drive authorisation |
+| `npm run docker:up` / `docker:logs` | Run or watch the container |
+| `npm test` / `npm run test:production` | Core tests / factory tests |
+| `npm run test:all` | Everything: lock check, all suites, render qualification |
+| `npm run lock:status` / `lock:verify` | Which games are locked / prove locked games are unchanged |
+| `npm run render -- --config configs/<file>.json` | Render one scenario by hand |
+| `npm start` | Studio in the browser at http://127.0.0.1:8080 |
+| `npm run games:list` / `games:sync` | List registered games / resync the studio page |
+
+## Locked games
+
+A locked game has a `LOCK.json` with a fingerprint of every file in its folder and the exact results
+of its golden races. `npm run test:all` fails if anything drifts. To change a locked game on purpose,
+see the **Lock** section of [its README](games/multiplying-ball-race/README.md#lock).

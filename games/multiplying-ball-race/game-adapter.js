@@ -6,19 +6,19 @@
   var _GameAdapter = typeof GameAdapter !== 'undefined'
     ? GameAdapter
     : (typeof require !== 'undefined' ? (function() {
-        try { return require('../../core/contracts/game-adapter').GameAdapter; } catch (e) { return require('../../src/game_adapter').GameAdapter; }
+        return require('../../core/contracts/game-adapter').GameAdapter;
       })() : class {});
 
   var _SimulationEngine = typeof SimulationEngine !== 'undefined'
     ? SimulationEngine
     : (typeof require !== 'undefined' ? (function() {
-        try { return require('./engine/simulation').SimulationEngine; } catch (e) { return require('../../src/engine').SimulationEngine; }
+        return require('./engine/simulation').SimulationEngine;
       })() : null);
 
   var _CanvasRenderer = typeof CanvasRenderer !== 'undefined'
     ? CanvasRenderer
     : (typeof require !== 'undefined' ? (function() {
-        try { return require('./rendering/renderer').CanvasRenderer; } catch (e) { return require('../../src/renderer').CanvasRenderer; }
+        try { return require('./rendering/renderer').CanvasRenderer; } catch (e) { return null; }   // headless planning needs no renderer
       })() : null);
 
   class MultiRaceAdapter extends _GameAdapter {

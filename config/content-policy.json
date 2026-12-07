@@ -1,0 +1,32 @@
+{
+  "_about": "Safety rules for generated ideas. Edit freely; the worker reloads this file for every video. blockedTerms are matched as whole words, case-insensitively, against every text field of an idea (team names, title, post text, tags).",
+  "allowRealPeople": true,
+  "realPeopleRules": [
+    "Only well-known public figures, and only for their public work (actors, athletes, musicians, creators, historical figures).",
+    "Never politicians, political parties, religious figures, or anyone famous mainly for a crime, tragedy or scandal.",
+    "Never minors or private individuals.",
+    "Never compare or rank religions, castes, ethnic groups, genders, nationalities as people, or communities.",
+    "Neutral, playful framing only: no insults, no mocking appearance, health, family or personal life.",
+    "Names as text only. Nothing in the video may suggest a person endorses or takes part in it."
+  ],
+  "blockedTopics": [
+    "politics and elections",
+    "religion, caste and communities",
+    "wars, terrorism, real disasters and tragedies",
+    "violence against real people",
+    "adult or sexual content",
+    "drugs, gambling and betting",
+    "medical misinformation"
+  ],
+  "blockedTerms": [
+    "hindu", "muslim", "islam", "islamic", "christian", "christianity", "sikh", "jain", "jew", "jewish", "buddhist", "religion", "caste", "dalit", "brahmin", "temple", "mosque", "church",
+    "bjp", "congress party", "aap", "election", "elections", "vote", "voting", "politician", "minister", "prime minister", "president",
+    "modi", "rahul gandhi", "kejriwal", "trump", "biden", "putin", "zelensky", "netanyahu", "hitler", "nazi",
+    "terror", "terrorist", "isis", "taliban", "genocide", "massacre", "riot", "riots",
+    "rape", "suicide", "murder", "kill", "killing", "dead", "death",
+    "sex", "sexy", "porn", "nude", "nsfw", "onlyfans",
+    "drugs", "cocaine", "weed", "alcohol", "beer", "whisky", "betting", "casino", "gambling", "satta"
+  ],
+  "disclaimerRealPeople": "Fan-made physics simulation for fun. The race is randomly generated; no one named is affiliated with or endorses this video.",
+  "disclaimerAlways": "Every marble is physically simulated. Results are random."
+}

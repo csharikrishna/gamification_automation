@@ -9,13 +9,16 @@
     "test": "node test/simulation.test.js && node test/scenario_service.test.js",
     "test:scenarios": "node test/scenario_service.test.js",
     "test:adapters": "node test/four_games_adapter.test.js",
+    "test:registry": "node test/game_registry.test.js",
+    "test:games": "node test/game_registry.test.js && node test/mob_rush_vs.test.js && node test/mob_multiplier_rush.test.js && node test/knife_hit.test.js && node test/suika_game.test.js && node test/canvas_tetris.test.js",
     "test:scheduler": "node test/publishing_scheduler.test.js",
     "test:publisher": "node test/youtube_publisher.test.js",
     "test:vault": "node test/video_vault.test.js",
     "test:approval": "node test/approval_security.test.js",
-    "test:all": "node test/simulation.test.js && node test/scenario_service.test.js && node test/four_games_adapter.test.js && node test/publishing_scheduler.test.js && node test/youtube_publisher.test.js && node test/video_vault.test.js && node test/approval_security.test.js && node --expose-gc test/qualification_harness.js",
+    "test:all": "node scripts/game-lock.js verify && node test/simulation.test.js && node test/scenario_service.test.js && node test/four_games_adapter.test.js && node test/game_registry.test.js && node test/production_automation.test.js && node test/batch_publishing.test.js && node test/polish_verification.test.js && node test/mob_rush_vs.test.js && node test/mob_multiplier_rush.test.js && node test/knife_hit.test.js && node test/suika_game.test.js && node test/canvas_tetris.test.js && node test/publishing_scheduler.test.js && node test/youtube_publisher.test.js && node test/video_vault.test.js && node test/approval_security.test.js && node --expose-gc test/qualification_harness.js",
     "qualify": "node --expose-gc test/qualification_harness.js",
     "games:list": "node orchestrator/index.js games:list",
+    "games:sync": "node scripts/sync-studio-games.js",
     "game:run": "node orchestrator/index.js game:run",
     "game:qualify": "node --expose-gc test/qualification_harness.js",
     "production:generate": "node orchestrator/index.js production:generate",
@@ -34,10 +37,24 @@
     "render:plinko": "node render.js --config configs/plinko_sample.json",
     "render:brick": "node render.js --config configs/brick_sample.json",
     "render:marble": "node render.js --config configs/marble_run_sample.json",
-    "generate": "node generate_scenarios.js 10",
-    "batch": "node pipeline.js 3",
-    "daily": "node auto_daily.js",
-    "daily:week": "node auto_daily.js --days 7"
+    "generate": "node scripts/legacy/generate_scenarios.js 10",
+    "batch": "node scripts/legacy/pipeline.js 3",
+    "daily": "node scripts/legacy/auto_daily.js",
+    "daily:week": "node scripts/legacy/auto_daily.js --days 7",
+    "render:mob": "node render.js --config configs/mob_rush_vs_showdown.json --theme dark_arcade --fps 60",
+    "produce": "node scripts/production-worker.js",
+    "produce:local": "node scripts/production-worker.js --no-upload",
+    "drive:auth": "node scripts/drive-auth.js",
+    "test:production": "node test/production_automation.test.js && node test/batch_publishing.test.js",
+    "produce:plan": "node scripts/production-worker.js --plan-only 3 --no-upload",
+    "docker:build": "docker build -t burstpoint-factory:latest .",
+    "docker:up": "docker compose up -d --build",
+    "docker:logs": "docker compose logs -f --tail 100 factory",
+    "lock:verify": "node scripts/game-lock.js verify",
+    "lock:update": "node scripts/game-lock.js update",
+    "lock:status": "node scripts/game-lock.js status",
+    "batch:month": "node scripts/production-worker.js --batch",
+    "batch:local": "node scripts/production-worker.js --no-upload --batch"
   },
   "keywords": [
     "ai-director",
@@ -53,6 +70,6 @@
   "author": "Burstpoint",
   "license": "MIT",
   "dependencies": {
-    "puppeteer-core": "^24.3.0"
+    "puppeteer-core": "^25.16.0"
   }
 }

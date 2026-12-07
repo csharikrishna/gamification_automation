@@ -1,6 +1,11 @@
 // Core Game Adapter Contract
-// All Burstpoint simulation games (Multiplying Ball Race, Mega Plinko, Sumo Arena, Brick Breaker)
-// must adhere to this contract for universal execution by the Orchestrator, AI Director, and Video Renderer.
+// Every game in games/<folder>/ extends this class and is registered through its manifest.js
+// (see core/engine/registry.js). Core code only calls the methods below:
+//
+//   init(config, seed) · reset() · step(dt) · observe() · getState() · getEvents() · getAudioEvents()
+//   getResult() · getReplay() · isFinished() · render(ctx, { theme }) · destroy()
+//
+// Subclasses must implement step() and render(); every other method has a working default.
 
 class GameAdapter {
   constructor(config = {}, seed = null) {
@@ -30,6 +35,16 @@ class GameAdapter {
     this.result = null;
   }
 
+  // Contract alias for initialize(); re-seeds when a seed is given.
+  init(config = this.config, seed = this.seed) {
+    return this.initialize(config, seed);
+  }
+
+  // Restarts the same scenario with the same seed (bit-exact replay of the match).
+  reset() {
+    return this.initialize(this.config, this.seed);
+  }
+
   // Advances physical simulation by deltaTime (in seconds)
   step(deltaTime = 1 / 60) {
     this.simTime += deltaTime;
@@ -51,9 +66,26 @@ class GameAdapter {
     };
   }
 
+  // Contract alias for observe()
+  getState() {
+    return this.observe();
+  }
+
   // Returns array of events logged during the simulation
   getEvents() {
     return this.events;
+  }
+
+  // Audio-relevant subset of events (consumed by core/audio for live + offline mixing)
+  getAudioEvents() {
+    const AUDIO_TYPES = GameAdapter.AUDIO_EVENT_TYPES;
+    return (this.getEvents() || []).filter(e => e && AUDIO_TYPES.has(e.type));
+  }
+
+  // Releases per-match buffers. Safe to call more than once.
+  destroy() {
+    this.events = [];
+    this.replayLog = [];
   }
 
   // Returns boolean indicating whether the simulation has concluded
@@ -84,6 +116,12 @@ class GameAdapter {
     throw new Error(`Method "render(ctx)" must be implemented by GameAdapter subclass "${this.constructor.name}".`);
   }
 }
+
+// Event types core/audio/audio-mixer.js knows how to synthesize.
+GameAdapter.AUDIO_EVENT_TYPES = new Set(['bounce', 'gate', 'multiplication', 'tally', 'finish', 'tension', 'intro', 'lead']);
+
+// Methods core code relies on; used by the registry contract test.
+GameAdapter.CONTRACT_METHODS = ['init', 'reset', 'step', 'observe', 'getState', 'getEvents', 'getAudioEvents', 'getResult', 'getReplay', 'isFinished', 'render', 'destroy'];
 
 if (typeof window !== 'undefined') {
   window.GameAdapter = GameAdapter;

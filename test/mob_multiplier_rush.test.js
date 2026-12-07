@@ -1,6 +1,6 @@
 // Test suite for Mob Multiplier Rush GameAdapter Contract and Simulation
 const assert = require('assert');
-const { MobMultiplierRushGame } = require('../games/mob-control/game-adapter');
+const { MobMultiplierRushGame } = require('../games/mob-multiplier-rush/game-adapter');
 const { ConfigValidator } = require('../core/contracts/scenario-schema');
 
 console.log('='.repeat(70));

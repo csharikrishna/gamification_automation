@@ -1,0 +1,338 @@
+// Deterministic Seeded Concept Generator for "The Marble Lab"
+// Produces varied, schema-validated ConceptSpec objects across 3 series, 8 modes,
+// and 3 opening hook styles (A: simple_competition, B: unexpected_mechanics, C: direct_prediction).
+// UMD export: works in both Node.js (module.exports) and Browser (window.ConceptGenerator).
+
+(function (root) {
+  'use strict';
+
+  function resolveDependencies() {
+    const win = typeof window !== 'undefined' ? window : (root && root.window ? root.window : null);
+    let SeriesCatalog = (root && root.SeriesCatalog) || (win && win.SeriesCatalog);
+    let ConceptSchema = (root && root.ConceptSchema) || (win && win.ConceptSchema);
+    let PRNG = (root && root.PRNG) || (win && win.PRNG);
+
+    if (typeof require === 'function') {
+      if (!SeriesCatalog) ({ SeriesCatalog } = require('./series-catalog.js'));
+      if (!ConceptSchema) ({ ConceptSchema } = require('./concept-schema.js'));
+      if (!PRNG) ({ PRNG } = require('../simulation/prng.js'));
+    }
+
+    if (!PRNG) {
+      // Inline Mulberry32 fallback if PRNG was not preloaded
+      PRNG = class FallbackPRNG {
+        constructor(seed = 1337) {
+          this.initialSeed = typeof seed === 'number' ? seed : 1337;
+          this.s = this.initialSeed >>> 0;
+        }
+        random() {
+          let t = (this.s += 0x6D2B79F5);
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        }
+        range(min, max) { return min + this.random() * (max - min); }
+        rangeInt(min, max) { return Math.floor(this.range(min, max + 1)); }
+        choice(arr) { return (!arr || arr.length === 0) ? null : arr[Math.floor(this.random() * arr.length)]; }
+      };
+    }
+
+    return { SeriesCatalog, ConceptSchema, PRNG };
+  }
+
+  // WCAG & color-blind-safe high-contrast pairs (never red+green; avoids theme-default hexes)
+  const SAFE_PALETTE_PAIRS = Object.freeze([
+    ['#f87171', '#38bdf8'], // Coral-red vs Sky-blue
+    ['#fb923c', '#22d3ee'], // Orange vs Cyan
+    ['#fbbf24', '#818cf8'], // Gold vs Indigo
+    ['#2dd4bf', '#f472b6'], // Teal vs Pink
+    ['#60a5fa', '#facc15'], // Blue vs Yellow
+    ['#e879f9', '#34d399'], // Fuchsia vs Mint-emerald
+    ['#ff8a65', '#38bdf8'], // Coral vs Sky
+    ['#a3e635', '#c026d3']  // Lime vs Magenta
+  ]);
+
+  const HOOK_HEADLINES_BY_MODE = Object.freeze({
+    multiplication_vs_speed: {
+      unexpected_mechanics: ['EVERY HIT DOUBLES', 'EXPONENTIAL CLONING', '1 BALL MULTIPLIES'],
+      direct_prediction: ['SPEED OR MATH?', 'WHO WINS IN {duration}s?', 'CAN {leftCount} BEAT {rightCount}?']
+    },
+    giant_vs_swarm: {
+      unexpected_mechanics: ['20x MASS TITAN', 'BRUTE FORCE vs SWARM', 'ONE WRECKING BALL'],
+      direct_prediction: ['SIZE OR NUMBERS?', 'TITAN OR SWARM?', 'PICK A SIDE NOW']
+    },
+    split_vs_shield: {
+      unexpected_mechanics: ['SHIELD vs SPLIT', 'ARMOR THAT REGENS', 'ENDLESS DIVISION'],
+      direct_prediction: ['DOES ARMOR HOLD?', 'SPLIT OR SHIELD?', 'WHO BREAKS FIRST?']
+    },
+    gravity_vs_chaos: {
+      unexpected_mechanics: ['GRAVITY FLIPS LIVE', 'UPSIDE-DOWN PHYSICS', 'CHAOS MODE ON'],
+      direct_prediction: ['STEADY OR CHAOS?', 'WHO ESCAPES FIRST?', 'CAN CHAOS WIN?']
+    },
+    last_marble_standing: {
+      unexpected_mechanics: ['SHRINKING DEATH RING', 'NO SECOND CHANCES', 'ARENA CLOSES IN'],
+      direct_prediction: ['WHO SURVIVES?', 'PICK THE LAST ONE', '1 OUT OF {totalCount}']
+    },
+    comeback_machine: {
+      unexpected_mechanics: ['COMEBACK SURGE AT 35%', 'TRAILING = POWERUP', 'LOSER GETS BOOSTED'],
+      direct_prediction: ['CAN IT COME BACK?', 'UNDERDOG OR FAVORITE?', 'WATCH THE 35% MARK']
+    },
+    impossible_gate: {
+      unexpected_mechanics: ['GATE SHRINKS EVERY PASS', 'RAZOR-THIN EXIT', 'CLOSING IN REAL TIME'],
+      direct_prediction: ['WILL ANYONE FIT?', 'SPEED OR FORCE?', 'WHO SQUEEZES THROUGH?']
+    },
+    one_life_challenge: {
+      unexpected_mechanics: ['1 HIT = ELIMINATED', 'ZERO RESPAWNS', 'SUDDEN DEATH RUN'],
+      direct_prediction: ['HOW LONG CAN IT LAST?', 'SURVIVE OR CRASH?', '1 LIFE. NO MISTAKES.']
+    }
+  });
+
+  function roundTo(value, decimals = 2) {
+    const factor = Math.pow(10, decimals);
+    return Math.round(value * factor) / factor;
+  }
+
+  function interpolate(template, vars) {
+    return template.replace(/\{(\w+)\}/g, (_, key) => (
+      vars[key] !== undefined ? String(vars[key]) : `{${key}}`
+    ));
+  }
+
+  class ConceptGenerator {
+    static get SAFE_PALETTE_PAIRS() {
+      return SAFE_PALETTE_PAIRS;
+    }
+
+    /**
+     * Generates a single deterministic ConceptSpec from options.
+     * @param {Object} [options]
+     * @param {number} [options.seed=1337]
+     * @param {string} [options.series]
+     * @param {string} [options.mode]
+     * @param {string} [options.hookStyle]
+     * @param {string} [options.durationProfile]
+     * @param {number} [options.index]
+     * @returns {Object} Validated ConceptSpec
+     */
+    static generate(options = {}) {
+      const { SeriesCatalog, ConceptSchema, PRNG } = resolveDependencies();
+
+      const rawSeed = typeof options.seed === 'number' && Number.isFinite(options.seed)
+        ? (options.seed >>> 0)
+        : 1337;
+      const rng = new PRNG(rawSeed);
+
+      // 1. Resolve series & mode
+      let modeId = options.mode;
+      if (!modeId) {
+        const candidateModes = options.series && SeriesCatalog.isValidSeries(options.series)
+          ? SeriesCatalog.getSeries(options.series).modes
+          : ConceptSchema.VALID_MODES;
+        modeId = rng.choice(candidateModes);
+      }
+
+      const modeSpec = SeriesCatalog.getMode(modeId);
+      if (!modeSpec) {
+        throw new Error(`Unknown mode "${modeId}" in ConceptGenerator.generate`);
+      }
+
+      const seriesId = modeSpec.series;
+
+      // 2. Resolve durationProfile & targetDurationSeconds
+      const durationProfile = (options.durationProfile || modeSpec.defaultDurationProfile || 'STANDARD').toUpperCase();
+      const profileBounds = ConceptSchema.DURATION_PROFILES[durationProfile] || ConceptSchema.DURATION_PROFILES.STANDARD;
+      const targetDurationSeconds = roundTo(rng.range(profileBounds.min, profileBounds.max), 1);
+
+      // 3. Generate asymmetric competitors
+      const rawPair = rng.choice(SAFE_PALETTE_PAIRS);
+      const swapColors = rng.random() < 0.5;
+      const colors = swapColors ? [rawPair[1], rawPair[0]] : [rawPair[0], rawPair[1]];
+
+      const competitors = modeSpec.competitorArchetypes.map((arch, idx) => {
+        const initialCount = rng.rangeInt(arch.initialCountRange[0], arch.initialCountRange[1]);
+        const radius = roundTo(rng.range(arch.radiusRange[0], arch.radiusRange[1]), 1);
+        const mass = roundTo(rng.range(arch.massRange[0], arch.massRange[1]), 2);
+        const speedMultiplier = roundTo(rng.range(arch.speedMultiplierRange[0], arch.speedMultiplierRange[1]), 2);
+        const label = rng.choice(arch.labelPool);
+
+        return {
+          id: arch.id,
+          label,
+          color: colors[idx % colors.length],
+          initialCount,
+          radius,
+          mass,
+          speedMultiplier,
+          abilities: arch.abilities.slice()
+        };
+      });
+
+      const left = competitors[0];
+      const right = competitors[1];
+      const vars = {
+        leftLabel: left.label,
+        rightLabel: right.label,
+        leftCount: left.initialCount,
+        rightCount: right.initialCount,
+        totalCount: left.initialCount + right.initialCount,
+        leftRadius: left.radius,
+        rightRadius: right.radius,
+        leftMass: left.mass,
+        rightMass: right.mass,
+        leftSpeed: left.speedMultiplier,
+        rightSpeed: right.speedMultiplier,
+        duration: Math.round(targetDurationSeconds),
+        gravityMode: modeSpec.gravityMode
+      };
+
+      // 4. Parameterize premise & curiosityQuestion
+      const premise = interpolate(rng.choice(modeSpec.premiseTemplates), vars);
+      const curiosityQuestion = interpolate(rng.choice(modeSpec.curiosityQuestions), vars);
+
+      // 5. Parameterize openingHook (Styles A, B, C)
+      const hookStyle = options.hookStyle && ConceptSchema.VALID_HOOK_STYLES.includes(options.hookStyle)
+        ? options.hookStyle
+        : rng.choice(ConceptSchema.VALID_HOOK_STYLES);
+
+      const firstFrameAction = interpolate(rng.choice(modeSpec.firstFrameActions), vars);
+      const openingHook = ConceptGenerator._buildOpeningHook(hookStyle, modeId, left, right, vars, premise, curiosityQuestion, firstFrameAction, rng);
+
+      // 6. Payoff & replay loop
+      const payoff = {
+        revealStyle: rng.choice(modeSpec.revealStyles),
+        replayPrompt: interpolate(rng.choice(modeSpec.replayPrompts), vars),
+        loopTransition: rng.choice(modeSpec.loopTransitions)
+      };
+
+      const suffix = options.index !== undefined ? `_${String(options.index).padStart(2, '0')}` : '';
+      const id = `${modeId}_${rawSeed}${suffix}`;
+
+      const spec = {
+        id,
+        version: ConceptSchema.VERSION,
+        series: seriesId,
+        channelIdentity: SeriesCatalog.CHANNEL_IDENTITY,
+        mode: modeId,
+        premise,
+        curiosityQuestion,
+        openingHook,
+        competitors,
+        rules: {
+          durationProfile,
+          targetDurationSeconds,
+          winCondition: modeSpec.winCondition,
+          maxEntities: modeSpec.maxEntities,
+          gravityMode: modeSpec.gravityMode,
+          gateMode: modeSpec.gateMode,
+          comebackThreshold: modeSpec.comebackThreshold
+        },
+        payoff,
+        seed: rawSeed
+      };
+
+      return ConceptSchema.validateOrThrow(spec);
+    }
+
+    static _buildOpeningHook(style, modeId, left, right, vars, premise, curiosityQuestion, firstFrameAction, rng) {
+      const modeHeadlines = HOOK_HEADLINES_BY_MODE[modeId] || {};
+
+      if (style === 'simple_competition') {
+        const leftUnit = left.initialCount === 1 ? 'BALL' : 'BALLS';
+        const rightUnit = right.initialCount === 1 ? 'BALL' : 'BALLS';
+        return {
+          style,
+          headline: `${left.initialCount} ${leftUnit} vs ${right.initialCount} ${rightUnit}`,
+          subline: `${left.label} takes on ${right.label}.`,
+          firstFrameAction
+        };
+      }
+
+      if (style === 'unexpected_mechanics') {
+        const pool = modeHeadlines.unexpected_mechanics || ['IMPOSSIBLE PHYSICS'];
+        return {
+          style,
+          headline: interpolate(rng.choice(pool), vars),
+          subline: premise,
+          firstFrameAction
+        };
+      }
+
+      // direct_prediction
+      const pool = modeHeadlines.direct_prediction || ['WHO WINS?'];
+      return {
+        style: 'direct_prediction',
+        headline: interpolate(rng.choice(pool), vars),
+        subline: curiosityQuestion,
+        firstFrameAction
+      };
+    }
+
+    /**
+     * Generates a deterministic batch of varied ConceptSpecs.
+     * By default, cycles through all 8 modes (or modes in options.series) for broad coverage.
+     * @param {number} [count=8]
+     * @param {Object} [options]
+     * @param {number} [options.seed=1000]
+     * @param {string} [options.series]
+     * @param {string} [options.mode]
+     * @param {string} [options.hookStyle]
+     * @param {boolean} [options.coverAllModes=true]
+     * @returns {Object[]}
+     */
+    static generateBatch(count = 8, options = {}) {
+      const { SeriesCatalog, ConceptSchema } = resolveDependencies();
+      const baseSeed = typeof options.seed === 'number' && Number.isFinite(options.seed)
+        ? (options.seed >>> 0)
+        : 1000;
+      const coverAllModes = options.coverAllModes !== false;
+      const hookStyles = ConceptSchema.VALID_HOOK_STYLES;
+
+      const modePool = options.series && SeriesCatalog.isValidSeries(options.series)
+        ? SeriesCatalog.getSeries(options.series).modes
+        : ConceptSchema.VALID_MODES;
+
+      const results = [];
+      for (let i = 0; i < count; i++) {
+        const itemSeed = (baseSeed + i * 7919) >>> 0;
+        const mode = options.mode || (coverAllModes ? modePool[i % modePool.length] : undefined);
+        const hookStyle = options.hookStyle || hookStyles[i % hookStyles.length];
+        results.push(ConceptGenerator.generate({
+          ...options,
+          seed: itemSeed,
+          mode,
+          hookStyle,
+          index: i + 1
+        }));
+      }
+      return results;
+    }
+
+    /**
+     * Generates A/B/C hook variants for the same seed & mode.
+     * @param {Object} [options]
+     * @returns {Object[]}
+     */
+    static generateABVariants(options = {}) {
+      const { ConceptSchema } = resolveDependencies();
+      const seed = typeof options.seed === 'number' ? (options.seed >>> 0) : 1337;
+      const mode = options.mode || 'multiplication_vs_speed';
+
+      return ConceptSchema.VALID_HOOK_STYLES.map((hookStyle, idx) => (
+        ConceptGenerator.generate({
+          ...options,
+          seed,
+          mode,
+          hookStyle,
+          index: idx + 1
+        })
+      ));
+    }
+  }
+
+  if (typeof window !== 'undefined') {
+    window.ConceptGenerator = ConceptGenerator;
+  }
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { ConceptGenerator };
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this);

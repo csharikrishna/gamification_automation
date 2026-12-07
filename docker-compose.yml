@@ -1,0 +1,23 @@
+# One always-on worker. Secrets stay in .env, mounted read-only (never baked into the image).
+services:
+  factory:
+    build: .
+    image: burstpoint-factory:latest
+    restart: unless-stopped
+    environment:
+      - UPLOAD=${UPLOAD:-}                             # UPLOAD=off docker compose up -d → keep videos local
+    # SIGTERM lets the worker finish the video in progress (a few minutes) before exiting
+    stop_grace_period: 8m
+    shm_size: 1gb
+    volumes:
+      - factory-data:/app/data                         # history.jsonl, idea-queue.jsonl, state, heartbeat
+      - factory-videos:/app/output/production          # last KEEP_LOCAL videos + worker.log
+      - ./.env:/app/.env:ro                            # secrets and settings (same file as local runs)
+      - ./config:/app/config:ro                        # edit the Gemini brief / policy / palettes without rebuilding
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+
+volumes:
+  factory-data:
+  factory-videos:

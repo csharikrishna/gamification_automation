@@ -1,0 +1,155 @@
+{
+  "id": "race_20261123_051809_00001",
+  "gameType": "multi_race",
+  "title": "SAMOSA VS BURGER",
+  "subtitle": "SAMOSA VS BURGER",
+  "durationSeconds": 30.5,
+  "fps": 60,
+  "seed": 41761,
+  "theme": "dark_carbon",
+  "maxSimulatedBalls": 200,
+  "hpTiers": [
+    141,
+    243,
+    413,
+    469,
+    750,
+    622,
+    470,
+    209
+  ],
+  "resolution": {
+    "width": 1080,
+    "height": 1920
+  },
+  "presentation": {
+    "header": "clean",
+    "intro": "vs",
+    "laneNames": true
+  },
+  "drama": {
+    "slowMotion": true
+  },
+  "lanes": {
+    "left": {
+      "name": "SAMOSA",
+      "ruleLabel": "+10 ×2 +15 ×2 +10 +10 +10 +10",
+      "subtitle": "starts with 10 balls",
+      "startBalls": 10,
+      "hpTiers": [
+        141,
+        243,
+        413,
+        469,
+        750,
+        622,
+        470,
+        209
+      ],
+      "stages": [
+        {
+          "type": "add",
+          "value": 10,
+          "label": "+10"
+        },
+        {
+          "type": "multiply",
+          "value": 2,
+          "label": "×2"
+        },
+        {
+          "type": "add",
+          "value": 15,
+          "label": "+15"
+        },
+        {
+          "type": "multiply",
+          "value": 2,
+          "label": "×2"
+        },
+        {
+          "type": "add",
+          "value": 10,
+          "label": "+10"
+        },
+        {
+          "type": "add",
+          "value": 10,
+          "label": "+10"
+        },
+        {
+          "type": "add",
+          "value": 10,
+          "label": "+10"
+        },
+        {
+          "type": "add",
+          "value": 10,
+          "label": "+10"
+        }
+      ],
+      "color": "#fb923c",
+      "accentColor": "#fdba74"
+    },
+    "right": {
+      "name": "BURGER",
+      "ruleLabel": "×2 +5 ×2 +10 ×2 +5 +15 +10",
+      "subtitle": "starts with 10 balls",
+      "startBalls": 10,
+      "hpTiers": [
+        90,
+        175,
+        214,
+        419,
+        492,
+        960,
+        976,
+        753
+      ],
+      "stages": [
+        {
+          "type": "multiply",
+          "value": 2,
+          "label": "×2"
+        },
+        {
+          "type": "add",
+          "value": 5,
+          "label": "+5"
+        },
+        {
+          "type": "multiply",
+          "value": 2,
+          "label": "×2"
+        },
+        {
+          "type": "add",
+          "value": 10,
+          "label": "+10"
+        },
+        {
+          "type": "multiply",
+          "value": 2,
+          "label": "×2"
+        },
+        {
+          "type": "add",
+          "value": 5,
+          "label": "+5"
+        },
+        {
+          "type": "add",
+          "value": 15,
+          "label": "+15"
+        },
+        {
+          "type": "add",
+          "value": 10,
+          "label": "+10"
+        }
+      ],
+      "color": "#4ee08a",
+      "accentColor": "#86efac"
+    }
+  }
+}

@@ -14,7 +14,7 @@ if (fs.existsSync(testDir)) fs.rmSync(testDir, { recursive: true, force: true })
 fs.mkdirSync(testDir, { recursive: true });
 
 const scheduler = new PublishingScheduler({ outputDir: testDir });
-const catalogPath = path.resolve('output/candidate_catalog_100.json');
+const catalogPath = path.resolve(__dirname, 'fixtures/candidate_catalog_100.json');
 
 // Test 1: Generate 32-day schedule
 console.log('\n▶ [1/4] Generating 32-Day Publishing Calendar (4 Releases per 8 Days)...');

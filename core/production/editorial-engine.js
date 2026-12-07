@@ -1,0 +1,483 @@
+// Editorial Engine
+// Converts ConceptSpec + SimulationEvent[] + NarrativePlan into an EditorialTimeline
+// with hook selection, dead-zone speed-ups, climax slow-mo, dynamic cover frame selection,
+// camera markers, audio cues, caption overlays, and loop transition.
+
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) {
+    module.exports = api;
+  } else {
+    root.EditorialEngine = api.EditorialEngine;
+  }
+})(typeof self !== 'undefined' ? self : this, function () {
+  const DURATION_PROFILES = {
+    QUICK: { defaultTargetSeconds: 15, minSeconds: 8, maxSeconds: 22 },
+    STANDARD: { defaultTargetSeconds: 28, minSeconds: 18, maxSeconds: 42 },
+    EXTENDED: { defaultTargetSeconds: 48, minSeconds: 35, maxSeconds: 75 }
+  };
+
+  const EVENT_TO_AUDIO_CUE = {
+    intro: 'intro_hit',
+    bounce: 'click',
+    gate: 'barrier_break',
+    barrier_break: 'barrier_break',
+    multiplication: 'powerup',
+    shield_block: 'shield',
+    elimination: 'elimination',
+    tension: 'tension_riser',
+    lead: 'rise_tone',
+    comeback_trigger: 'rise_tone',
+    gravity_shift: 'rise_tone',
+    near_miss: 'rise_tone',
+    tally: 'click',
+    finish: 'payoff'
+  };
+
+  const COVER_EVENT_WEIGHTS = {
+    finish: 1.35,
+    comeback_trigger: 1.3,
+    barrier_break: 1.25,
+    elimination: 1.2,
+    multiplication: 1.15,
+    gate: 1.1,
+    shield_block: 1.0,
+    lead: 0.95,
+    tension: 0.85,
+    near_miss: 0.8,
+    gravity_shift: 0.75,
+    intro: 0.4,
+    tally: 0.25,
+    bounce: 0.15
+  };
+
+  function clamp(val, min, max) {
+    return Math.max(min, Math.min(max, val));
+  }
+
+  function roundTime(t) {
+    return Math.round(t * 1e6) / 1e6;
+  }
+
+  function computeVideoTimeFromSegments(segments, simTime) {
+    if (simTime <= 0) return 0;
+    if (!segments || segments.length === 0) return simTime;
+
+    let accVideo = 0;
+    for (let i = 0; i < segments.length; i++) {
+      const seg = segments[i];
+      const rate = seg.playbackRate > 0 ? seg.playbackRate : 1.0;
+      if (simTime <= seg.simStart) {
+        return accVideo;
+      }
+      if (simTime <= seg.simEnd) {
+        return accVideo + (simTime - seg.simStart) / rate;
+      }
+      accVideo += (seg.simEnd - seg.simStart) / rate;
+    }
+
+    const last = segments[segments.length - 1];
+    const lastRate = last.playbackRate > 0 ? last.playbackRate : 1.0;
+    return accVideo + (simTime - last.simEnd) / lastRate;
+  }
+
+  class EditorialEngine {
+    constructor(options = {}) {
+      this.options = Object.assign({
+        deadZoneSpeed: 1.75,
+        climaxSlowMoRate: 0.7,
+        climaxWindowBeforeSec: 1.25,
+        climaxWindowAfterSec: 0.65,
+        loopFadeSeconds: 0.35,
+        enableLoopTransition: true,
+        minClickGapSec: 0.035,
+        fitTargetDuration: false
+      }, options);
+    }
+
+    buildTimeline(conceptSpec = {}, events = [], narrativePlan = {}, overrides = {}) {
+      const opts = Object.assign({}, this.options, overrides);
+      const sortedEvents = (Array.isArray(events) ? events : [])
+        .filter(e => e && Number.isFinite(e.time))
+        .slice()
+        .sort((a, b) => a.time - b.time);
+
+      const profileKey = String(
+        opts.durationProfile ||
+        (conceptSpec.rules && conceptSpec.rules.durationProfile) ||
+        'STANDARD'
+      ).toUpperCase();
+      const profile = DURATION_PROFILES[profileKey] || DURATION_PROFILES.STANDARD;
+
+      const maxEventTime = sortedEvents.length > 0 ? sortedEvents[sortedEvents.length - 1].time : 0;
+      const rawTotalSim =
+        (Number.isFinite(opts.totalSimSeconds) && opts.totalSimSeconds > 0 ? opts.totalSimSeconds : null) ||
+        (Number.isFinite(narrativePlan.durationSeconds) && narrativePlan.durationSeconds > 0 ? narrativePlan.durationSeconds : null) ||
+        (conceptSpec.rules && Number.isFinite(conceptSpec.rules.targetDurationSeconds) && conceptSpec.rules.targetDurationSeconds > 0
+          ? conceptSpec.rules.targetDurationSeconds
+          : null) ||
+        (maxEventTime > 0 ? maxEventTime + 1.0 : profile.defaultTargetSeconds);
+
+      const totalSimSeconds = Math.max(1.0, roundTime(rawTotalSim));
+
+      const requestedTargetOutput =
+        (Number.isFinite(opts.targetOutputSeconds) && opts.targetOutputSeconds > 0 ? opts.targetOutputSeconds : null) ||
+        (conceptSpec.rules && Number.isFinite(conceptSpec.rules.targetDurationSeconds) && conceptSpec.rules.targetDurationSeconds > 0
+          ? conceptSpec.rules.targetDurationSeconds
+          : null) ||
+        profile.defaultTargetSeconds;
+
+      const beats = Array.isArray(narrativePlan.beats) ? narrativePlan.beats : [];
+      const deadZones = Array.isArray(narrativePlan.deadZones) ? narrativePlan.deadZones : [];
+
+      const climaxWindow = this._findClimaxWindow(sortedEvents, beats, totalSimSeconds, opts);
+      let segments = this._buildSegments(totalSimSeconds, beats, deadZones, climaxWindow, opts);
+
+      if (opts.fitTargetDuration && requestedTargetOutput > 0) {
+        segments = this._scaleSegmentsToTarget(segments, requestedTargetOutput);
+      }
+
+      const actualOutputSeconds = roundTime(computeVideoTimeFromSegments(segments, totalSimSeconds));
+      const coverFrameSeconds = this._selectCoverFrameSeconds(sortedEvents, beats, totalSimSeconds);
+
+      const cameraMarkers = this._buildCameraMarkers(sortedEvents, beats, segments);
+      const audioCues = this._buildAudioCues(sortedEvents, segments, opts);
+      const captionOverlays = this._buildCaptionOverlays(conceptSpec, beats, segments, actualOutputSeconds, opts);
+
+      const loopEnabled = opts.enableLoopTransition !== false;
+      const loopFadeSeconds = loopEnabled
+        ? roundTime(clamp(opts.loopFadeSeconds || 0.35, 0.1, Math.min(1.5, actualOutputSeconds * 0.15)))
+        : 0;
+
+      return {
+        conceptId: conceptSpec.id || narrativePlan.conceptId || 'marble_lab_concept',
+        seed: Number.isFinite(conceptSpec.seed) ? conceptSpec.seed : (Number.isFinite(opts.seed) ? opts.seed : 1337),
+        durationProfile: profileKey,
+        totalSimSeconds,
+        targetOutputSeconds: actualOutputSeconds,
+        coverFrameSeconds,
+        segments,
+        cameraMarkers,
+        audioCues,
+        captionOverlays,
+        loopTransition: {
+          enabled: loopEnabled,
+          fadeSeconds: loopFadeSeconds
+        }
+      };
+    }
+
+    _findClimaxWindow(events, beats, totalSimSeconds, opts) {
+      const finishEv = events.find(e => e.type === 'finish');
+      const payoffBeat = beats.find(b => b.beatType === 'payoff_loop');
+      const tensionBeat = beats.find(b => b.beatType === 'tension');
+
+      let anchor = null;
+      if (finishEv) {
+        anchor = finishEv.time;
+      } else if (payoffBeat && Number.isFinite(payoffBeat.startTime)) {
+        anchor = payoffBeat.startTime;
+      } else if (tensionBeat && Number.isFinite(tensionBeat.endTime)) {
+        anchor = tensionBeat.endTime;
+      } else if (events.length > 0) {
+        // Fallback: peak intensity event in second half of simulation
+        let best = null;
+        let bestScore = -1;
+        for (const ev of events) {
+          if (ev.time < totalSimSeconds * 0.45) continue;
+          const score = (ev.intensity || 0.5) * (COVER_EVENT_WEIGHTS[ev.type] || 0.5);
+          if (score > bestScore) {
+            bestScore = score;
+            best = ev;
+          }
+        }
+        if (best) anchor = best.time;
+      }
+
+      if (anchor === null) {
+        anchor = totalSimSeconds * 0.82;
+      }
+
+      const start = clamp(anchor - opts.climaxWindowBeforeSec, Math.min(2.0, totalSimSeconds * 0.4), totalSimSeconds);
+      const end = clamp(anchor + opts.climaxWindowAfterSec, start, totalSimSeconds);
+      if (end - start < 0.2) return null;
+
+      return { start: roundTime(start), end: roundTime(end) };
+    }
+
+    _buildSegments(totalSimSeconds, beats, deadZones, climaxWindow, opts) {
+      const points = new Set([0, totalSimSeconds]);
+
+      for (const b of beats) {
+        if (Number.isFinite(b.startTime)) points.add(roundTime(clamp(b.startTime, 0, totalSimSeconds)));
+        if (Number.isFinite(b.endTime)) points.add(roundTime(clamp(b.endTime, 0, totalSimSeconds)));
+      }
+      for (const dz of deadZones) {
+        if (Number.isFinite(dz.startTime)) points.add(roundTime(clamp(dz.startTime, 0, totalSimSeconds)));
+        if (Number.isFinite(dz.endTime)) points.add(roundTime(clamp(dz.endTime, 0, totalSimSeconds)));
+      }
+      if (climaxWindow) {
+        points.add(climaxWindow.start);
+        points.add(climaxWindow.end);
+      }
+
+      const sortedPoints = Array.from(points).sort((a, b) => a - b);
+      const deduped = [];
+      for (const p of sortedPoints) {
+        if (deduped.length === 0 || p - deduped[deduped.length - 1] > 1e-4) {
+          deduped.push(p);
+        }
+      }
+      if (deduped[deduped.length - 1] < totalSimSeconds) {
+        deduped[deduped.length - 1] = totalSimSeconds;
+      }
+
+      const rawSegments = [];
+      for (let i = 0; i < deduped.length - 1; i++) {
+        const simStart = deduped[i];
+        const simEnd = deduped[i + 1];
+        if (simEnd - simStart <= 1e-5) continue;
+
+        const mid = (simStart + simEnd) / 2;
+        const beat = beats.find(b => mid >= b.startTime - 1e-5 && mid <= b.endTime + 1e-5);
+        const dz = deadZones.find(d => mid >= d.startTime - 1e-5 && mid <= d.endTime + 1e-5);
+        const inClimax = climaxWindow && mid >= climaxWindow.start - 1e-5 && mid <= climaxWindow.end + 1e-5;
+
+        let beatType = beat ? beat.beatType : this._inferBeatType(mid, totalSimSeconds);
+        let playbackRate = 1.0;
+
+        if (beatType === 'stop_scroll') {
+          playbackRate = 1.0;
+        } else if (inClimax) {
+          playbackRate = clamp(opts.climaxSlowMoRate, 0.35, 0.95);
+          if (!beat) beatType = 'tension';
+        } else if (dz) {
+          const rec = Number.isFinite(dz.recommendedSpeed) ? dz.recommendedSpeed : opts.deadZoneSpeed;
+          playbackRate = clamp(rec, 1.15, 3.5);
+        }
+
+        rawSegments.push({
+          simStart: roundTime(simStart),
+          simEnd: roundTime(simEnd),
+          playbackRate: roundTime(playbackRate),
+          beatType
+        });
+      }
+
+      // Merge adjacent segments with identical beatType and playbackRate
+      const merged = [];
+      for (const seg of rawSegments) {
+        const prev = merged[merged.length - 1];
+        if (
+          prev &&
+          prev.beatType === seg.beatType &&
+          Math.abs(prev.playbackRate - seg.playbackRate) < 1e-4
+        ) {
+          prev.simEnd = seg.simEnd;
+        } else {
+          merged.push(seg);
+        }
+      }
+
+      // Guarantee exact boundary continuity
+      if (merged.length === 0) {
+        return [{ simStart: 0, simEnd: totalSimSeconds, playbackRate: 1.0, beatType: 'establish_challenge' }];
+      }
+      merged[0].simStart = 0;
+      for (let i = 1; i < merged.length; i++) {
+        merged[i].simStart = merged[i - 1].simEnd;
+      }
+      merged[merged.length - 1].simEnd = totalSimSeconds;
+
+      return merged;
+    }
+
+    _scaleSegmentsToTarget(segments, targetOutputSeconds) {
+      const currentTotal = segments.reduce((acc, s) => acc + (s.simEnd - s.simStart) / s.playbackRate, 0);
+      if (currentTotal <= 0) return segments;
+      const factor = clamp(currentTotal / targetOutputSeconds, 0.5, 2.2);
+      return segments.map(s => ({
+        ...s,
+        playbackRate: roundTime(clamp(s.playbackRate * factor, 0.35, 4.0))
+      }));
+    }
+
+    _inferBeatType(mid, totalSimSeconds) {
+      const ratio = totalSimSeconds > 0 ? mid / totalSimSeconds : 0;
+      if (ratio < 0.1) return 'stop_scroll';
+      if (ratio < 0.25) return 'establish_challenge';
+      if (ratio < 0.45) return 'first_payoff';
+      if (ratio < 0.7) return 'escalation';
+      if (ratio < 0.88) return 'tension';
+      return 'payoff_loop';
+    }
+
+    _selectCoverFrameSeconds(events, beats, totalSimSeconds) {
+      if (events.length === 0) {
+        const fallbackBeat = beats.find(b => b.beatType === 'first_payoff' || b.beatType === 'escalation');
+        if (fallbackBeat) {
+          return roundTime(clamp((fallbackBeat.startTime + fallbackBeat.endTime) / 2, 0, totalSimSeconds));
+        }
+        return roundTime(clamp(totalSimSeconds * 0.35, 0, totalSimSeconds));
+      }
+
+      let bestTime = clamp(totalSimSeconds * 0.35, 0, totalSimSeconds);
+      let bestScore = -1;
+
+      for (let i = 0; i < events.length; i++) {
+        const ev = events[i];
+        // Avoid t=0 empty frame and very final fade-out frames
+        if (ev.time < Math.min(0.25, totalSimSeconds * 0.05)) continue;
+        if (ev.time > totalSimSeconds * 0.94 && ev.type !== 'finish') continue;
+
+        const baseWeight = COVER_EVENT_WEIGHTS[ev.type] || 0.35;
+        const intensity = Number.isFinite(ev.intensity) ? clamp(ev.intensity, 0.05, 1.0) : 0.5;
+
+        // Local activity density within +/- 0.4s
+        let densityBonus = 0;
+        for (let j = Math.max(0, i - 6); j < Math.min(events.length, i + 6); j++) {
+          if (i !== j && Math.abs(events[j].time - ev.time) <= 0.4) {
+            densityBonus += 0.08;
+          }
+        }
+
+        const score = baseWeight * (0.5 + intensity) + Math.min(0.5, densityBonus);
+        if (score > bestScore) {
+          bestScore = score;
+          bestTime = ev.time;
+        }
+      }
+
+      return roundTime(clamp(bestTime, 0, totalSimSeconds));
+    }
+
+    _buildCameraMarkers(events, beats, segments) {
+      const markers = [];
+      let lastMarkerVideoTime = -1;
+
+      for (const ev of events) {
+        const isMajor =
+          ev.type === 'finish' ||
+          ev.type === 'barrier_break' ||
+          ev.type === 'comeback_trigger' ||
+          ev.type === 'elimination' ||
+          ev.type === 'gate' ||
+          (ev.type === 'multiplication' && (ev.intensity || 0) >= 0.6) ||
+          (ev.type === 'lead' && (ev.intensity || 0) >= 0.5);
+
+        if (!isMajor) continue;
+
+        const videoTime = roundTime(computeVideoTimeFromSegments(segments, ev.time));
+        if (videoTime - lastMarkerVideoTime < 0.35) continue;
+
+        const intensity = clamp(ev.intensity || 0.7, 0.1, 1.0);
+        const x = Number.isFinite(ev.x) ? ev.x : 540;
+        const y = Number.isFinite(ev.y) ? ev.y : 960;
+
+        markers.push({
+          time: videoTime,
+          panX: Math.round(clamp((x - 540) * 0.14, -75, 75)),
+          panY: Math.round(clamp((y - 960) * 0.08, -90, 90)),
+          zoom: roundTime(clamp(1.05 + intensity * 0.17, 1.0, 1.25)),
+          shake: ev.type === 'finish' || ev.type === 'barrier_break' || ev.type === 'elimination'
+            ? roundTime(clamp(0.35 + intensity * 0.5, 0, 1.0))
+            : roundTime(clamp(intensity * 0.25, 0, 1.0)),
+          focusTeam: ev.teamId || null,
+          reason: `${ev.type}_impact`
+        });
+
+        lastMarkerVideoTime = videoTime;
+      }
+
+      // Ensure at least an opening establishing camera marker if none generated
+      if (markers.length === 0) {
+        const firstBeat = beats[0];
+        markers.push({
+          time: 0,
+          panX: 0,
+          panY: 0,
+          zoom: 1.04,
+          shake: 0,
+          focusTeam: null,
+          reason: firstBeat ? firstBeat.beatType : 'establish_frame'
+        });
+      }
+
+      return markers;
+    }
+
+    _buildAudioCues(events, segments, opts) {
+      const cues = [];
+      let lastClickVideoTime = -1;
+
+      for (const ev of events) {
+        const cue = EVENT_TO_AUDIO_CUE[ev.type] || 'click';
+        const videoTime = roundTime(computeVideoTimeFromSegments(segments, ev.time));
+
+        if (cue === 'click') {
+          if (videoTime - lastClickVideoTime < opts.minClickGapSec) continue;
+          lastClickVideoTime = videoTime;
+        }
+
+        const intensity = clamp(Number.isFinite(ev.intensity) ? ev.intensity : 0.6, 0.05, 1.0);
+        const isHighPriority = cue === 'barrier_break' || cue === 'elimination' || cue === 'payoff';
+
+        cues.push({
+          time: videoTime,
+          cue,
+          lane: ev.lane === 'left' || ev.lane === 'right' ? ev.lane : 'center',
+          intensity: roundTime(intensity),
+          pitchSemitones: ev.type === 'gate' || ev.type === 'barrier_break' ? Math.round((intensity - 0.5) * 6) : 0,
+          duckMusicDb: cue === 'payoff' ? -8 : (isHighPriority ? -6 : 0)
+        });
+      }
+
+      return cues;
+    }
+
+    _buildCaptionOverlays(conceptSpec, beats, segments, outputDurationSeconds, opts) {
+      const overlays = [];
+      const hook = conceptSpec.openingHook || {};
+
+      if (hook.headline) {
+        overlays.push({
+          startTime: 0,
+          endTime: roundTime(Math.min(2.2, outputDurationSeconds * 0.25)),
+          text: hook.headline,
+          position: 'top'
+        });
+      }
+
+      for (const b of beats) {
+        if (!b.headline) continue;
+        const startTime = roundTime(computeVideoTimeFromSegments(segments, Math.max(0, b.startTime)));
+        const endTime = roundTime(computeVideoTimeFromSegments(segments, Math.max(b.startTime, b.endTime)));
+        if (endTime - startTime < 0.25) continue;
+        // Avoid duplicating opening hook at t=0
+        if (startTime < 0.2 && hook.headline && b.headline === hook.headline) continue;
+
+        overlays.push({
+          startTime,
+          endTime,
+          text: b.headline,
+          position: b.beatType === 'payoff_loop' ? 'center' : 'top'
+        });
+      }
+
+      if (conceptSpec.payoff && conceptSpec.payoff.replayPrompt && outputDurationSeconds > 3.0) {
+        const end = roundTime(Math.max(0.5, outputDurationSeconds - (opts.enableLoopTransition ? 0.2 : 0)));
+        const start = roundTime(Math.max(0, end - 2.2));
+        overlays.push({
+          startTime: start,
+          endTime: end,
+          text: conceptSpec.payoff.replayPrompt,
+          position: 'bottom'
+        });
+      }
+
+      return overlays.sort((a, b) => a.startTime - b.startTime);
+    }
+  }
+
+  return { EditorialEngine };
+});

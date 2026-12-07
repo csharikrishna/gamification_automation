@@ -1,0 +1,53 @@
+{
+  "id": "giant_vs_swarm_01",
+  "version": "1.0.0",
+  "gameType": "marble_lab",
+  "series": "physics_experiments",
+  "channelIdentity": "The Marble Lab",
+  "mode": "giant_vs_swarm",
+  "premise": "1 massive 18-mass Titan ball vs 28 agile Swarm marbles.",
+  "curiosityQuestion": "Does sheer momentum crush numbers?",
+  "openingHook": {
+    "style": "unexpected_mechanics",
+    "headline": "1 TITAN vs 28 SWARM",
+    "subline": "18x mass vs 28 fast marbles smashing barriers.",
+    "firstFrameAction": "Titan drops into the center above breakable barriers."
+  },
+  "competitors": [
+    {
+      "id": "left",
+      "label": "TITAN",
+      "color": "#f97316",
+      "initialCount": 1,
+      "radius": 46,
+      "mass": 18.0,
+      "speedMultiplier": 1.15,
+      "abilities": ["giant", "barrier_crusher"]
+    },
+    {
+      "id": "right",
+      "label": "SWARM",
+      "color": "#79ef43",
+      "initialCount": 28,
+      "radius": 10,
+      "mass": 0.45,
+      "speedMultiplier": 1.1,
+      "abilities": ["swarm_agility"]
+    }
+  ],
+  "rules": {
+    "durationProfile": "STANDARD",
+    "targetDurationSeconds": 18,
+    "winCondition": "score_threshold",
+    "maxEntities": 240,
+    "gravityMode": "normal",
+    "gateMode": "breakable",
+    "comebackThreshold": null
+  },
+  "payoff": {
+    "revealStyle": "barrier_shatter",
+    "replayPrompt": "Watch how the Titan scatters the swarm!",
+    "loopTransition": "seamless_reset"
+  },
+  "seed": 2002
+}

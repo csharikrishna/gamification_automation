@@ -140,7 +140,7 @@ game.render(mockCtx, { theme: 'light_clean' });
 // Force shatter victory
 game.knivesLanded = game.totalKnives;
 game._triggerShatterVictory();
-assert.strictEqual(game.isFinished, true);
+assert.strictEqual(game.isFinished(), true);
 assert.strictEqual(game.logShattered, true);
 assert.ok(game.logChunks.length >= 8, 'Log should shatter into chunks');
 

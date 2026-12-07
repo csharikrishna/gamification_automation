@@ -1,0 +1,53 @@
+{
+  "id": "gravity_vs_chaos_01",
+  "version": "1.0.0",
+  "gameType": "marble_lab",
+  "series": "impossible_races",
+  "channelIdentity": "The Marble Lab",
+  "mode": "gravity_vs_chaos",
+  "premise": "Steady downward gravity vs chaotic shifting gravity & rotating blades.",
+  "curiosityQuestion": "Can chaos beat consistency?",
+  "openingHook": {
+    "style": "direct_prediction",
+    "headline": "ORDER vs CHAOS GRAVITY",
+    "subline": "Right lane shifts gravity every 2.2 seconds.",
+    "firstFrameAction": "Six marbles per side race into opposite physics."
+  },
+  "competitors": [
+    {
+      "id": "left",
+      "label": "ORDER",
+      "color": "#60a5fa",
+      "initialCount": 6,
+      "radius": 15,
+      "mass": 1.2,
+      "speedMultiplier": 1.0,
+      "abilities": ["steady_gravity"]
+    },
+    {
+      "id": "right",
+      "label": "CHAOS",
+      "color": "#f43f5e",
+      "initialCount": 6,
+      "radius": 15,
+      "mass": 1.2,
+      "speedMultiplier": 1.25,
+      "abilities": ["chaos_gravity"]
+    }
+  ],
+  "rules": {
+    "durationProfile": "STANDARD",
+    "targetDurationSeconds": 18,
+    "winCondition": "first_to_finish",
+    "maxEntities": 240,
+    "gravityMode": "chaos",
+    "gateMode": "standard",
+    "comebackThreshold": null
+  },
+  "payoff": {
+    "revealStyle": "photo_finish",
+    "replayPrompt": "Watch the gravity flip at 4.4s!",
+    "loopTransition": "seamless_reset"
+  },
+  "seed": 4004
+}

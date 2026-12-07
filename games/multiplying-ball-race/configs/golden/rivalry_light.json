@@ -1,0 +1,160 @@
+{
+  "id": "race_20261123_053003_00002",
+  "gameType": "multi_race",
+  "title": "CAT VS DOG",
+  "subtitle": "CATS VS DOGS",
+  "durationSeconds": 31,
+  "fps": 60,
+  "seed": 53999,
+  "theme": "light_h91",
+  "maxSimulatedBalls": 200,
+  "hpTiers": [
+    43,
+    84,
+    164,
+    320,
+    625,
+    687,
+    745,
+    770
+  ],
+  "resolution": {
+    "width": 1080,
+    "height": 1920
+  },
+  "presentation": {
+    "header": "clean",
+    "intro": "question",
+    "laneNames": true,
+    "endCard": {
+      "question": "WHO SHOULD RACE NEXT?",
+      "callToAction": "FOLLOW FOR A NEW RACE EVERY DAY",
+      "handle": ""
+    }
+  },
+  "drama": {
+    "slowMotion": true
+  },
+  "lanes": {
+    "left": {
+      "name": "CATS",
+      "ruleLabel": "×2 ×2 +20 ×2 +10 +10 +50 +5",
+      "subtitle": "starts with 5 balls",
+      "startBalls": 5,
+      "hpTiers": [
+        43,
+        84,
+        164,
+        320,
+        625,
+        687,
+        745,
+        770
+      ],
+      "stages": [
+        {
+          "type": "multiply",
+          "value": 2,
+          "label": "×2"
+        },
+        {
+          "type": "multiply",
+          "value": 2,
+          "label": "×2"
+        },
+        {
+          "type": "add",
+          "value": 20,
+          "label": "+20"
+        },
+        {
+          "type": "multiply",
+          "value": 2,
+          "label": "×2"
+        },
+        {
+          "type": "add",
+          "value": 10,
+          "label": "+10"
+        },
+        {
+          "type": "add",
+          "value": 10,
+          "label": "+10"
+        },
+        {
+          "type": "add",
+          "value": 50,
+          "label": "+50"
+        },
+        {
+          "type": "add",
+          "value": 5,
+          "label": "+5"
+        }
+      ],
+      "color": "#8b3ff0",
+      "accentColor": "#a855f7"
+    },
+    "right": {
+      "name": "DOGS",
+      "ruleLabel": "+10 +10 ×2 +15 +15 +10 +60 +10",
+      "subtitle": "starts with 20 balls",
+      "startBalls": 20,
+      "hpTiers": [
+        185,
+        271,
+        354,
+        692,
+        803,
+        908,
+        966,
+        998
+      ],
+      "stages": [
+        {
+          "type": "add",
+          "value": 10,
+          "label": "+10"
+        },
+        {
+          "type": "add",
+          "value": 10,
+          "label": "+10"
+        },
+        {
+          "type": "multiply",
+          "value": 2,
+          "label": "×2"
+        },
+        {
+          "type": "add",
+          "value": 15,
+          "label": "+15"
+        },
+        {
+          "type": "add",
+          "value": 15,
+          "label": "+15"
+        },
+        {
+          "type": "add",
+          "value": 10,
+          "label": "+10"
+        },
+        {
+          "type": "add",
+          "value": 60,
+          "label": "+60"
+        },
+        {
+          "type": "add",
+          "value": 10,
+          "label": "+10"
+        }
+      ],
+      "color": "#ca8a04",
+      "accentColor": "#eab308"
+    }
+  }
+}
