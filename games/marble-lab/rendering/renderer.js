@@ -277,6 +277,7 @@
 
       // 3. World-space Arena, Hazards, Gates, Obstacles/Pegs, Balls
       this._drawArena(ctx, w, h, simState, tok);
+      if (simState.mode === 'gravity_vs_chaos') this._drawGravityField(ctx, simState);
       this._drawHazards(ctx, simState, tok, simTime);
       this._drawGates(ctx, simState, tok);
       this._drawObstaclesAndPegs(ctx, simState, tok);
@@ -496,6 +497,36 @@
         this._drawFinishStrip(ctx, (leftX + rightX) * 0.5, finishY, aw - 20, 18, tok);
       }
 
+      ctx.restore();
+    }
+
+    _drawGravityField(ctx, state) {
+      const a = state.arena;
+      if (!a?.splitLanes || !state.gravity) return;
+      // Non-colliding directional field indicators, beneath the gameplay.
+      // Use actual gravity vector, never a scripted fake reversal.
+      const fields = [{ x: (a.leftX + a.centerX) / 2, gx: 0, gy: 1, color: state.teams?.[0]?.color },
+        { x: (a.centerX + a.rightX) / 2, gx: state.gravity.x, gy: state.gravity.y, color: state.teams?.[1]?.color }];
+      ctx.save();
+      for (const field of fields) {
+        const magnitude = Math.hypot(field.gx, field.gy);
+        if (magnitude < 0.01) continue;
+        const ux = field.gx / magnitude, uy = field.gy / magnitude;
+        ctx.strokeStyle = field.color || '#94a3b8';
+        ctx.globalAlpha = 0.25;
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'round';
+        for (const y of [a.topY + 230, (a.topY + a.bottomY) / 2, a.bottomY - 230]) {
+          const x = field.x;
+          ctx.beginPath();
+          ctx.moveTo(x - ux * 42, y - uy * 42);
+          ctx.lineTo(x + ux * 42, y + uy * 42);
+          ctx.lineTo(x + ux * 17 - uy * 19, y + uy * 17 + ux * 19);
+          ctx.moveTo(x + ux * 42, y + uy * 42);
+          ctx.lineTo(x + ux * 17 + uy * 19, y + uy * 17 - ux * 19);
+          ctx.stroke();
+        }
+      }
       ctx.restore();
     }
 

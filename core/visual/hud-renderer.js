@@ -215,7 +215,7 @@
       const abilities = Array.isArray(team.abilities) ? team.abilities : [];
       if (abilities.includes('multiply_on_hit')) return 'CLONES ON HIT';
       if (abilities.includes('split_on_hit') || abilities.includes('split_on_collision')) return 'SPLITS ON HIT';
-      if (abilities.includes('shield')) return 'SHIELD x2';
+      if (abilities.includes('shield')) return 'SHIELDED';
       if (abilities.includes('one_life')) return '1 LIFE ONLY';
       if (abilities.includes('comeback_boost')) return '35% SURGE';
       if (abilities.includes('giant') || abilities.includes('heavy_momentum') || abilities.includes('barrier_crusher') || abilities.includes('barrier_crush')) {
@@ -356,9 +356,11 @@
 
         // Ability / difference tag for <1s premise clarity
         const abilityTag = this._formatTeamAbilityTag(team);
-        if (abilityTag) {
-          this._fitText(ctx, abilityTag, x + 16, cardY + 52,
-            cardWidth - 32, 22, 18, team.color, 'left');
+        const showPopulation = laps && (state.mode === 'multiplication_vs_speed' || state.mode === 'comeback_machine');
+        const secondary = showPopulation ? (abilityTag ? abilityTag + ' · ' : '') + team.activeCount + ' BALLS' : abilityTag;
+        if (secondary) {
+          this._fitText(ctx, secondary, x + 16, cardY + 52,
+            cardWidth - 32, 24, 18, team.color, 'left');
         }
 
         this._fitText(ctx, formatValue(value(team)), x + 16, cardY + 94,
@@ -381,7 +383,7 @@
         : isFinish ? 'FIRST TO ' + state.finishTarget + ' FINISHERS'
         : state.winCondition === 'score_threshold' ? '1 / BALL  •  15 / BARRIER'
         : '1 / BALL  •  10 / FINISH';
-      if (state.mode === 'impossible_gate') rule = 'FIRST TO ' + state.finishTarget + ' FINISHERS';
+      if (state.mode === 'impossible_gate' && isFinish) rule = 'FIRST TO ' + state.finishTarget + ' FINISHERS';
       const counts = teams.map(team => team.initialCount).join(' vs ');
       const clock = remaining.toFixed(1) + 's LEFT';
       const status = done ? 'FINAL RESULT' : videoTime < 2.2 ? 'START: ' + counts + '  •  ' + clock :

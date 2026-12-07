@@ -141,7 +141,7 @@ function runHeadlessSimulation(MarbleLabAdapter, conceptSpec, fps) {
   const simDuration = framesRun * dt + POST_FINISH_HOLD_SECONDS;
   const result = typeof game.getResult === 'function' ? game.getResult() : { winner: game.winner || null };
 
-  return { events, simDuration, result, adapterConfig };
+  return { events, simDuration, result, adapterConfig, normalizedConfig: game.engine.config };
 }
 
 function startStaticServer(rootDir, onFrame, onFinish) {
@@ -234,7 +234,7 @@ async function runMarbleLabRender(options = {}) {
   const conceptSpec = generateConcept(ConceptGenerator, opts);
 
   console.log(`[2/6] Running headless MarbleLab simulation...`);
-  const { events, simDuration, result, adapterConfig } = runHeadlessSimulation(MarbleLabAdapter, conceptSpec, opts.fps);
+  const { events, simDuration, result, adapterConfig, normalizedConfig } = runHeadlessSimulation(MarbleLabAdapter, conceptSpec, opts.fps);
   console.log(`      Captured ${events.length} events over ${simDuration.toFixed(2)}s simTime.`);
 
   console.log(`[3/6] Generating NarrativePlan...`);
@@ -472,7 +472,9 @@ async function runMarbleLabRender(options = {}) {
     validation.filePath = finalMp4Path;
     const reportPath = path.join(opts.out, `${baseName}_report.json`);
     const evidencePath = path.join(opts.out, `${baseName}_evidence.json`);
-    const evidence = buildRenderEvidence({ identity, conceptSpec, adapterConfig, events, result, timeline,
+    const finalIdentity = sourceIdentity(path.resolve(__dirname, '..'));
+    if (JSON.stringify(identity) !== JSON.stringify(finalIdentity)) throw new Error('Source changed during render');
+    const evidence = buildRenderEvidence({ identity, conceptSpec, adapterConfig, normalizedConfig, events, result, timeline,
       qualityReport, validation, browserProof, fps, frameCount: totalOutputFrames, theme: opts.theme });
     fs.writeFileSync(evidencePath, JSON.stringify(evidence, null, 2) + '\n');
     fs.writeFileSync(reportPath, JSON.stringify({

@@ -402,7 +402,7 @@
         y: 1010,
         radius: 620,
         minRadius: 180,
-        shrinkRate: mode === 'last_marble_standing' ? 22 : 14
+        shrinkRate: rules.arenaRevision === 3 && mode === 'last_marble_standing' ? 12 : (mode === 'last_marble_standing' ? 22 : 14)
       }
     };
 
@@ -534,7 +534,7 @@
         const y = 690 + row * 350;
         const start = row % 2 === 0 ? 255 : 185;
         for (let col = 0; col < 4; col++) {
-          const hp = 65 + row * 15;
+          const hp = 95 + row * 20;
           obstacles.push({ id: 'fortress_' + row + '_' + col, kind: 'barrier',
             x: start + col * 175, y, width: 166, height: 48, hp, maxHp: hp,
             broken: false, restitution: 0.64, lane: 'center' });
@@ -764,6 +764,21 @@
           team.activeCount++;
           team.totalSpawned++;
         }
+      }
+    }
+
+    // Matched initial state for the controlled gravity experiment. The
+    // second lane is a translation, not a separately randomized launch.
+    if (v3 && mode === 'gravity_vs_chaos' && arena.splitLanes &&
+        teams[0].initialCount === teams[1].initialCount &&
+        teams[0].radius === teams[1].radius && teams[0].mass === teams[1].mass &&
+        teams[0].speedMultiplier === teams[1].speedMultiplier && teams[0].material === teams[1].material) {
+      const left = pool.active.filter(b => b.teamId === teams[0].id);
+      const right = pool.active.filter(b => b.teamId === teams[1].id);
+      const laneWidth = arena.centerX - arena.leftX;
+      for (let i = 0; i < Math.min(left.length, right.length); i++) {
+        Object.assign(right[i], { x: left[i].x + laneWidth, y: left[i].y,
+          vx: left[i].vx, vy: left[i].vy, angle: left[i].angle, spin: left[i].spin });
       }
     }
 

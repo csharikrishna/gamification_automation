@@ -42,7 +42,7 @@
       this.gravityMode = rules.gravityMode || this.modeDef.gravityMode || 'normal';
       this.comebackThreshold = rules.comebackThreshold != null ? rules.comebackThreshold : (this.modeDef.comebackThreshold || 4);
 
-      this.baseGravity = config.gravity != null ? config.gravity : (this.scoringVersion === 2 && this.winCondition === 'last_standing' ? 560 : 780);
+      this.baseGravity = config.gravity != null ? config.gravity : (this.scoringVersion === 2 && this.winCondition === 'last_standing' ? (rules.arenaRevision === 3 ? 300 : 560) : 780);
       this.gravityX = 0;
       this.gravityY = this.baseGravity;
       this.chaosGravityX = 0;

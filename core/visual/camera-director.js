@@ -387,9 +387,9 @@
       const scores = competitors.map((c) => ({
         id: c.id || c.teamId || c.label,
         score: typeof c.score === 'number' ? c.score : (typeof c.count === 'number' ? c.count : (typeof c.exactScore === 'number' ? c.exactScore : (Array.isArray(c.balls) ? c.balls.length : 0))),
-        progress: typeof c.progress === 'number' ? c.progress : (typeof c.currentTier === 'number' ? c.currentTier / Math.max(1, state.numStages || 6) : 0)
+        progress: typeof c.progress === 'number' ? c.progress : (typeof c.currentTier === 'number' ? c.currentTier / Math.max(1, state.numStages || 6) : null)
       }));
-      scores.sort((a, b) => (b.progress - a.progress) || (b.score - a.score));
+      scores.sort((a, b) => ((b.progress ?? 0) - (a.progress ?? 0)) || (b.score - a.score));
 
       const first = scores[0];
       const second = scores[1];
@@ -400,7 +400,7 @@
 
       const scoreDenom = Math.max(1, first.score, second.score);
       const scoreGapRatio = Math.abs(first.score - second.score) / scoreDenom;
-      const progressGap = Math.abs(first.progress - second.progress);
+      const progressGap = first.progress !== null && second.progress !== null ? Math.abs(first.progress - second.progress) : Infinity;
 
       const isCloseFinish = lateStage && (scoreGapRatio <= 0.18 || progressGap <= 0.12);
       const urgency = isCloseFinish ? clamp(1 - Math.min(scoreGapRatio, progressGap) * 4, 0.2, 1.0) : 0;

@@ -13,7 +13,7 @@ function sourceIdentity(root) {
     dirty: git(['status', '--porcelain', '--untracked-files=normal']).length > 0 };
 }
 
-function buildRenderEvidence({ identity, conceptSpec, adapterConfig, events, result, timeline,
+function buildRenderEvidence({ identity, conceptSpec, adapterConfig, normalizedConfig, events, result, timeline,
     qualityReport, validation, browserProof, fps, frameCount, theme }) {
   const eventHash = hashJSON(events);
   if (!result?.isFinished || !validation?.valid || eventHash !== browserProof?.eventHash ||
@@ -24,7 +24,7 @@ function buildRenderEvidence({ identity, conceptSpec, adapterConfig, events, res
     throw new Error('Missing source or simulation evidence');
   }
   return { schemaVersion: 3, source: identity, mode: conceptSpec.mode, seed: conceptSpec.seed,
-    conceptSpec, adapterConfig, theme, fps, dt: 1 / fps, frameCount, result, events, eventHash,
+    conceptSpec, adapterConfig, normalizedConfig, theme, fps, dt: 1 / fps, frameCount, result, events, eventHash,
     browserEventHash: browserProof.eventHash, timeline, qualityReport,
     renderer: browserProof.renderer,
     validation: { ...validation, filePath: path.basename(validation.filePath) } };

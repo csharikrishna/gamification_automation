@@ -76,6 +76,13 @@ function evaluateQuality({ concept = {}, events = [], result = null, timeline = 
     add('ZERO_SCORE_STALL', 'Both competitors finished with zero score; race stalled.', 'error');
   }
   if (v3 && result?.isDraw) add('DRAW', 'Winner-reveal format ended in a draw.');
+  if (v3 && (!Number.isFinite(left) || !Number.isFinite(right))) add('MISSING_SCORE', 'Authoritative final scores required.', 'error');
+  if (v3 && concept.mode === 'comeback_machine' && !validEvents.some(e => e.type === 'comeback_trigger')) {
+    add('NO_COMEBACK_BOOST', 'The advertised comeback mechanic never activated.');
+  }
+  if (v3 && concept.mode === 'giant_vs_swarm' && !validEvents.some(e => e.type === 'barrier_break')) {
+    add('NO_BARRIER_BREAK', 'The fortress never produced a destruction payoff.');
+  }
   if (moments.length < 3) {
     add('LOW_EVENT_DENSITY', 'Race has fewer than three meaningful gameplay events.');
   }

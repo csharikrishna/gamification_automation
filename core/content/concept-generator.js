@@ -181,6 +181,10 @@
           right.label = 'CHAOS';
         }
       }
+      if (modeId === 'giant_vs_swarm') {
+        left.material = 'metal';
+        right.material = 'glass';
+      }
       const vars = {
         leftLabel: left.label,
         rightLabel: right.label,
