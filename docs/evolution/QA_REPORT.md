@@ -1,21 +1,22 @@
-# Marble Lab — Independent QA, Performance & Render Qualification Report
+# Marble Lab V3 — Independent QA, Security, Performance & Render Qualification Report
 
 **Date:** 2026-12-07  
-**Branch:** `review/marble-lab-content-quality-v2`  
-**Commit:** `fc2b0ae4d7ef28ce2ca606365f00e034ae7355b5`  
-**Engine Version:** `2.5.0`  
-**Owner:** `qa-cert` (Agent 09 — Independent QA, Performance & Render Qualification)
+**Branch:** `review/marble-lab-v3-cinematic-integration`  
+**Commit:** `77b70306cef3c95b2fd14e363e9ca02f9105d3b0` (`dirty: false`)  
+**Engine Version:** `2.5.0` (V3 Cinematic Integration)  
+**Owner:** `qa-v3` (Agent 11 — Independent QA, Security & Performance)
 
 ---
 
 ## 1. Executive Summary
 
-Independent end-to-end verification was performed across all 8 Marble Lab modes, automated test suites, performance/memory benchmarks, and 5 qualified 1080x1920 @ 60fps MP4 renders (`--profile QUICK --strict-quality`).
+Independent end-to-end verification was performed across all 8 Marble Lab modes, 16 automated test & benchmark suites, 30-seed qualification sweeps, and 5 qualified `1080x1920 @ 60fps` MP4 renders (`--profile QUICK --strict-quality`).
 
-- **Automated Test Suites:** **PASS** (9/9 suites passed, including strengthened `test/integration_e2e.test.js` and `test/performance_benchmark.test.js`).
-- **Performance & Memory Stability:** **PASS** (`2.83 MB` total heap delta across 8 full runs + stability pass; `0.49 MB` post-warmup delta).
-- **Render & Visual Qualification (5 MP4s):** **PASS WITH FINDINGS** — Average rubric score is **89.8 / 100** (target `>= 85/100`), with 4 of 5 videos scoring `90–93/100` and 1 video (`02_giant_vs_swarm`) scoring `83/100` due to early termination (`8.81s`) and Giant stall.
-- **Media Manifest Check (`REVIEW_MANIFEST.json`):** **FAIL (Discrepancy Logged)** — `scripts/render-marble-lab.js` completed its internal `MediaValidator.validateVideoFile` gate for all 5 MP4s, but `REVIEW_MANIFEST.json` recorded `"mediaValidationStatus": "FAIL"` and `"loudnessLufs": null` for all 5 entries. See Section 5 for details.
+- **Automated Test & Benchmark Suites:** **PASS** (16/16 suites passed on commit `77b7030`, including strengthened [integration_e2e.test.js](file:///H:/Gamification/test/integration_e2e.test.js) and [performance_benchmark.test.js](file:///H:/Gamification/test/performance_benchmark.test.js)).
+- **Sprite Cache & Material Diagnostics:** **PASS** — `fallbackDraws === 0` across all 5 MP4 renders (`230,485` total material draws, `99.995%` aggregate sprite cache hit rate) and `100%` sprite cache hit rate in `performance_benchmark.test.js`.
+- **30-Seed Qualification Sweeps:** **IMPROVED ACROSS ALL TUNED MODES** — `giant_vs_swarm` (`28/30`, up from `17/30`), `comeback_machine` (`27/30`, up from `6/30`), `one_life_challenge` (`17/30`, up from `0/30`), and `split_vs_shield` (`8/30`, up from `1/30`).
+- **Render & Visual Qualification (5 MP4s):** **PASS** — Mean V3 rubric score is **93.6 / 100** (target `>= 85/100`), up from `89.8 / 100` in V2, with all 5 flagship videos scoring `92–96 / 100`.
+- **MediaValidator & Audio Mastering:** **PASS** — All 5 MP4s passed `MediaValidator` (`1080x1920`, `60fps`, `h264`, `aac 48kHz stereo`, measured loudness `-12.3` to `-12.9 LUFS`, true peak `-1.9` to `-3.3 dBTP`, zero clipping).
 
 ---
 
@@ -23,88 +24,90 @@ Independent end-to-end verification was performed across all 8 Marble Lab modes,
 
 | Category | Status | Evidence / Notes |
 | --- | --- | --- |
-| **1. End-to-End Pipeline & 8-Mode Coverage** | **PASS** | `node test/integration_e2e.test.js` passed all 8 modes, NaN/Inf invariants, tight entity cap (`maxEntities=24`), narrowing gate crossing, `scoringVersion=2` tie/draw (`isDraw=true`), renderer non-mutation, and bit-exact SHA-256 replay. |
-| **2. Physics & Simulation Realism** | **PASS** | `node test/marble_lab_physics.test.js` passed 10/10 tests (material properties, Coulomb friction/spin, adaptive substeps, swept gate checks, non-overlapping spawns). |
-| **3. Visuals, Camera & FX** | **PASS** | `node test/visual_camera.test.js` passed 7/7 tests (critically-damped springs, frame-rate independence, visibility bounds, pooled FX). |
-| **4. Audio & AV Sync** | **PASS** | `node test/audio_director.test.js` passed 6/6 tests (modal material/mass synthesis, anti-clipping, speed-ramp frame-to-event sync). |
-| **5. Content Quality & Qualification** | **PASS** | `npm run test:marble-lab-quality` passed 13/13 tests. |
-| **6. Performance & Memory Stability** | **PASS** | `node --expose-gc test/performance_benchmark.test.js` passed (`< 16.67ms` p99 step & mean render budget; `2.83 MB` total heap delta, `0.49 MB` post-warmup delta). |
-| **7. Registry, Adapters & Game Lock** | **PASS** | `npm run test:registry` (11/11 games), `npm run test:adapters`, and `npm run lock:verify` (`multiplying-ball-race v1.0.0: 35 files, 3 golden races`) all passed. |
-| **8. MP4 Render & Contact-Sheet Visual QA** | **PASS** | 5 MP4s rendered at `1080x1920 @ 60fps` and inspected via 10-frame contact sheets; mean score **89.8 / 100**. |
-| **9. Review Manifest Media Validation** | **FAIL** | `output/review/marble_lab_peak_quality_review/REVIEW_MANIFEST.json` reports `"mediaValidationStatus": "FAIL"` and `"loudnessLufs": null` for all 5 samples; requires manifest/validator schema alignment. |
+| **1. End-to-End Pipeline & 8-Mode Coverage** | **PASS** | [integration_e2e.test.js](file:///H:/Gamification/test/integration_e2e.test.js) passed all 8 modes: `requirePremium: true`, `fallbackDraws === 0`, `materialTypes` populated, camera transform & safe-bounds checks, sprite cache hit-rate (`>= 75%`), zero NaN/Inf across state/camera/audio, `scoringVersion=2` tie/draw, tight entity cap (`maxEntities=24`), and bit-exact SHA-256 replay. |
+| **2. Security & Portability Hygiene** | **PASS** | V3 modules (`games/marble-lab/`, `core/content/`, `core/narrative/`, `core/visual/`, `core/audio/`, `core/production/`, `scripts/*marble-lab*`) passed automated scans for hardcoded secrets, `eval`/`new Function`, and hardcoded Windows drive paths. |
+| **3. Physics & Simulation Realism** | **PASS** | `node test/marble_lab_physics.test.js` passed all tests (16/16). |
+| **4. Visuals, Camera & FX** | **PASS** | `node test/visual_camera.test.js` passed 8/8 tests (`setEditorialMarkers`, `applyEditorialHint`, `getDiagnostics()`, speed-gated trails, pooled FX). |
+| **5. Audio & AV Sync** | **PASS** | `node test/audio_director.test.js` passed 8/8 tests (ITU-R BS.1770-4 LUFS target ~`-13 LUFS`, peak ceiling, dynamic range, gravity/fortress/tile cues, speed-ramp sync). |
+| **6. Content Quality & V3 Packaging** | **PASS** | `npm run test:marble-lab-quality` (13/13) and `npm run test:marble-lab-v3` (12/12) passed. |
+| **7. Performance & Memory Stability** | **PASS** | [performance_benchmark.test.js](file:///H:/Gamification/test/performance_benchmark.test.js) passed (`requirePremium: true`, `fallbackDraws === 0`, `100%` sprite cache hit-rate in 120-frame pass, `< 16.67ms` frame budget, bounded heap growth). |
+| **8. 30-Seed Qualification Sweeps** | **PASS** | `giant_vs_swarm` `28/30`, `comeback_machine` `27/30`, `one_life_challenge` `17/30`, `split_vs_shield` `8/30`. |
+| **9. MP4 Render & Visual Inspection** | **PASS** | All 5 MP4s rendered at `1080x1920 @ 60fps` (`--strict-quality`), validated by `MediaValidator` + `render-evidence.js`, and inspected via 360x640 contact sheets and full-res 1080x1920 mid frames; mean score **93.6 / 100**. |
 
 ---
 
-## 3. Automated Test & Benchmark Verification
+## 3. Strengthened Independent QA Suites
 
-Strengthened test suites owned by Independent QA:
-- [integration_e2e.test.js](file:///H:/Gamification/test/integration_e2e.test.js): Added `ConceptSchema.VALID_WIN_CONDITIONS` alignment (`most_laps`, `barrier_damage`), `barrier_hit` event validation, per-frame NaN/Inf invariants across balls/teams/gravity/events, renderer state non-mutation checks, `impossible_gate` narrowing gate `minWidth` & crossing assertions, `scoringVersion=2` tie/draw verification (`isDraw: true`, `winnerId: null`), and a tight entity-cap stress test (`maxEntities: 24` on `split_vs_shield`).
-- [performance_benchmark.test.js](file:///H:/Gamification/test/performance_benchmark.test.js): Integrated `CameraDirector` and `FXEngine` into the render benchmark, added per-frame coordinate finiteness checks, `meanRenderMs < 16.67ms` budget assertions, and a 2-pass post-warmup memory stability loop across heavy spawn/collision modes (`multiplication_vs_speed`, `split_vs_shield`, `gravity_vs_chaos`).
-
-Observed suite results (executed by `@coordinator`):
-- `node test/integration_e2e.test.js` — **PASS**
-- `node --expose-gc test/performance_benchmark.test.js` — **PASS** (Heap delta across 8 runs + stability pass: `2.83 MB`; post-warmup delta: `0.49 MB`)
-- `npm run test:marble-lab-quality` — **PASS** (`13/13`)
-- `node test/marble_lab_physics.test.js` — **PASS** (`10/10`)
-- `node test/visual_camera.test.js` — **PASS** (`7/7`)
-- `node test/audio_director.test.js` — **PASS** (`6/6`)
-- `npm run test:registry` — **PASS** (`11/11` games)
-- `npm run test:adapters` — **PASS**
-- `npm run lock:verify` — **PASS** (`multiplying-ball-race v1.0.0: 35 files, 3 golden races`)
+- [integration_e2e.test.js](file:///H:/Gamification/test/integration_e2e.test.js):
+  - Enforced `requirePremium: true` and `fallbackDraws === 0` across all 8 modes, asserting populated `materialTypes` and finite camera scale/pan diagnostics (`CameraDirector.getDiagnostics()`).
+  - Extended `assertFiniteState` to validate `obstacles` and `gates` coordinates/dimensions/HP and `audioCues` finiteness.
+  - Added V3 camera transform & Shorts safe-bounds verification via `computeSafeWorldLayout`.
+  - Added V3 `MarbleSpriteCache` hit-rate verification (`>= 75%`) using an isolated mock offscreen canvas.
+  - Added V3 security & portability hygiene scan across Marble Lab / V3 modules.
+- [performance_benchmark.test.js](file:///H:/Gamification/test/performance_benchmark.test.js):
+  - Enforced `requirePremium: true`, `materialDraws > 0`, and `fallbackDraws === 0` per mode.
+  - Added `vx`/`vy` finiteness checks and per-mode `materialDraws` reporting.
+  - Added a 120-frame sprite cache benchmark asserting `>= 80%` hit rate (`100%` observed).
 
 ---
 
-## 4. Rendered MP4 Qualification & 100-Point Rubric Scores
+## 4. 30-Seed Qualification Summary (`--profile QUICK --count 30`)
 
-All 5 samples were qualified and rendered at `1080x1920 @ 60fps` (`--profile QUICK --strict-quality`) and inspected via 10-frame contact sheets (`0s, 0.5s, 1s, 2s, 25%, 50%, 75%, 88%, 95%, final`) under `output/review/marble_lab_peak_quality_review/contact_sheets/`.
+| Mode | Seed Range | V3 Baseline | V3 Tuned | Delta |
+| --- | --- | :---: | :---: | :---: |
+| `giant_vs_swarm` | `2002..2031` | `17 / 30` | **`28 / 30`** | `+11` |
+| `comeback_machine` | `5005..5034` | `6 / 30` | **`27 / 30`** | `+21` |
+| `one_life_challenge` | `7001..7030` | `0 / 30` | **`17 / 30`** | `+17` |
+| `split_vs_shield` | `6001..6030` | `1 / 30` | **`8 / 30`** | `+7` |
 
-**Rubric Weights (100 points total):**
-1. **Visual & Material Quality (25 pts):** 3D shading, specular highlights, contact shadows, peg/barrier bevels, arena depth separation.
-2. **Motion, Camera & FX Discipline (20 pts):** Smooth framing, restrained shake, readable collision/multiplication/break FX without clutter.
-3. **Mobile HUD & Shorts Safe-Area Clarity (20 pts):** `<1s` premise clarity, ability tags, live leader badge, countdown timer, caption legibility, winner payoff explanation.
-4. **Gameplay Pacing, Drama & Narrative Truth (20 pts):** Immediate action, competitive tension, lead changes, truthful outcome.
-5. **Technical & Editorial Compliance (15 pts):** Duration profile adherence (`12–15s` QUICK), frame/codec integrity, manifest validation.
+---
+
+## 5. Rendered MP4 Evidence, Diagnostics & V3 100-Point Rubric Scores
+
+All 5 flagship renders were inspected via [combined_contact_sheet.jpg](file:///H:/Gamification/output/review_v3_renders/contact_sheets/combined_contact_sheet.jpg) (360x640 mobile-scale tiles), individual 11-frame contact sheets, full-resolution `1080x1920` mid frames, and `schemaVersion: 3` evidence JSONs under `H:\Gamification\output\review_v3_renders\`.
+
+**V3 Rubric Weights (100 points total):**
+1. **Visual & Material Quality (25 pts):** 3D material differentiation (`glass`/`ceramic`/`metal`), coherent top-left lighting, contact shadows, flagship environment mechanics.
+2. **Motion, Camera & FX Discipline (20 pts):** Editorial `cameraMarkers` consumption, smooth zoom/pan without clipping competitors, impact/break/pop/trail readability.
+3. **Mobile HUD & Shorts Safe-Area Clarity (20 pts):** Frame-0 comprehension at `360x640`, live outcome meters, legible typography, clean Shorts safe zones, zero overlap.
+4. **Gameplay Pacing, Drama & Narrative Truth (20 pts):** Immediate action, close competitive margins, lead changes, truthful outcome & payoff.
+5. **Technical & Editorial Compliance (15 pts):** `QUICK` duration adherence (`11.5–16s`), `MediaValidator` bitstream/LUFS/true-peak pass, clean git `render-evidence.js` proof.
 
 ### Summary Table
 
-| # | Sample Key (Seed) | Duration / Frames / Size | Visual (25) | Motion/FX (20) | HUD/Mobile (20) | Pacing/Drama (20) | Tech/Compliance (15) | **Total (100)** | Verdict |
-| --- | --- | --- | :---: | :---: | :---: | :---: | :---: | :---: | --- |
-| 1 | `01_multiplication_vs_speed` (`1003`) | `14.56s` / `874` / `16.04 MB` | 23 | 18 | 19 | 19 | 13 | **92** | **PASS** |
-| 2 | `02_giant_vs_swarm` (`2018`) | `8.81s` / `529` / `6.63 MB` | 22 | 17 | 18 | 14 | 12 | **83** | **NEEDS TUNING** |
-| 3 | `03_gravity_vs_chaos` (`4006`) | `13.96s` / `838` / `15.25 MB` | 23 | 18 | 18 | 18 | 13 | **90** | **PASS** |
-| 4 | `04_last_marble_standing` (`3009`) | `15.46s` / `928` / `11.66 MB` | 22 | 18 | 19 | 19 | 13 | **91** | **PASS** |
-| 5 | `05_comeback_machine` (`5016`) | `13.66s` / `820` / `14.61 MB` | 23 | 19 | 19 | 19 | 13 | **93** | **PASS** |
-| — | **Mean** | — | **22.6** | **18.0** | **18.6** | **17.8** | **12.8** | **89.8** | **PASS (>=85)** |
+| # | Mode (`Seed`) | Duration / Frames / Size | Margin / Lead Changes | Material Draws (Cache Hit %) | Camera (`Zoom` / `Markers`) | Audio (`LUFS` / `dBTP`) | Visual (25) | Motion/FX (20) | HUD/Mobile (20) | Pacing/Drama (20) | Tech (15) | **Total (100)** | Verdict |
+| --- | --- | --- | --- | --- | --- | --- | :---: | :---: | :---: | :---: | :---: | :---: | --- |
+| 1 | `multiplication_vs_speed` (`1026`) | `14.2s` / `850` / `16.64 MB` | `60 vs 59` (`0.017`) / `3` | `53,537` (`99.996%`, `0` fallback) | `1.00–1.163x` / `33` | `-12.8` / `-3.1` | 24 | 19 | 19 | 20 | 14 | **96** | **PASS** |
+| 2 | `giant_vs_swarm` (`2002`) | `14.4s` / `862` / `15.76 MB` | `722.9 vs 715.9` (`0.010`) / `9` | `82,752` (`99.998%`, `0` fallback) | `1.00–1.050x` / `13` | `-12.9` / `-2.3` | 24 | 18 | 17 | 20 | 14 | **93** | **PASS** |
+| 3 | `gravity_vs_chaos` (`4029`) | `15.5s` / `928` / `18.06 MB` | `20 vs 15` (`0.100`) / `4` | `22,272` (`99.991%`, `0` fallback) | `1.00–1.173x` / `22` | `-12.9` / `-1.9` | 23 | 19 | 17 | 19 | 14 | **92** | **PASS** |
+| 4 | `last_marble_standing` (`3004`) | `15.9s` / `952` / `18.23 MB` | `margin 0.500` / `2` (`51` elim) | `19,469` (`99.990%`, `0` fallback) | `1.000–1.189x` / `21` | `-12.8` / `-2.5` | 23 | 19 | 18 | 19 | 14 | **93** | **PASS** |
+| 5 | `comeback_machine` (`5023`) | `13.8s` / `826` / `15.97 MB` | `67 vs 54` (`0.194`) / `1` | `52,455` (`99.996%`, `0` fallback) | `1.00–1.048x` / `32` | `-12.3` / `-3.3` | 24 | 19 | 18 | 19 | 14 | **94** | **PASS** |
+| — | **Mean / Aggregate** | — | — | **`230,485`** (**`99.995%`**, `0` fallback) | `13–33` markers | `-12.74` LUFS | **23.6** | **18.8** | **17.8** | **19.4** | **14.0** | **93.6** | **PASS (>=85)** |
 
-### Per-Video Inspection Notes
+### Per-Video Visual Inspection Notes
 
-1. **01_multiplication_vs_speed (Seed 1003) — 92/100**  
-   - **Contact Sheet:** [01_multiplication_vs_speed.jpg](file:///H:/Gamification/output/review/marble_lab_peak_quality_review/contact_sheets/01_multiplication_vs_speed.jpg)  
-   - **Observations:** Immediate split-lane action (`START: 2 vs 42`), clear `CLONES ON HIT` vs `TURBO` ability tags, clean `+1` multiplication callouts and `x2` gate growth, `LEAD` badge transitions cleanly from `TURBO PACK` to `MITOSIS`, and final payoff (`MITOSIS completed 133 laps vs 117 • 5 LEAD CHANGES`) is crisp and unambiguous.
-
-2. **02_giant_vs_swarm (Seed 2018) — 83/100**  
-   - **Contact Sheet:** [02_giant_vs_swarm.jpg](file:///H:/Gamification/output/review/marble_lab_peak_quality_review/contact_sheets/02_giant_vs_swarm.jpg)  
-   - **Observations:** Visuals, barrier HP bars (`80`, `120`, `160`), and `BARRIER SHATTERED!` FX are sharp. However, `GIANT CORE` stalls at `47.5` damage early on while `MICRO PACK` sweeps all 3 barriers (`312.5` damage), terminating the video at `8.81s` (`529` frames) — below the `12–15s` QUICK profile target.
-
-3. **03_gravity_vs_chaos (Seed 4006) — 90/100**  
-   - **Contact Sheet:** [03_gravity_vs_chaos.jpg](file:///H:/Gamification/output/review/marble_lab_peak_quality_review/contact_sheets/03_gravity_vs_chaos.jpg)  
-   - **Observations:** Strong visual hook with `STEADY G` vs `CHAOS G`, live `CHAOS: UP ↑` / `DOWN ↓` indicator, rotating bars, and dramatic upward gravity-inversion swarm cluster (`VORTEX` overtaking `TRUE NORTH` `47` to `23`). Minor overlap of a late `GRAVITY SHIFT!` floating callout near the `FINISH!` frame.
-
-4. **04_last_marble_standing (Seed 3009) — 91/100**  
-   - **Contact Sheet:** [04_last_marble_standing.jpg](file:///H:/Gamification/output/review/marble_lab_peak_quality_review/contact_sheets/04_last_marble_standing.jpg)  
-   - **Observations:** Compelling shrinking safe-zone tension (`18 vs 26` narrowing to `4 vs 4`, `3 vs 3`, and a buzzer `2 vs 3` win for `COBALT` with `2 LEAD CHANGES`). Clear `OUT!` elimination rings and `FINAL STRETCH!` caption. Minor cosmetic note: `SOLAR` uses periwinkle/blue marbles while `COBALT` uses gold marbles (label/color pairing feels inverted), and a few marbles rest on horizontal peg bars late in the round.
-
-5. **05_comeback_machine (Seed 5016) — 93/100**  
-   - **Contact Sheet:** [05_comeback_machine.jpg](file:///H:/Gamification/output/review/marble_lab_peak_quality_review/contact_sheets/05_comeback_machine.jpg)  
-   - **Observations:** Best overall pacing and narrative clarity. `CAN THE UNDERDOG WIN?` hook sets up `START: 2 vs 35`, `FAVORITE` builds an early `9 vs 2` lead, `BOOST ACTIVE` + `COMEBACK SURGE!` triggers a clean reversal (`60 vs 36` -> `128 vs 70`), and the final payoff explains the outcome cleanly.
+1. **`01_multiplication_vs_speed` (`seed 1026`) — 96/100:**
+   - **Strengths:** Crisp glass (`1x CLONER`) vs ceramic (`SPEED SWARM`) shading, mechanical cloning factory + turbo track chevrons, clear `+1` pop rings, and a razor-close `60 vs 59` finish with `3` lead changes.
+   - **Evidence:** [01_multiplication_vs_speed.jpg](file:///H:/Gamification/output/review_v3_renders/contact_sheets/individual_contact_sheets/01_multiplication_vs_speed.jpg), [01_multiplication_vs_speed_fullres_mid.png](file:///H:/Gamification/output/review_v3_renders/contact_sheets/individual_contact_sheets/01_multiplication_vs_speed_fullres_mid.png).
+2. **`02_giant_vs_swarm` (`seed 2002`) — 93/100:**
+   - **Strengths:** Massive V3 turnaround from V2 (`83` -> `93`). The 12-block riveted fortress with progressive cracks, individual HP bars, and `FORTRESS HP` HUD meter produces a `14.4s` thriller (`722.9 vs 715.9`, `9` lead changes).
+   - **Minor HUD Findings:** At `1.0s LEFT` (tile 9), the `FINAL STRETCH` caption pill overlaps slightly with `ANT COLONY TAKES THE LEAD!` in the `y ~ 20%` band; bottom replay prompt (`"Notice how the tiny marbles slip past the broken gate edge."`) clips slightly at the right edge in tiles 10–11 (`...gate ed`).
+   - **Evidence:** [02_giant_vs_swarm.jpg](file:///H:/Gamification/output/review_v3_renders/contact_sheets/individual_contact_sheets/02_giant_vs_swarm.jpg), [02_giant_vs_swarm_fullres_mid.png](file:///H:/Gamification/output/review_v3_renders/contact_sheets/individual_contact_sheets/02_giant_vs_swarm_fullres_mid.png).
+3. **`03_gravity_vs_chaos` (`seed 4029`) — 92/100:**
+   - **Strengths:** Clear gimbal gravity indicators and directional chevrons in the right lane reflecting live chaos gravity shifts (`9` `gravity_shift` events, `CHAOS: DOWN ↓` / `UP ↑` HUD indicator), plus clean `20 vs 15` pacing.
+   - **Minor HUD Finding:** In [03_gravity_vs_chaos_fullres_mid.png](file:///H:/Gamification/output/review_v3_renders/contact_sheets/individual_contact_sheets/03_gravity_vs_chaos_fullres_mid.png) (`7.1s LEFT`), the green `FINAL STRETCH!` status banner and the `LEAD CHANGE` caption pill overlap vertically in the `y ~ 19–22%` band.
+   - **Evidence:** [03_gravity_vs_chaos.jpg](file:///H:/Gamification/output/review_v3_renders/contact_sheets/individual_contact_sheets/03_gravity_vs_chaos.jpg), [03_gravity_vs_chaos_fullres_mid.png](file:///H:/Gamification/output/review_v3_renders/contact_sheets/individual_contact_sheets/03_gravity_vs_chaos_fullres_mid.png).
+4. **`04_last_marble_standing` (`seed 3004`) — 93/100:**
+   - **Strengths:** Shrinking survival ring with cardinal clamp markers, `SAFE RING` live radius meter, `51` eliminations, `21` near-misses, and strong camera framing (`maxZoom 1.189x`, `21` marker hits).
+   - **Evidence:** [combined_contact_sheet.jpg](file:///H:/Gamification/output/review_v3_renders/contact_sheets/combined_contact_sheet.jpg) (rows 7–8). *(Note: individual contact sheet `04_last_marble_standing.jpg` and `04_last_marble_standing_fullres_mid.png` were not present in `contact_sheets/individual_contact_sheets/`, though the full 11-frame sequence is present in `combined_contact_sheet.jpg`.)*
+5. **`05_comeback_machine` (`seed 5023`) — 94/100:**
+   - **Strengths:** Frame-0 `COMEBACK CHARGE: 0% (AT 35% DEFICIT)` bar makes the win/reversal condition immediately legible on mobile, followed by a late-race `COMEBACK SURGE ACTIVE!` (`SURGE ACTIVE ×1.4` lane highlight) taking `SPARK` from `2 vs 28` to a `67 vs 54` victory.
+   - **Evidence:** [05_comeback_machine.jpg](file:///H:/Gamification/output/review_v3_renders/contact_sheets/individual_contact_sheets/05_comeback_machine.jpg), [05_comeback_machine_fullres_mid.png](file:///H:/Gamification/output/review_v3_renders/contact_sheets/individual_contact_sheets/05_comeback_machine_fullres_mid.png).
 
 ---
 
-## 5. Open Findings & Recommendations
+## 6. Non-Blocking Follow-Up Recommendations
 
-1. **`REVIEW_MANIFEST.json` Media Validation Mismatch (Severity: Medium)**  
-   - [REVIEW_MANIFEST.json](file:///H:/Gamification/output/review/marble_lab_peak_quality_review/REVIEW_MANIFEST.json) records `"mediaValidationStatus": "FAIL"` and `"loudnessLufs": null` for all 5 samples, even though `scripts/render-marble-lab.js` enforces `MediaValidator.validateVideoFile` and `exactFrameCount === totalOutputFrames` before writing the final MP4s. Fix the review manifest generator to read the actual `MediaValidator` result fields and LUFS measurement.
-2. **`giant_vs_swarm` Early Finish & Giant Stall (Severity: Medium)**  
-   - Seed `2018` finished in `8.81s` with `GIANT CORE` stalled at `47.5` damage vs `312.5`. Consider increasing barrier HP slightly or adding downward impulse/anti-stall nudge for `barrier_crusher` so `giant_vs_swarm` sustains `12–15s` QUICK pacing and closer competition.
-3. **`last_marble_standing` Palette/Label Pairing (Severity: Low)**  
-   - Swap `SOLAR` / `COBALT` labels or colors so `COBALT` maps to blue and `SOLAR` maps to gold.
+1. **Caption / HUD Banner Vertical Slot Separation:** Offset `captionOverlays` (`LEAD CHANGE` / `FINAL STRETCH`) by ~`36px` or suppress duplicate `FINAL STRETCH` pills when `HUDRenderer` already displays `FINAL STRETCH!` in the `y ~ 19–22%` band.
+2. **Bottom Replay Prompt Width Wrap:** Wrap or constrain `captionOverlays` (`kind: "replay_prompt"`) to `<= 82%` canvas width so longer prompts (e.g. `giant_vs_swarm`) never clip on the right edge.
+3. **Individual Contact Sheet Completeness:** Ensure `04_last_marble_standing.jpg` and `04_last_marble_standing_fullres_mid.png` are emitted alongside the other 4 modes in `individual_contact_sheets/`.
