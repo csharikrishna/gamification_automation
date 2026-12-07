@@ -252,7 +252,7 @@
       id: 'last_marble_standing',
       name: 'Survival Arena',
       series: 'last_one_standing',
-      description: 'Two teams compete to retain the most survivors inside a shrinking safe zone.',
+      description: 'Two teams compete inside a low-gravity shrinking safe zone with moving paddles.',
       winCondition: 'last_standing',
       defaultDurationProfile: 'EXTENDED',
       gravityMode: 'normal',

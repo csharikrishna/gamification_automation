@@ -468,7 +468,6 @@ async function runMarbleLabRender(options = {}) {
     });
 
     if (validation.exactFrameCount !== totalOutputFrames) throw new Error('Unexpected decoded frame count');
-    fs.renameSync(atomicFinalPath, finalMp4Path);
     validation.filePath = finalMp4Path;
     const reportPath = path.join(opts.out, `${baseName}_report.json`);
     const evidencePath = path.join(opts.out, `${baseName}_evidence.json`);
@@ -476,6 +475,7 @@ async function runMarbleLabRender(options = {}) {
     if (JSON.stringify(identity) !== JSON.stringify(finalIdentity)) throw new Error('Source changed during render');
     const evidence = buildRenderEvidence({ identity, conceptSpec, adapterConfig, normalizedConfig, events, result, timeline,
       qualityReport, validation, browserProof, fps, frameCount: totalOutputFrames, theme: opts.theme });
+    fs.renameSync(atomicFinalPath, finalMp4Path);
     fs.writeFileSync(evidencePath, JSON.stringify(evidence, null, 2) + '\n');
     fs.writeFileSync(reportPath, JSON.stringify({
       conceptId: conceptSpec.id,

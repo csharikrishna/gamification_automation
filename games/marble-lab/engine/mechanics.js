@@ -518,6 +518,17 @@
       });
     }
 
+    // Low-gravity survival chamber: moving paddles physically return marbles
+    // toward the center before the shrinking ring overtakes them.
+    if (v3 && mode === 'last_marble_standing') {
+      for (let side = 0; side < 2; side++) {
+        obstacles.push({ id: 'survival_paddle_' + side, kind: 'rotator',
+          x: side === 0 ? 335 : 745, y: 1350, length: 260, thickness: 24,
+          angle: side === 0 ? -0.35 : 0.35, angularVelocity: side === 0 ? 1.3 : -1.3,
+          restitution: 0.94, lane: 'center' });
+      }
+    }
+
     // For a controlled gravity experiment, both lanes have the same geometry.
     if (v3 && mode === 'gravity_vs_chaos') {
       for (const ob of obstacles.filter(o => o.kind === 'rotator')) {

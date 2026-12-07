@@ -110,3 +110,14 @@ test('review package fails closed on missing, placeholder or mismatched evidence
   assert.throws(() => validateEvidence({ schemaVersion: 3, mode: 'giant_vs_swarm', seed: 42 }), /configuration/);
   assert.equal(hashJSON([{ type: 'intro' }]).length, 64);
 });
+
+
+test('generated survival uses equal populations and physical low-gravity paddles', () => {
+  const concept = ConceptGenerator.generate({ mode: 'last_marble_standing', seed: 3009, durationProfile: 'QUICK' });
+  const game = new MarbleLabAdapter({ conceptSpec: concept, seed: concept.seed });
+  const state = game.observe();
+  assert.equal(state.teams[0].initialCount, state.teams[1].initialCount);
+  assert.equal(game.engine.baseGravity, 130);
+  assert.equal(state.obstacles.filter(o => o.id.startsWith('survival_paddle_')).length, 2);
+  assert.ok(state.gates.every(g => g.kind !== 'narrowing'));
+});

@@ -15,7 +15,7 @@
     "test:publisher": "node test/youtube_publisher.test.js",
     "test:vault": "node test/video_vault.test.js",
     "test:approval": "node test/approval_security.test.js",
-    "test:all": "node scripts/game-lock.js verify && node test/simulation.test.js && node test/scenario_service.test.js && node test/four_games_adapter.test.js && node test/game_registry.test.js && node test/production_automation.test.js && node test/batch_publishing.test.js && node test/polish_verification.test.js && node test/mob_rush_vs.test.js && node test/mob_multiplier_rush.test.js && node test/knife_hit.test.js && node test/suika_game.test.js && node test/canvas_tetris.test.js && node test/publishing_scheduler.test.js && node test/youtube_publisher.test.js && node test/video_vault.test.js && node test/approval_security.test.js && node --expose-gc test/qualification_harness.js",
+    "test:all": "node scripts/game-lock.js verify && node test/simulation.test.js && node test/scenario_service.test.js && node test/four_games_adapter.test.js && node test/game_registry.test.js && node test/production_automation.test.js && node test/batch_publishing.test.js && node test/polish_verification.test.js && node test/mob_rush_vs.test.js && node test/mob_multiplier_rush.test.js && node test/knife_hit.test.js && node test/suika_game.test.js && node test/canvas_tetris.test.js && node test/publishing_scheduler.test.js && node test/youtube_publisher.test.js && node test/video_vault.test.js && node test/approval_security.test.js && node --expose-gc test/qualification_harness.js && npm run test:marble-lab-v3",
     "qualify": "node --expose-gc test/qualification_harness.js",
     "games:list": "node orchestrator/index.js games:list",
     "games:sync": "node scripts/sync-studio-games.js",
