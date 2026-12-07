@@ -19,6 +19,9 @@
     ? MarbleLabMechanics
     : (typeof require !== 'undefined' ? require('./mechanics.js') : null);
 
+  const Reactive = typeof MarbleLabReactiveTiles !== 'undefined' ? MarbleLabReactiveTiles
+    : (typeof require === 'function' ? require('./reactive-tiles.js') : null);
+
   if (!_PRNG) throw new Error('PRNG not found for MarbleLabSimulation');
   if (!_Mech) throw new Error('MarbleLabMechanics not found for MarbleLabSimulation');
 
@@ -39,10 +42,12 @@
       this.maxEntities = rules.maxEntities || config.maxEntities || 240;
       this.winCondition = rules.winCondition || this.modeDef.winCondition || 'highest_count';
       this.scoringVersion = rules.scoringVersion === 2 ? 2 : 1;
+      this.arenaRevision = rules.arenaRevision || 2;
+      if (this.arenaRevision === 4 && !Reactive) throw new Error('Reactive tile engine missing');
       this.gravityMode = rules.gravityMode || this.modeDef.gravityMode || 'normal';
       this.comebackThreshold = rules.comebackThreshold != null ? rules.comebackThreshold : (this.modeDef.comebackThreshold || 4);
 
-      this.baseGravity = config.gravity != null ? config.gravity : (this.scoringVersion === 2 && this.winCondition === 'last_standing' ? (rules.arenaRevision === 3 && this.mode === 'last_marble_standing' ? 130 : 560) : 780);
+      this.baseGravity = config.gravity != null ? config.gravity : (this.scoringVersion === 2 && this.winCondition === 'last_standing' ? (rules.arenaRevision >= 3 && this.mode === 'last_marble_standing' ? 130 : 560) : 780);
       this.gravityX = 0;
       this.gravityY = this.baseGravity;
       this.chaosGravityX = 0;
@@ -234,7 +239,8 @@
       // 0. Advance rotating obstacles per substep to prevent high-speed blade tunneling
       for (let o = 0; o < this.obstacles.length; o++) {
         const obs = this.obstacles[o];
-        if (obs.kind === 'rotator') {
+        if (Reactive?.isReactive(obs)) Reactive.stepTile(obs, dt);
+        else if (obs.kind === 'rotator') {
           obs.angle += obs.angularVelocity * dt;
         }
       }
@@ -357,8 +363,9 @@
         if (!b.active || b.eliminated) continue;
         for (let o = 0; o < this.obstacles.length; o++) {
           const obs = this.obstacles[o];
-          if (obs.kind === 'peg') {
-            this._resolvePegCollision(b, obs);
+          if (obs.kind === 'peg' && !obs.broken) {
+            if (Reactive?.isReactive(obs)) this._resolveMachineCollision(b, obs);
+            else this._resolvePegCollision(b, obs);
           } else if (obs.kind === 'rotator') {
             this._resolveRotatorCollision(b, obs);
           } else if (obs.kind === 'barrier' && !obs.broken) {
@@ -648,6 +655,31 @@
           this._eliminateBall(defender, 'collision');
         }
       }
+    }
+
+    _resolveMachineCollision(b, tile) {
+      const hit = Reactive.contact(b, tile);
+      if (!hit) return;
+      this._clampBallToArena(b);
+      if (!hit.impact) return;
+      b.hitCount++;
+      Reactive.react(b, tile, hit, {
+        time: this.simTime,
+        emit: (type, options) => this.emitEvent(type, options),
+        count: teamId => this._teamMap.get(teamId)?.activeCount || 0,
+        clone: (ball, contact) => {
+          if (!ball.abilities.includes('multiply_on_hit') || ball.multiplyCooldown > 0) return null;
+          const team = this._teamMap.get(ball.teamId);
+          const child = this._spawnBallFromTeam(team,
+            ball.x + contact.nx * (ball.radius * 2 + 4),
+            ball.y + contact.ny * (ball.radius * 2 + 4), ball.radius, 1);
+          if (!child) return null;
+          ball.multiplyCooldown = 0.65;
+          child.vx = ball.vx * 0.8; child.vy = ball.vy * 0.8;
+          if (team) team.multiplications++;
+          return child;
+        }
+      });
     }
 
     _resolvePegCollision(b, peg) {
@@ -996,6 +1028,7 @@
         }
         if (!spawned) return;
         if (team) team.multiplications++;
+        Reactive?.recordGate(gate, this.simTime, b, 'clone', spawned);
         this.emitEvent('multiplication', {
           teamId: b.teamId,
           x: b.x,
@@ -1011,6 +1044,7 @@
           if (this._spawnBallFromTeam(team, b.x + (k === 0 ? -12 : 12), b.y + 12, b.radius, 1.0)) spawned++;
         }
         if (!spawned) return;
+        Reactive?.recordGate(gate, this.simTime, b, 'add', spawned);
         this.emitEvent('gate', {
           teamId: b.teamId,
           x: b.x,
@@ -1021,6 +1055,7 @@
         });
       } else if (gate.kind === 'speed') {
         b.vy *= gate.value || 1.2;
+        Reactive?.recordGate(gate, this.simTime, b, 'boost', gate.value || 1.2);
         this.emitEvent('gate', {
           teamId: b.teamId,
           x: b.x,
@@ -1037,6 +1072,7 @@
             team.finishedCount++;
             team.score += this.winCondition === 'most_laps' ? 1 : 10;
           }
+          Reactive?.recordGate(gate, this.simTime, b, 'lap', 1);
           this.emitEvent('gate', {
             teamId: b.teamId,
             x: b.x,
@@ -1156,7 +1192,7 @@
       }
       for (let o = 0; o < this.obstacles.length; o++) {
         const obs = this.obstacles[o];
-        if (obs.kind === 'peg') {
+        if (obs.kind === 'peg' && !obs.broken) {
           const clearance = DetMath.dist(x, y, obs.x, obs.y) - (radius + obs.radius + 2);
           if (clearance < minClearance) minClearance = clearance;
         } else if (obs.kind === 'barrier' && !obs.broken) {
@@ -1426,10 +1462,11 @@
         durationSeconds: this.durationSeconds,
         winCondition: this.winCondition,
         scoringVersion: this.scoringVersion,
+        arenaRevision: this.arenaRevision,
         gravity: { x: this.chaosGravityX, y: this.chaosGravityY },
         finishTarget: this.winCondition === 'first_to_finish' && this.teams.length >= 2
           ? Math.max(2, Math.floor(Math.min(this.teams[0].initialCount, this.teams[1].initialCount) * 0.5)) : null,
-        arena: this.arena,
+        arena: this.arenaRevision === 4 ? { ...this.arena, safeZone: { ...this.arena.safeZone } } : this.arena,
         teams: this.teams.map(t => ({
           id: t.id,
           label: t.label,
@@ -1466,9 +1503,9 @@
           shield: b.shield,
           hp: b.hp
         })),
-        obstacles: this.obstacles,
-        gates: this.gates,
-        hazards: this.hazards,
+        obstacles: this.arenaRevision === 4 ? this.obstacles.map(o => Reactive.isReactive(o) ? Reactive.snapshotTile(o) : { ...o }) : this.obstacles,
+        gates: this.arenaRevision === 4 ? this.gates.map(({ cooldownByBall, ...g }) => ({ ...g, machine: g.machine ? { ...g.machine } : null })) : this.gates,
+        hazards: this.arenaRevision === 4 ? this.hazards.map(h => ({ ...h })) : this.hazards,
         leader: this.leader,
         isFinished: this.isFinished,
         result: this.result

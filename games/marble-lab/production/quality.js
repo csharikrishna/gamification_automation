@@ -25,7 +25,8 @@ function evaluateQuality({ concept = {}, events = [], result = null, timeline = 
   const validEvents = events.filter(event => event && Number.isFinite(event.time));
   const finish = validEvents.find(event => event.type === 'finish');
   const profile = String(timeline.durationProfile || concept.rules?.durationProfile || 'STANDARD').toUpperCase();
-  const v3 = concept.rules?.arenaRevision === 3;
+  const v3 = concept.rules?.arenaRevision >= 3;
+  const v4 = concept.rules?.arenaRevision === 4;
   const minimum = v3 && profile === 'QUICK' ? 11.5 : (PROFILE_MIN[profile] || PROFILE_MIN.STANDARD);
   const maximum = PROFILE_MAX[profile] || PROFILE_MAX.STANDARD;
   const validDuration = Number.isFinite(outputDuration) && outputDuration > 0;
@@ -36,7 +37,7 @@ function evaluateQuality({ concept = {}, events = [], result = null, timeline = 
   if (!Array.isArray(concept.competitors) || concept.competitors.length < 2) {
     add('NO_MATCHUP', 'A competitive Short requires at least two visible competitors.', 'error');
   }
-  const firstPayoff = validEvents.find(event => PAYOFF_TYPES.has(event.type));
+  const firstPayoff = validEvents.find(event => PAYOFF_TYPES.has(event.type) || (v4 && ['tile_boost', 'tile_break'].includes(event.type)));
   const firstPayoffSeconds = firstPayoff ? eventVideoTime(firstPayoff, timeline) : null;
   if (firstPayoffSeconds === null || firstPayoffSeconds > 3) {
     add('LATE_FIRST_PAYOFF', 'No meaningful gameplay reward in the first three seconds.');
@@ -45,7 +46,7 @@ function evaluateQuality({ concept = {}, events = [], result = null, timeline = 
   const finishSeconds = finish ? eventVideoTime(finish, timeline) : null;
   const activeEnd = finishSeconds === null ? outputDuration : finishSeconds;
   const moments = validEvents
-    .filter(event => MEANINGFUL_TYPES.has(event.type))
+    .filter(event => MEANINGFUL_TYPES.has(event.type) || (v4 && ['tile_boost', 'tile_break'].includes(event.type)))
     .map(event => eventVideoTime(event, timeline))
     .filter(time => time >= 0 && time <= activeEnd)
     .sort((a, b) => a - b);
@@ -90,9 +91,12 @@ function evaluateQuality({ concept = {}, events = [], result = null, timeline = 
   const meaningfulCounts = {};
   for (const event of validEvents) {
     eventCounts[event.type] = (eventCounts[event.type] || 0) + 1;
-    if (MEANINGFUL_TYPES.has(event.type)) {
+    if (MEANINGFUL_TYPES.has(event.type) || (v4 && ['tile_boost', 'tile_break'].includes(event.type))) {
       meaningfulCounts[event.type] = (meaningfulCounts[event.type] || 0) + 1;
     }
+  }
+  if (v4 && concept.mode !== 'giant_vs_swarm' && !validEvents.some(e => ['tile_impact', 'tile_boost', 'tile_break'].includes(e.type) || e.data?.source === 'clone_press')) {
+    add('NO_MACHINE_CONTACT', 'No reactive machine contact occurred.');
   }
   const distinctEventTypes = Object.keys(meaningfulCounts).length;
   const maxMeaningfulCount = distinctEventTypes > 0 ? Math.max(...Object.values(meaningfulCounts)) : 0;

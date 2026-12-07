@@ -262,8 +262,8 @@
           errors.push(`rules.targetDurationSeconds (${dur}) out of range for ${concept.rules.durationProfile} [${profile.min}..${profile.max}].`);
         }
 
-        if (concept.rules.arenaRevision !== undefined && ![2, 3].includes(concept.rules.arenaRevision)) {
-          errors.push('rules.arenaRevision must be 2 or 3 when supplied.');
+        if (concept.rules.arenaRevision !== undefined && ![2, 3, 4].includes(concept.rules.arenaRevision)) {
+          errors.push('rules.arenaRevision must be 2, 3 or 4 when supplied.');
         }
         if (!VALID_WIN_CONDITIONS.includes(concept.rules.winCondition)) {
           errors.push(`rules.winCondition must be one of: ${VALID_WIN_CONDITIONS.join(', ')}.`);

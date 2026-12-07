@@ -137,6 +137,8 @@
       }
 
       const seriesId = modeSpec.series;
+      const arenaRevision = options.arenaRevision ?? 3;
+      if (![2, 3, 4].includes(arenaRevision)) throw new RangeError('Unknown arena revision');
 
       // 2. Resolve durationProfile & targetDurationSeconds
       const durationProfile = (options.durationProfile || modeSpec.defaultDurationProfile || 'STANDARD').toUpperCase();
@@ -185,6 +187,11 @@
         left.material = 'metal';
         right.material = 'glass';
       }
+      if (arenaRevision === 4) {
+        // Larger actual collision radii for the tiny swarm; retain the
+        // population disadvantage and avoid a purely cosmetic radius change.
+        if (modeId === 'giant_vs_swarm') right.radius = Math.max(9, right.radius);
+      }
       const vars = {
         leftLabel: left.label,
         rightLabel: right.label,
@@ -213,6 +220,16 @@
 
       const firstFrameAction = interpolate(rng.choice(modeSpec.firstFrameActions), vars);
       const openingHook = ConceptGenerator._buildOpeningHook(hookStyle, modeId, left, right, vars, premise, curiosityQuestion, firstFrameAction, rng);
+      if (arenaRevision === 4) {
+        const headlines = {
+          multiplication_vs_speed: left.initialCount + ' CLONERS vs ' + right.initialCount + ' SPEED',
+          giant_vs_swarm: '1 GIANT vs ' + right.initialCount + ' TINY',
+          gravity_vs_chaos: 'NORMAL vs CHAOS GRAVITY',
+          last_marble_standing: left.initialCount + ' vs ' + right.initialCount + ' SURVIVORS',
+          comeback_machine: 'CAN ' + left.initialCount + ' BEAT ' + right.initialCount + '?'
+        };
+        if (headlines[modeId]) openingHook.headline = headlines[modeId];
+      }
 
       // 6. Payoff & replay loop
       const payoff = {
@@ -222,7 +239,7 @@
       };
 
       const suffix = options.index !== undefined ? `_${String(options.index).padStart(2, '0')}` : '';
-      const id = `${modeId}_${rawSeed}${suffix}`;
+      const id = `${modeId}_${rawSeed}${arenaRevision === 4 ? '_v4' : ''}${suffix}`;
 
       const spec = {
         id,
@@ -239,7 +256,7 @@
           targetDurationSeconds,
           winCondition: modeSpec.winCondition,
           scoringVersion: 2,
-          arenaRevision: 3,
+          arenaRevision,
           maxEntities: modeSpec.maxEntities,
           gravityMode: modeSpec.gravityMode,
           gateMode: modeSpec.gateMode,

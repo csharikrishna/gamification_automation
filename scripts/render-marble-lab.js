@@ -45,7 +45,8 @@ function parseArgs(argv = process.argv.slice(2)) {
     quality: DEFAULT_JPEG_QUALITY,
     noAudio: false,
     dryRun: false,
-    strictQuality: false
+    strictQuality: false,
+    arenaRevision: 4
   };
 
   for (let i = 0; i < argv.length; i++) {
@@ -60,6 +61,7 @@ function parseArgs(argv = process.argv.slice(2)) {
     else if (a === '--no-audio') opts.noAudio = true;
     else if (a === '--dry-run') opts.dryRun = true;
     else if (a === '--strict-quality') opts.strictQuality = true;
+    else if (a === '--arena-revision' && argv[i + 1]) opts.arenaRevision = Number(argv[++i]);
   }
 
   return opts;
@@ -86,13 +88,13 @@ function loadNarrativeDirector() {
   throw new Error('NarrativeDirector export not found in core/narrative/narrative-director.js');
 }
 
-function generateConcept(ConceptGenerator, { mode, seed, profile }) {
+function generateConcept(ConceptGenerator, { mode, seed, profile, arenaRevision }) {
   if (typeof ConceptGenerator.generate === 'function') {
-    return ConceptGenerator.generate({ mode, seed, durationProfile: profile });
+    return ConceptGenerator.generate({ mode, seed, durationProfile: profile, arenaRevision });
   }
   const gen = new ConceptGenerator();
   if (typeof gen.generate === 'function') {
-    return gen.generate({ mode, seed, durationProfile: profile });
+    return gen.generate({ mode, seed, durationProfile: profile, arenaRevision });
   }
   throw new Error('ConceptGenerator must provide generate({ mode, seed, durationProfile })');
 }
@@ -219,6 +221,7 @@ async function synthesizeAudio(events, narrativePlan, timeline, outputDuration, 
 
 async function runMarbleLabRender(options = {}) {
   const opts = Object.assign(parseArgs([]), options);
+  if (![2, 3, 4].includes(opts.arenaRevision)) throw new Error('Unknown arena revision');
   if (![30, 60].includes(opts.fps)) throw new Error('fps must be 30 or 60');
   if (!Number.isInteger(opts.seed) || opts.seed < 0 || opts.seed > 0xffffffff) throw new Error('seed must be an unsigned 32-bit integer');
   if (!['QUICK', 'STANDARD', 'EXTENDED'].includes(opts.profile)) throw new Error('Unknown duration profile');

@@ -14,6 +14,9 @@
 })(typeof self !== 'undefined' ? self : this, function (root) {
   'use strict';
 
+  const Reactive = typeof MarbleLabReactiveTiles !== 'undefined' ? MarbleLabReactiveTiles
+    : (typeof require === 'function' ? require('./reactive-tiles.js') : null);
+
   // Cross-runtime deterministic math (only +, -, *, /, Math.sqrt)
   const DetMath = (function () {
     const PI = 3.141592653589793;
@@ -387,10 +390,13 @@
     const mode = config.mode || 'multiplication_vs_speed';
     const def = resolveModeDefinition(mode);
     const rules = config.rules || {};
-    const v3 = rules.arenaRevision === 3;
+    const v4 = rules.arenaRevision === 4;
+    const v3 = rules.arenaRevision === 3 || v4;
+    if (v4 && !Reactive) throw new Error('Reactive tile engine missing');
     const arena = {
       width: 1080,
       height: 1920,
+      revision: rules.arenaRevision || 2,
       topY: 280,
       bottomY: 1740,
       leftX: 60,
@@ -444,7 +450,8 @@
     const hazards = [];
 
     // Build peg grid / rotating bars / breakable barriers
-    const pegRows = v3 && mode === 'giant_vs_swarm' ? 0 : mode === 'last_marble_standing' ? 4 : 6;
+    const pegRows = v4 || (v3 && mode === 'giant_vs_swarm') ? 0 : mode === 'last_marble_standing' ? 4 : 6;
+    if (v4) obstacles.push(...Reactive.buildLayout(mode, arena, teams));
     const startPegY = arena.topY + 170;
     const rowSpacing = 175;
 
@@ -674,6 +681,8 @@
         lane: 'center'
       });
     }
+
+    if (v4) for (const gate of gates) Reactive.initializeGate(gate);
 
     // Spawn initial balls for each team without overlapping existing balls or obstacles
     function hasSpawnOverlap(x, y, radius) {
