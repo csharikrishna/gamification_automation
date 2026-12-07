@@ -71,6 +71,7 @@ data/                   factory memory, git-ignored: history.jsonl, idea-queue.j
 | Game | Folder | Status |
 |---|---|---|
 | Multiplying Ball Race | `games/multiplying-ball-race/` | 🔒 **Locked v1.0.0**, runs the factory |
+| The Marble Lab | `games/marble-lab/` | **BETA**, 8-mode deterministic Shorts lab ([guide](docs/evolution/MARBLE_LAB_GUIDE.md)) |
 | Mob Multiplier Rush | `games/mob-multiplier-rush/` | Active (manual renders) |
 | Suika Fruit Merge, Knife Hit | `games/suika-game/`, `games/knife-hit/` | Adapted |
 | Canvas Arcade Tetris | `games/canvas-arcade/` | Shelved |
@@ -78,6 +79,16 @@ data/                   factory memory, git-ignored: history.jsonl, idea-queue.j
 
 - Adding a game: [docs/architecture/GAME_PLUGINS.md](docs/architecture/GAME_PLUGINS.md).
 - Next game ideas on the same engine: [docs/architecture/FUTURE_GAMES.md](docs/architecture/FUTURE_GAMES.md). Game #2 design: [docs/games/RING_ESCAPE.md](docs/games/RING_ESCAPE.md).
+
+## The Marble Lab
+
+8-mode deterministic physics Shorts pipeline (`ConceptGenerator` → `MarbleLabSimulation` → `NarrativeDirector` → `EditorialEngine` → Headless Chrome + FFmpeg + `AudioDirector` → `MediaValidator`). Full developer & operator reference: **[docs/evolution/MARBLE_LAB_GUIDE.md](docs/evolution/MARBLE_LAB_GUIDE.md)**.
+
+```bash
+npm run test:marble-lab-quality                                         # Marble Lab quality & contract tests
+npm run qualify:marble-lab -- --mode giant_vs_swarm --seed 2002 --count 12 --profile QUICK
+node scripts/render-marble-lab.js --mode multiplication_vs_speed --seed 1337 --out output/marble-lab --strict-quality
+```
 
 ## Commands
 
@@ -88,6 +99,8 @@ data/                   factory memory, git-ignored: history.jsonl, idea-queue.j
 | `npm run drive:auth` | One-time Google Drive authorisation |
 | `npm run docker:up` / `docker:logs` | Run or watch the container |
 | `npm test` / `npm run test:production` | Core tests / factory tests |
+| `npm run test:marble-lab-quality` | Marble Lab concept, HUD, timeline, and quality preflight tests |
+| `npm run qualify:marble-lab` | Qualify candidate seeds for Marble Lab (`scripts/qualify-marble-lab.js`) |
 | `npm run test:all` | Everything: lock check, all suites, render qualification |
 | `npm run lock:status` / `lock:verify` | Which games are locked / prove locked games are unchanged |
 | `npm run render -- --config configs/<file>.json` | Render one scenario by hand |

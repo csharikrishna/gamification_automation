@@ -180,6 +180,11 @@
       const concept = simState.concept || {};
       const competitors = this._extractCompetitors(simState);
 
+      if (Array.isArray(simState.teams) && simState.winCondition) {
+        this._drawMarbleLabHUD(ctx, w, h, tok, simState, concept, opts);
+        return;
+      }
+
       this._drawScoreboard(ctx, w, tok, competitors, concept, simState, dt);
       this._drawCuriosityBadge(ctx, w, tok, concept, simState);
 
@@ -190,6 +195,226 @@
       if (simState.winner || simState.finished) {
         this._drawWinnerLoopCard(ctx, w, h, tok, competitors, concept, simState);
       }
+    }
+
+    _fitText(ctx, text, x, y, maxWidth, size, minSize, color, align = 'center') {
+      const value = String(text ?? '');
+      ctx.textAlign = align;
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = color;
+      let fontSize = size;
+      do {
+        ctx.font = '800 ' + fontSize + 'px "Inter", "Segoe UI", Arial, sans-serif';
+        if (ctx.measureText(value).width <= maxWidth || fontSize <= minSize) break;
+        fontSize -= 2;
+      } while (fontSize >= minSize);
+      ctx.fillText(value, x, y, maxWidth);
+    }
+
+    _formatTeamAbilityTag(team) {
+      const abilities = Array.isArray(team.abilities) ? team.abilities : [];
+      if (abilities.includes('multiply_on_hit')) return 'CLONES ON HIT';
+      if (abilities.includes('split_on_hit') || abilities.includes('split_on_collision')) return 'SPLITS ON HIT';
+      if (abilities.includes('shield')) return 'SHIELD x2';
+      if (abilities.includes('one_life')) return '1 LIFE ONLY';
+      if (abilities.includes('comeback_boost')) return '35% SURGE';
+      if (abilities.includes('giant') || abilities.includes('heavy_momentum') || abilities.includes('barrier_crusher') || abilities.includes('barrier_crush')) {
+        return team.mass >= 2 ? `${Math.round(team.mass)}x MASS` : 'HEAVY TITAN';
+      }
+      if (abilities.includes('swarm_chip') || abilities.includes('swarm_agility') || abilities.includes('gap_slip')) {
+        return `${team.initialCount || ''} TINY`.trim();
+      }
+      if (abilities.includes('chaos_gravity')) return 'CHAOS G';
+      if (abilities.includes('gravity_anchor') || abilities.includes('steady_gravity')) return 'STEADY G';
+      if (abilities.includes('speed_boost') || abilities.includes('speed_surge')) {
+        return team.speedMultiplier ? `${Number(team.speedMultiplier).toFixed(1)}x SPEED` : 'TURBO';
+      }
+      if (abilities.includes('precision') || abilities.includes('precision_fit')) return 'PRECISION';
+      if (abilities.includes('force') || abilities.includes('gate_pressure')) return 'HEAVY RAM';
+      if (abilities.includes('early_surge') || abilities.includes('frontrunner')) return 'EARLY LEAD';
+      if (abilities.includes('survival_dodge') || abilities.includes('survivor')) return 'SURVIVOR';
+      return '';
+    }
+
+    _getEscalationCaption(state, teams) {
+      if (state.isFinished || !Array.isArray(state.events) || state.events.length === 0) return null;
+      const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+      const windowSec = 1.5;
+      for (let i = state.events.length - 1; i >= 0; i--) {
+        const ev = state.events[i];
+        if (!ev || !Number.isFinite(ev.time)) continue;
+        const age = now - ev.time;
+        if (age < 0) continue;
+        if (age > windowSec) break;
+        const team = ev.teamId ? teams.find(t => t.id === ev.teamId) : null;
+        const color = team ? team.color : null;
+        let text = null;
+        if (ev.type === 'comeback_trigger') text = 'COMEBACK SURGE!';
+        else if (ev.type === 'barrier_break') text = 'BARRIER SHATTERED!';
+        else if (ev.type === 'gravity_shift') text = (state.gravity && state.gravity.y < 0) ? 'GRAVITY INVERTED!' : 'GRAVITY SHIFT!';
+        else if (ev.type === 'lead' && ev.data && ev.data.leadChanges > 0) text = (team ? team.label + ' ' : '') + 'TAKES THE LEAD!';
+        else if (ev.type === 'tension') text = 'FINAL STRETCH!';
+        if (text) {
+          const alpha = age > (windowSec - 0.4) ? clamp((windowSec - age) / 0.4, 0, 1) : 1;
+          return { text, color, alpha };
+        }
+      }
+      return null;
+    }
+
+    _buildWinnerPayoff(state, teams, winner, result) {
+      if (result.isDraw || !winner) {
+        const score = teams.length ? teams[0].metric : 0;
+        return `TIED AT ${score} — DRAW`;
+      }
+      const winScore = result.winningScore != null ? result.winningScore : winner.metric;
+      const loseScore = result.losingScore != null ? result.losingScore : 0;
+      let reason;
+      if (state.winCondition === 'most_laps') {
+        reason = `${winner.label} completed ${winScore} laps vs ${loseScore}`;
+      } else if (state.winCondition === 'barrier_damage') {
+        reason = `${winner.label} dealt ${winScore} dmg vs ${loseScore}`;
+      } else if (state.winCondition === 'first_to_finish') {
+        reason = `${winner.label} reached ${winScore} finishers first`;
+      } else if (state.winCondition === 'last_standing') {
+        reason = `${winner.label} survived with ${winScore} left`;
+      } else {
+        reason = `${winner.label} led ${winScore} to ${loseScore}`;
+      }
+      if (winner.comebackTriggered) reason += ' • COMEBACK SURGE';
+      else if (result.leadChanges > 0) reason += ` • ${result.leadChanges} LEAD CHANGE${result.leadChanges > 1 ? 'S' : ''}`;
+      return reason;
+    }
+
+    _drawMarbleLabHUD(ctx, w, h, tok, state, concept, opts) {
+      const teams = state.teams;
+      if (!teams.length) return;
+      // Keep right margin clear of Shorts Like/Comment/Share rail (~15% right, ~5% top)
+      const left = w * 0.045;
+      const width = w * 0.81;
+      const center = left + width / 2;
+      const y = h * 0.05;
+      const done = !!state.isFinished;
+      const isSurvival = state.winCondition === 'last_standing';
+      const isFinish = state.winCondition === 'first_to_finish';
+      const laps = state.winCondition === 'most_laps';
+      const damage = state.winCondition === 'barrier_damage';
+      const scoreLabel = isSurvival ? 'ALIVE' : laps ? 'LAPS' : damage ? 'DAMAGE' : isFinish ? 'FINISHED' : 'POINTS';
+      const value = team => isSurvival ? team.activeCount : isFinish ? team.finishedCount : team.metric;
+      const formatValue = v => damage && !Number.isInteger(v) ? Number(v).toFixed(1) : String(v);
+      const modeTitles = {
+        multiplication_vs_speed: 'MULTIPLY vs SPEED',
+        giant_vs_swarm: 'GIANT vs SWARM',
+        split_vs_shield: 'SPLIT vs SHIELD',
+        gravity_vs_chaos: 'GRAVITY vs CHAOS',
+        last_marble_standing: 'LAST MARBLE STANDING',
+        comeback_machine: 'CAN THE UNDERDOG WIN?',
+        impossible_gate: 'THE SHRINKING GATE',
+        one_life_challenge: 'ONE LIFE ONLY'
+      };
+      const result = state.result || {};
+      const winner = teams.find(team => team.id === result.winnerId);
+      const headline = done ? (winner ? winner.label + ' WINS' : 'DRAW')
+        : (modeTitles[state.mode] || concept.openingHook?.headline || 'WHO WINS?');
+      ctx.save();
+      this._fitText(ctx, headline, center, y + 6, width, 60, 34,
+        done && winner ? winner.color : tok.textPrimary);
+      const gap = 14;
+      const cardWidth = (width - gap * (teams.length - 1)) / teams.length;
+      const cardY = y + 50;
+      const cardH = 142;
+      const maxValue = Math.max(1, ...teams.map(value));
+      const tied = teams.length > 1 && teams.every(team => value(team) === value(teams[0]));
+      teams.forEach((team, index) => {
+        const x = left + index * (cardWidth + gap);
+        const leading = !tied && value(team) === maxValue;
+        drawRoundedRect(ctx, x, cardY, cardWidth, cardH, 18);
+        ctx.fillStyle = tok.cardBg;
+        ctx.fill();
+        ctx.lineWidth = leading || (done && winner?.id === team.id) ? 5 : 2;
+        ctx.strokeStyle = team.color;
+        ctx.stroke();
+
+        // Live leader badge (top-right inside card)
+        if (leading && !done) {
+          const badgeW = 72;
+          const badgeH = 26;
+          drawRoundedRect(ctx, x + cardWidth - badgeW - 10, cardY + 10, badgeW, badgeH, 8);
+          ctx.fillStyle = tok.accentGold;
+          ctx.fill();
+          this._fitText(ctx, 'LEAD', x + cardWidth - badgeW / 2 - 10, cardY + 23, badgeW - 8, 20, 16, '#0f172a');
+        }
+
+        const labelMaxW = leading && !done ? cardWidth - 100 : cardWidth - 24;
+        const labelX = leading && !done ? x + 16 : x + cardWidth / 2;
+        const labelAlign = leading && !done ? 'left' : 'center';
+        this._fitText(ctx, team.label, labelX, cardY + 24,
+          labelMaxW, 30, 24, tok.textPrimary, labelAlign);
+
+        // Ability / difference tag for <1s premise clarity
+        const abilityTag = this._formatTeamAbilityTag(team);
+        if (abilityTag) {
+          this._fitText(ctx, abilityTag, x + 16, cardY + 52,
+            cardWidth - 32, 22, 18, team.color, 'left');
+        }
+
+        this._fitText(ctx, formatValue(value(team)), x + 16, cardY + 94,
+          cardWidth * 0.54, 64, 38, tok.textPrimary, 'left');
+        this._fitText(ctx, scoreLabel, x + cardWidth - 16, cardY + 96,
+          cardWidth * 0.42, 24, 20, tok.textSecondary, 'right');
+
+        ctx.fillStyle = tok.hpTrack;
+        ctx.fillRect(x + 14, cardY + cardH - 14, cardWidth - 28, 6);
+        ctx.fillStyle = team.color;
+        ctx.fillRect(x + 14, cardY + cardH - 14,
+          (cardWidth - 28) * clamp(value(team) / maxValue, 0, 1), 6);
+      });
+      // State the actual rule rather than displaying a vague slogan or a
+      // misleading count. The HUD does not cover the starting position.
+      const remaining = Math.max(0, state.durationSeconds - state.simTime);
+      let rule = isSurvival ? (state.scoringVersion === 2 ? 'MOST SURVIVORS WIN' : 'LAST TEAM ALIVE')
+        : laps ? 'MOST COMPLETED LAPS WINS'
+        : damage ? 'MOST BARRIER DAMAGE WINS'
+        : isFinish ? 'FIRST TO ' + state.finishTarget + ' FINISHERS'
+        : state.winCondition === 'score_threshold' ? '1 / BALL  •  15 / BARRIER'
+        : '1 / BALL  •  10 / FINISH';
+      if (state.mode === 'impossible_gate') rule = 'FIRST TO ' + state.finishTarget + ' FINISHERS';
+      const videoTime = Number.isFinite(opts.videoTime) ? opts.videoTime : state.simTime;
+      const counts = teams.map(team => team.initialCount).join(' vs ');
+      const clock = remaining.toFixed(1) + 's LEFT';
+      const status = done ? 'FINAL RESULT' : videoTime < 2.2 ? 'START: ' + counts + '  •  ' + clock :
+        state.scoringVersion === 2 && state.mode === 'comeback_machine' ? (teams[0].comebackTriggered ? 'BOOST ACTIVE • ' : '35% DEFICIT = BOOST • ') + clock :
+        state.scoringVersion === 2 && state.mode === 'gravity_vs_chaos' && state.gravity ? (state.gravity.y < 0 ? 'CHAOS: UP ↑ • ' : 'CHAOS: DOWN ↓ • ') + clock : clock;
+      this._fitText(ctx, rule, center, cardY + cardH + 26, width, 32, 24, tok.textSecondary);
+      this._fitText(ctx, status, center, cardY + cardH + 60, width, 28, 22, tok.accentGold);
+
+      // Winner payoff ("why did the winner win?") or transient escalation caption
+      if (done) {
+        const payoffText = this._buildWinnerPayoff(state, teams, winner, result);
+        const pillY = cardY + cardH + 92;
+        drawRoundedRect(ctx, left + 20, pillY - 22, width - 40, 44, 14);
+        ctx.fillStyle = tok.bannerBg;
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = winner ? winner.color : tok.accentGold;
+        ctx.stroke();
+        this._fitText(ctx, payoffText, center, pillY, width - 64, 26, 20, tok.textPrimary);
+      } else {
+        const caption = this._getEscalationCaption(state, teams);
+        if (caption && caption.alpha > 0.05) {
+          ctx.globalAlpha = caption.alpha;
+          const pillY = cardY + cardH + 92;
+          drawRoundedRect(ctx, center - 240, pillY - 20, 480, 40, 12);
+          ctx.fillStyle = tok.bannerBg;
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = caption.color || tok.accentGold;
+          ctx.stroke();
+          this._fitText(ctx, caption.text, center, pillY, 448, 26, 20, caption.color || tok.accentGold);
+          ctx.globalAlpha = 1;
+        }
+      }
+      ctx.restore();
     }
 
     _drawScoreboard(ctx, w, tok, competitors, concept, simState, dt) {

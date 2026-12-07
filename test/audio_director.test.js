@@ -9,7 +9,7 @@ const { AudioDirector } = require('../core/audio/audio-director');
 console.log('🔊 RUNNING AUDIO DIRECTOR & SOUND PROFILES TEST SUITE...\n');
 
 // =========================================================================
-// TEST 1: SoundProfiles — 3 Profiles & All 12+ SimulationEvent Mappings
+// TEST 1: SoundProfiles — 3 Profiles & All SimulationEvent Mappings
 // =========================================================================
 console.log('▶ TEST 1: SoundProfiles event-to-cue mapping across all 3 profiles');
 {
@@ -19,8 +19,8 @@ console.log('▶ TEST 1: SoundProfiles event-to-cue mapping across all 3 profile
   assert(profiles.includes('marble_lab_clean'), 'Must include marble_lab_clean');
 
   const eventTypes = [
-    'bounce', 'multiplication', 'barrier_break', 'shield_block',
-    'elimination', 'comeback_trigger', 'gravity_shift', 'near_miss',
+    'bounce', 'tile_impact', 'barrier_impact', 'multiplication', 'barrier_break',
+    'shield_block', 'elimination', 'comeback_trigger', 'gravity_shift', 'near_miss',
     'tension', 'finish', 'intro', 'lead', 'gate', 'tally'
   ];
 
@@ -50,7 +50,7 @@ console.log('▶ TEST 1: SoundProfiles event-to-cue mapping across all 3 profile
   const cleanFinish = SoundProfiles.mapEventToDirective({ type: 'finish', time: 5 }, 'marble_lab_clean');
   assert(tensionFinish.duckMusicDb < cleanFinish.duckMusicDb, 'Tension profile should duck music deeper than clean profile');
 
-  console.log('  ✓ PASSED: All 3 profiles and 14 event types map to valid AudioDirectives.\n');
+  console.log('  ✓ PASSED: All 3 profiles and 16 event types map to valid AudioDirectives.\n');
 }
 
 // =========================================================================
@@ -137,9 +137,9 @@ console.log('▶ TEST 3: WAV buffer & file generation (PremiumAudio & AudioSynth
 
   const sampleEvents = [
     { id: 's1', type: 'intro', time: 0.0, lane: 'center', intensity: 0.95 },
-    { id: 's2', type: 'bounce', time: 0.3, lane: 'left', intensity: 0.5 },
-    { id: 's3', type: 'multiplication', time: 0.7, lane: 'right', intensity: 0.8 },
-    { id: 's4', type: 'shield_block', time: 1.1, lane: 'left', intensity: 0.75 },
+    { id: 's2', type: 'bounce', time: 0.3, lane: 'left', intensity: 0.5, data: { material: 'glass', mass: 1.0 } },
+    { id: 's3', type: 'multiplication', time: 0.7, lane: 'right', intensity: 0.8, data: { count: 12 } },
+    { id: 's4', type: 'shield_block', time: 1.1, lane: 'left', intensity: 0.75, data: { broken: false } },
     { id: 's5', type: 'comeback_trigger', time: 1.4, lane: 'right', intensity: 0.9 },
     { id: 's6', type: 'tension', time: 1.6, lane: 'center', intensity: 0.9 },
     { id: 's7', type: 'elimination', time: 2.0, lane: 'left', intensity: 0.88 },
@@ -159,7 +159,6 @@ console.log('▶ TEST 3: WAV buffer & file generation (PremiumAudio & AudioSynth
     const expectedDataBytes = expectedSamples * 2 * 2; // 16-bit stereo
     assert.strictEqual(buf.readUInt32LE(40), expectedDataBytes, 'Data chunk size must match duration & sample rate');
 
-    // Verify non-silent audio (RMS > 0)
     let sumSq = 0;
     const totalInt16 = Math.min(24000, (buf.length - 44) / 2);
     for (let i = 0; i < totalInt16; i++) {
@@ -170,21 +169,173 @@ console.log('▶ TEST 3: WAV buffer & file generation (PremiumAudio & AudioSynth
     assert(rms > 0.001, `Rendered audio must not be silent (RMS=${rms})`);
   }
 
-  // Premium engine
   const premiumDir = new AudioDirector({ profile: 'marble_lab_tension', engine: 'premium' });
   const resPremium = premiumDir.renderWav(sampleEvents, 3.0, premiumPath);
   assert(fs.existsSync(premiumPath), 'Premium WAV file must be written to disk');
   assertValidWav(resPremium.buffer, 48000, 3.0);
 
-  // Synthesizer engine
   const synthDir = new AudioDirector({ profile: 'marble_lab_clean', engine: 'synthesizer' });
   const resSynth = synthDir.renderWav(sampleEvents, 3.0, synthPath);
   assert(fs.existsSync(synthPath), 'Synthesizer WAV file must be written to disk');
   assertValidWav(resSynth.buffer, 44100, 3.0);
 
-  // Cleanup
   fs.rmSync(tmpDir, { recursive: true, force: true });
   console.log('  ✓ PASSED: Both PremiumAudio (48kHz) and AudioSynthesizer (44.1kHz) WAVs generated and verified.\n');
+}
+
+// =========================================================================
+// TEST 4: Mass-Dependent, Material-Responsive, Shield & Stereo Panning
+// =========================================================================
+console.log('▶ TEST 4: Mass/material variation, shield absorb/break, and stereo panning');
+{
+  const lightGlass = SoundProfiles.mapEventToDirective({
+    type: 'bounce', time: 0.5, x: 140, intensity: 0.6, data: { material: 'glass', mass: 0.5 }
+  });
+  const heavyStone = SoundProfiles.mapEventToDirective({
+    type: 'bounce', time: 0.5, x: 940, intensity: 0.6, data: { material: 'stone', mass: 8.0 }
+  });
+  const metalTile = SoundProfiles.mapEventToDirective({
+    type: 'tile_impact', time: 0.8, x: 540, intensity: 0.7, data: { material: 'metal', mass: 2.0, targetMaterial: 'tile' }
+  });
+  const ceramicBarrier = SoundProfiles.mapEventToDirective({
+    type: 'barrier_impact', time: 1.0, x: 540, intensity: 0.7, data: { material: 'ceramic', mass: 1.5, targetMaterial: 'barrier' }
+  });
+
+  assert.strictEqual(lightGlass.material, 'glass');
+  assert.strictEqual(heavyStone.material, 'stone');
+  assert.strictEqual(metalTile.material, 'metal');
+  assert.strictEqual(metalTile.targetMaterial, 'tile');
+  assert.strictEqual(ceramicBarrier.material, 'ceramic');
+  assert.strictEqual(ceramicBarrier.targetMaterial, 'barrier');
+
+  assert(heavyStone.pitchSemitones < lightGlass.pitchSemitones - 8,
+    `Heavy stone (${heavyStone.pitchSemitones}) must pitch significantly lower than light glass (${lightGlass.pitchSemitones})`);
+  assert(heavyStone.intensity > lightGlass.intensity,
+    'Heavy stone should have higher impact intensity than light glass at same base intensity');
+  assert(lightGlass.pan < -0.5, `Left x=140 should pan left, got ${lightGlass.pan}`);
+  assert(heavyStone.pan > 0.5, `Right x=940 should pan right, got ${heavyStone.pan}`);
+
+  const shieldAbsorb = SoundProfiles.mapEventToDirective({
+    type: 'shield_block', time: 1.2, lane: 'left', intensity: 0.7, data: { broken: false }
+  });
+  const shieldBreak = SoundProfiles.mapEventToDirective({
+    type: 'shield_block', time: 1.5, lane: 'left', intensity: 0.7, data: { broken: true }
+  });
+  assert.strictEqual(shieldAbsorb.subType, 'absorb');
+  assert.strictEqual(shieldBreak.subType, 'break');
+  assert(shieldBreak.intensity > shieldAbsorb.intensity, 'Shield break should have higher intensity than shield absorb');
+  assert(shieldBreak.duckMusicDb <= shieldAbsorb.duckMusicDb, 'Shield break should duck music at least as deeply as absorb');
+
+  // Verify actual stereo energy separation in rendered WAV (music disabled to isolate panned impact)
+  const director = new AudioDirector({ profile: 'marble_lab_clean', engine: 'premium', music: false });
+  const leftRes = director.renderWav([
+    { type: 'bounce', time: 0.1, x: 80, intensity: 0.9, data: { material: 'metal', mass: 2.0 } }
+  ], 0.8, null, { music: false });
+  let energyL = 0;
+  let energyR = 0;
+  for (let o = 44; o + 3 < leftRes.buffer.length; o += 4) {
+    const l = leftRes.buffer.readInt16LE(o) / 32768;
+    const r = leftRes.buffer.readInt16LE(o + 2) / 32768;
+    energyL += l * l;
+    energyR += r * r;
+  }
+  assert(energyL > energyR * 3, `Left-panned metal impact must have >3x L energy vs R (L=${energyL}, R=${energyR})`);
+
+  console.log('  ✓ PASSED: Mass/material variation, shield absorb/break, and stereo panning verified.\n');
+}
+
+// =========================================================================
+// TEST 5: Density Management & Zero Clipping Under Extreme Swarm Load
+// =========================================================================
+console.log('▶ TEST 5: Density management & zero-clipping guarantee under 150-marble burst');
+{
+  const director = new AudioDirector({ profile: 'marble_lab_arcade', engine: 'premium' });
+  const swarmEvents = [];
+  const materials = ['glass', 'ceramic', 'metal', 'stone'];
+  for (let i = 0; i < 150; i++) {
+    swarmEvents.push({
+      id: `swarm_${i}`,
+      type: i % 15 === 0 ? 'barrier_impact' : 'bounce',
+      time: 0.2 + (i % 20) * 0.004, // 150 impacts packed into 80ms!
+      x: 120 + (i * 47) % 840,
+      intensity: 0.85,
+      data: { material: materials[i % materials.length], mass: 0.5 + (i % 5) }
+    });
+  }
+  swarmEvents.push({ id: 'brk', type: 'barrier_break', time: 0.25, x: 540, intensity: 1.0 });
+  swarmEvents.push({ id: 'fin', type: 'finish', time: 0.6, x: 540, intensity: 1.0 });
+
+  const res = director.renderWav(swarmEvents, 1.8);
+  assert(res.peak <= 0.9601, `Rendered peak must never clip (expected <= 0.96, got ${res.peak})`);
+
+  let maxInt16 = 0;
+  for (let o = 44; o + 1 < res.buffer.length; o += 2) {
+    const s = Math.abs(res.buffer.readInt16LE(o));
+    if (s > maxInt16) maxInt16 = s;
+  }
+  assert(maxInt16 < 32767, `16-bit PCM must have zero clipped samples (maxAbs=${maxInt16})`);
+
+  console.log(`  ✓ PASSED: 150-impact burst rendered cleanly with zero clipping (peak=${res.peak.toFixed(4)}, maxInt16=${maxInt16}).\n`);
+}
+
+// =========================================================================
+// TEST 6: Exact Frame-to-Event Synchronization Across Speed Ramps
+// =========================================================================
+console.log('▶ TEST 6: Frame-to-event sync across normal (1.0x), accelerated (2.0x), and slow-mo (0.4x)');
+{
+  const director = new AudioDirector({ profile: 'marble_lab_arcade', fps: 60 });
+  const timeline = {
+    conceptId: 'sync_test',
+    seed: 99,
+    totalSimSeconds: 8,
+    segments: [
+      { simStart: 0, simEnd: 2, playbackRate: 1.0, beatType: 'stop_scroll' },  // video: 0..2
+      { simStart: 2, simEnd: 6, playbackRate: 2.0, beatType: 'escalation' },   // video: 2..4
+      { simStart: 6, simEnd: 8, playbackRate: 0.4, beatType: 'payoff_loop' }   // video: 4..9
+    ]
+  };
+
+  const mapper = director.buildTimeMapper(timeline);
+  for (const simT of [0, 0.5, 2.0, 3.5, 6.0, 7.0, 8.0]) {
+    const vidT = mapper.simTimeToVideoTime(simT);
+    const roundTrip = mapper.videoTimeToSimTime(vidT);
+    assert(Math.abs(roundTrip - simT) < 1e-6, `Round-trip failed at simT=${simT}: got ${roundTrip}`);
+  }
+
+  const events = [
+    { id: 'n1', type: 'bounce', time: 1.0, x: 300, intensity: 0.6 },
+    { id: 'a1', type: 'gate', time: 4.0, x: 540, intensity: 0.8, data: { activated: true } },
+    { id: 's1', type: 'barrier_break', time: 7.0, x: 780, intensity: 0.95 }
+  ];
+
+  const syncReport = director.verifySync(events, timeline, 60);
+  assert.strictEqual(syncReport.synchronized, true, 'All events must be frame-synchronized');
+  assert.strictEqual(syncReport.monotonic, true, 'Directives must be monotonic');
+  assert.strictEqual(syncReport.maxFrameError, 0, 'Frame error must be 0');
+
+  const directives = director.direct(events, null, timeline, { fps: 60 });
+  assert.strictEqual(directives[0].playbackRate, 1.0);
+  assert.strictEqual(directives[0].videoFrame, 60);  // 1.0s * 60fps
+  assert.strictEqual(directives[1].playbackRate, 2.0);
+  assert.strictEqual(directives[1].videoFrame, 180); // 3.0s * 60fps
+  assert.strictEqual(directives[2].playbackRate, 0.4);
+  assert.strictEqual(directives[2].videoFrame, 390); // 6.5s * 60fps
+
+  // Render WAV with music off and verify audio onset at slow-mo barrier_break (t=6.5s)
+  const wavRes = director.renderWav(events, 8.0, null, { editorialTimeline: timeline, music: false });
+  const sr = wavRes.sampleRate;
+  const beforeIdx = Math.floor(6.45 * sr);
+  const afterIdx = Math.floor(6.51 * sr);
+  const beforeSample = Math.abs(wavRes.buffer.readInt16LE(44 + beforeIdx * 4));
+  let peakAfter = 0;
+  for (let s = afterIdx; s < Math.floor(6.6 * sr); s++) {
+    const val = Math.abs(wavRes.buffer.readInt16LE(44 + s * 4));
+    if (val > peakAfter) peakAfter = val;
+  }
+  assert(peakAfter > beforeSample * 5 && peakAfter > 1000,
+    `Slow-mo barrier_break onset at 6.5s must align with audio energy (before=${beforeSample}, peakAfter=${peakAfter})`);
+
+  console.log('  ✓ PASSED: Exact frame-to-event sync verified across 1.0x, 2.0x, and 0.4x playback.\n');
 }
 
 console.log('🎉 ALL AUDIO DIRECTOR TESTS PASSED!');

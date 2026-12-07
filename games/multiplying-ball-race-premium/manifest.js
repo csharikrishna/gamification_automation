@@ -26,7 +26,7 @@
       'rendering/premium-renderer.js',
       'game-adapter.js'
     ],
-    defaultConfig: null
+    defaultConfig: 'configs/underdog_slow_composed.json'
   };
 
   if (typeof module === 'object' && module.exports) module.exports = manifest;

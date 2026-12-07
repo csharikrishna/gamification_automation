@@ -37,7 +37,7 @@
       name: 'Multiplication vs Speed',
       series: 'impossible_races',
       description: 'One multiplying marble faces a swarm of ultra-fast non-multiplying racers.',
-      winCondition: 'highest_count',
+      winCondition: 'most_laps',
       defaultDurationProfile: 'QUICK',
       gravityMode: 'normal',
       gateMode: 'standard',
@@ -64,8 +64,8 @@
         }
       ],
       premiseTemplates: [
-        '{leftCount} {leftLabel} doubles on impact against {rightCount} relentless {rightLabel}.',
-        'Can exponential cloning overtake {rightCount} {rightLabel} before the clock hits zero?',
+        '{leftCount} {leftLabel} can clone while {rightCount} {rightLabel} race for laps.',
+        'Can cloning beat {rightCount} {rightLabel} in completed laps before time runs out?',
         '{leftLabel} starts alone vs {rightCount} {rightLabel} at {rightSpeed}x speed.'
       ],
       curiosityQuestions: [
@@ -79,7 +79,7 @@
       ],
       revealStyles: ['photo_finish_counter', 'exponential_crossover_zoom', 'final_tally_freeze'],
       replayPrompts: [
-        'Watch the exact second the red-hot cloner crosses the swarm count!',
+        'Watch the exact second the cloners overtake in completed laps!',
         'Comment your pick before 0:03 — did speed or math win?',
         'Loop back to frame 1: notice the first bounce that decided everything.'
       ],
@@ -91,7 +91,7 @@
       name: 'Giant vs Swarm',
       series: 'physics_experiments',
       description: 'A single massive high-momentum titan battles a dense swarm of tiny marbles.',
-      winCondition: 'score_threshold',
+      winCondition: 'barrier_damage',
       defaultDurationProfile: 'STANDARD',
       gravityMode: 'normal',
       gateMode: 'breakable',
@@ -123,7 +123,7 @@
         'Can {rightCount} {rightLabel} outscore a single {leftRadius}px {leftLabel}?'
       ],
       curiosityQuestions: [
-        'Does one giant wrecking ball beat 80 tiny marbles?',
+        'Can one giant do more barrier damage than {rightCount} tiny marbles?',
         'What happens when mass collides with sheer numbers?',
         'Can the swarm chip the barrier faster than the Titan crushes it?'
       ],
@@ -133,8 +133,8 @@
       ],
       revealStyles: ['shatter_slow_mo', 'mass_vs_count_split', 'arena_collapse_finish'],
       replayPrompts: [
-        'Rewatch the 0:04 barrier shatter — one bounce changed the whole race!',
-        'Team Titan or Team Swarm? Drop your vote in the comments.',
+        'Rewatch the barrier shatter — one heavy bounce changed the whole race!',
+        'Team {leftLabel} or Team {rightLabel}? Drop your vote in the comments.',
         'Notice how the tiny marbles slip past the broken gate edge.'
       ],
       loopTransitions: ['titan_drop_cut', 'swarm_scatter_wipe', 'impact_flash_loop']
@@ -145,7 +145,7 @@
       name: 'Split vs Shield',
       series: 'physics_experiments',
       description: 'Splitter marbles divide on collision against armored shield-bearing contenders.',
-      winCondition: 'highest_count',
+      winCondition: 'last_standing',
       defaultDurationProfile: 'STANDARD',
       gravityMode: 'normal',
       gateMode: 'standard',
@@ -172,9 +172,9 @@
         }
       ],
       premiseTemplates: [
-        '{leftCount} {leftLabel}s split every collision while {rightCount} {rightLabel}s absorb every hit.',
-        'Unstoppable division meets regenerating armor in a {duration}s clash.',
-        'Every bounce creates two {leftLabel}s — unless {rightLabel} blocks the lane.'
+        '{leftCount} {leftLabel}s split on impact while {rightCount} {rightLabel}s block hits with shields.',
+        'Dividing marbles meet regenerating armor in a {duration}s clash.',
+        'Hits split {leftLabel}s into more marbles while {rightLabel}s defend with regenerating shields.'
       ],
       curiosityQuestions: [
         'Can regenerating shields hold back endless splitting?',
@@ -199,7 +199,7 @@
       name: 'Gravity vs Chaos',
       series: 'physics_experiments',
       description: 'Steady-gravity racers compete against alternating/chaotic gravity & rotating obstacles.',
-      winCondition: 'first_to_finish',
+      winCondition: 'most_laps',
       defaultDurationProfile: 'STANDARD',
       gravityMode: 'chaos',
       gateMode: 'standard',
@@ -222,22 +222,22 @@
           radiusRange: [12, 14],
           massRange: [0.9, 1.2],
           speedMultiplierRange: [1.2, 1.5],
-          abilities: ['gravity_chaos', 'spin_boost']
+          abilities: ['chaos_gravity', 'spin_boost']
         }
       ],
       premiseTemplates: [
-        '{leftLabel} obeys normal gravity while {rightLabel} flips upside down every few seconds.',
+        '{leftLabel} obeys normal gravity while {rightLabel} rides shifting chaos gravity.',
         'Predictable physics vs pure {gravityMode} gravity in a rotating obstacle gauntlet.',
-        '{leftCount} {leftLabel}s vs {rightCount} {rightLabel}s when the floor becomes the ceiling.'
+        '{leftCount} {leftLabel}s vs {rightCount} {rightLabel}s when gravity shifts mid-air.'
       ],
       curiosityQuestions: [
         'Is chaotic gravity a curse or a secret shortcut?',
-        'Can steady physics beat upside-down chaos?',
+        'Can steady physics beat shifting chaos gravity?',
         'What happens when gravity reverses mid-air?'
       ],
       firstFrameActions: [
-        'Drop both teams; trigger first gravity-shift warning pulse at t=0.7s.',
-        'Spinning blades engage immediately as {rightLabel} begins oscillating.'
+        'Drop both teams as {rightLabel} braces for the first gravity shift.',
+        'Spinning blades engage immediately as {rightLabel} faces shifting gravity.'
       ],
       revealStyles: ['gravity_flip_finish', 'photo_finish_line', 'vortex_slow_mo'],
       replayPrompts: [
@@ -280,23 +280,23 @@
         }
       ],
       premiseTemplates: [
-        '{totalCount} marbles enter the shrinking ring — only ONE survives.',
-        'Every 3 seconds the safe zone shrinks. {leftLabel} vs {rightLabel} for survival.',
+        '{totalCount} marbles enter the shrinking ring — survive the hazard zone!',
+        'The safe zone shrinks continuously — {leftLabel} vs {rightLabel} for survival.',
         'Dodge the elimination traps: {leftCount} {leftLabel} vs {rightCount} {rightLabel}.'
       ],
       curiosityQuestions: [
-        'Which marble survives the shrinking death ring?',
-        'Out of {totalCount} marbles, who is the last one standing?',
+        'Which team survives the shrinking death ring?',
+        'Out of {totalCount} marbles, who stays inside the ring longest?',
         'Will a lucky bounce save the final underdog?'
       ],
       firstFrameActions: [
         'Release all {totalCount} marbles into the arena as the outer hazard ring powers up.',
-        'First trap sweeps across the bottom edge at t=0.8s.'
+        'Sweepers patrol the arena as the safe zone starts shrinking.'
       ],
       revealStyles: ['final_two_duel_slowmo', 'spotlight_survivor_freeze', 'elimination_countdown'],
       replayPrompts: [
         'Pick one marble at 0:01 and see how far it makes it!',
-        'That near-miss at 1 remaining HP was unreal — rewatch!',
+        'That last-second dodge near the ring edge was unreal — rewatch!',
         'Comment which color you backed from the start.'
       ],
       loopTransitions: ['ring_expand_reset', 'survivor_zoom_out', 'flash_cut']
@@ -307,7 +307,7 @@
       name: 'Comeback Machine',
       series: 'impossible_races',
       description: 'Falling behind triggers an emergency multiplier and speed surge at the comeback threshold.',
-      winCondition: 'highest_count',
+      winCondition: 'most_laps',
       defaultDurationProfile: 'STANDARD',
       gravityMode: 'normal',
       gateMode: 'standard',
@@ -335,8 +335,8 @@
       ],
       premiseTemplates: [
         '{leftLabel} starts down {leftCount} to {rightCount} — until the Comeback Machine activates.',
-        'Fall below 35% and trigger an unstoppable surge: {leftLabel} vs {rightLabel}.',
-        'The bigger the lead, the harder the {leftLabel} comeback hits.'
+        'Fall 35% behind on laps to activate a one-time boost: {leftLabel} vs {rightLabel}.',
+        'Can a one-time boost help {leftLabel} catch up before time runs out?'
       ],
       curiosityQuestions: [
         'Can the Comeback Machine erase a {rightCount}-marble lead?',
@@ -349,7 +349,7 @@
       ],
       revealStyles: ['comeback_surge_climax', 'lead_change_freeze', 'photo_finish_counter'],
       replayPrompts: [
-        'Watch the comeback bar hit 35% — everything flips in 2 seconds!',
+        'Watch whether the one-time comeback boost changes the race!',
         'Did you doubt the underdog? Rewatch the surge!',
         'Spot the exact frame the lead changed.'
       ],
@@ -388,18 +388,18 @@
         }
       ],
       premiseTemplates: [
-        'Every marble that passes shrinks the gate — {leftLabel} vs {rightLabel}.',
-        'Precision vs power as the exit gap closes pixel by pixel.',
-        'Only a few marbles will fit before the Impossible Gate slams shut.'
+        'Every marble that passes shrinks the gate — first to {finishTarget} wins.',
+        'Precision vs power as the exit gap narrows with every pass.',
+        'First to {finishTarget} finishers wins before the Impossible Gate slams shut.'
       ],
       curiosityQuestions: [
-        'Will the gate close before anyone reaches the finish?',
+        'Will {leftLabel} or {rightLabel} reach {finishTarget} finishers first?',
         'Do tiny fast marbles beat heavy rammers through a shrinking gap?',
         'How narrow can the gate get before total gridlock?'
       ],
       firstFrameActions: [
-        'Both lanes race toward the glowing narrowing gate; first pass shrinks width immediately.',
-        'Gate width indicator ticks down live from t=0.3s.'
+        'Both teams funnel toward the narrowing gate; every pass shrinks the opening.',
+        'First to {finishTarget} finishers wins as the gate narrows.'
       ],
       revealStyles: ['pixel_squeeze_slowmo', 'gate_slam_finish', 'photo_finish_line'],
       replayPrompts: [
@@ -425,7 +425,7 @@
         {
           id: 'left',
           labelPool: ['SURVIVOR A', 'GOLD RUNNER', 'GHOST', 'ACE'],
-          initialCountRange: [1, 3],
+          initialCountRange: [8, 12],
           radiusRange: [13, 16],
           massRange: [1.1, 1.4],
           speedMultiplierRange: [1.25, 1.5],
@@ -452,13 +452,13 @@
         'Who survives when every single hit is fatal?'
       ],
       firstFrameActions: [
-        'Drop {leftLabel} with a glowing 1-LIFE halo as hazards sweep in from both walls.',
-        'Immediate near-miss warning at t=0.5s sets the stakes.'
+        'Drop {leftLabel} and {rightLabel} with 1-LIFE stakes as hazards sweep the arena.',
+        'Alternating gravity and sweeping traps turn every bounce into sudden death.'
       ],
       revealStyles: ['heart_stopping_near_miss', 'final_survivor_spotlight', 'instant_elim_freeze'],
       replayPrompts: [
-        'That millimeter dodge at 0:07 saved the whole run!',
-        'Watch the halo marble on replay — pure luck or physics?',
+        'That millimeter dodge past the sweeper saved the whole run!',
+        'Watch the 1-life marbles on replay — pure luck or physics?',
         'Tag a friend who would choke on 1 life!'
       ],
       loopTransitions: ['halo_pulse_reset', 'flash_cut', 'gauntlet_rewind']

@@ -140,6 +140,17 @@
     }
   }
 
+  const MATERIAL_PROPERTIES = Object.freeze({
+    glass: { restitution: 0.90, friction: 0.14, airDrag: 0.08, spinDrag: 0.35 },
+    ceramic: { restitution: 0.86, friction: 0.20, airDrag: 0.10, spinDrag: 0.45 },
+    metal: { restitution: 0.84, friction: 0.18, airDrag: 0.09, spinDrag: 0.40 },
+    stone: { restitution: 0.78, friction: 0.28, airDrag: 0.12, spinDrag: 0.55 }
+  });
+
+  function getMaterialProps(material) {
+    return MATERIAL_PROPERTIES[material] || MATERIAL_PROPERTIES.glass;
+  }
+
   // Fixed-capacity object pool for marble entities
   class BallPool {
     constructor(maxCapacity = 240) {
@@ -164,10 +175,18 @@
         lane: 'left',
         x: 0,
         y: 0,
+        prevX: 0,
+        prevY: 0,
         vx: 0,
         vy: 0,
+        angle: 0,
+        spin: 0,
         radius: 14,
         mass: 1,
+        inertia: 98,
+        restitution: 0.88,
+        friction: 0.16,
+        material: 'glass',
         color: '#cb72ff',
         speedMultiplier: 1,
         abilities: [],
@@ -196,10 +215,19 @@
       b.lane = props.lane || 'left';
       b.x = props.x || 0;
       b.y = props.y || 0;
+      b.prevX = b.x;
+      b.prevY = b.y;
       b.vx = props.vx || 0;
       b.vy = props.vy || 0;
+      b.angle = props.angle != null ? props.angle : 0;
+      b.spin = props.spin != null ? props.spin : 0;
       b.radius = props.radius || 14;
       b.mass = props.mass || 1;
+      b.inertia = 0.5 * b.mass * b.radius * b.radius;
+      b.material = props.material || 'glass';
+      const mat = getMaterialProps(b.material);
+      b.restitution = props.restitution != null ? props.restitution : mat.restitution;
+      b.friction = props.friction != null ? props.friction : mat.friction;
       b.color = props.color || '#cb72ff';
       b.speedMultiplier = props.speedMultiplier || 1;
       b.abilities = Array.isArray(props.abilities) ? props.abilities.slice() : [];
@@ -216,6 +244,7 @@
       b.finishTime = null;
       b.spawnTime = props.spawnTime || 0;
       b._queried = false;
+      b._lastGateId = null;
       this.active.push(b);
       return b;
     }
@@ -252,8 +281,8 @@
       gateMode: 'standard',
       defaultDuration: 18,
       competitors: [
-        { id: 'left', label: 'MULTIPLY', color: '#cb72ff', initialCount: 1, radius: 16, mass: 1.2, speedMultiplier: 0.9, abilities: ['multiply_on_hit'] },
-        { id: 'right', label: 'HYPER SPEED', color: '#38bdf8', initialCount: 4, radius: 13, mass: 1.0, speedMultiplier: 1.85, abilities: ['speed_surge'] }
+        { id: 'left', label: 'MULTIPLY', color: '#cb72ff', material: 'glass', initialCount: 1, radius: 16, mass: 1.2, speedMultiplier: 0.9, abilities: ['multiply_on_hit'] },
+        { id: 'right', label: 'HYPER SPEED', color: '#38bdf8', material: 'ceramic', initialCount: 4, radius: 13, mass: 1.0, speedMultiplier: 1.85, abilities: ['speed_surge'] }
       ]
     },
     giant_vs_swarm: {
@@ -265,8 +294,8 @@
       gateMode: 'breakable',
       defaultDuration: 18,
       competitors: [
-        { id: 'left', label: 'TITAN', color: '#f97316', initialCount: 1, radius: 46, mass: 18.0, speedMultiplier: 1.15, abilities: ['giant', 'barrier_crusher'] },
-        { id: 'right', label: 'SWARM', color: '#79ef43', initialCount: 28, radius: 10, mass: 0.45, speedMultiplier: 1.1, abilities: ['swarm_agility'] }
+        { id: 'left', label: 'TITAN', color: '#f97316', material: 'metal', initialCount: 1, radius: 46, mass: 18.0, speedMultiplier: 1.15, abilities: ['giant', 'barrier_crusher'] },
+        { id: 'right', label: 'SWARM', color: '#79ef43', material: 'glass', initialCount: 28, radius: 10, mass: 0.45, speedMultiplier: 1.1, abilities: ['swarm_agility'] }
       ]
     },
     split_vs_shield: {
@@ -278,8 +307,8 @@
       gateMode: 'standard',
       defaultDuration: 20,
       competitors: [
-        { id: 'left', label: 'SPLITTER', color: '#e879f9', initialCount: 3, radius: 18, mass: 1.3, speedMultiplier: 1.15, abilities: ['split_on_hit'] },
-        { id: 'right', label: 'AEGIS', color: '#22d3ee', initialCount: 6, radius: 19, mass: 1.8, speedMultiplier: 1.0, abilities: ['shield'] }
+        { id: 'left', label: 'SPLITTER', color: '#e879f9', material: 'glass', initialCount: 3, radius: 18, mass: 1.3, speedMultiplier: 1.15, abilities: ['split_on_hit'] },
+        { id: 'right', label: 'AEGIS', color: '#22d3ee', material: 'metal', initialCount: 6, radius: 19, mass: 1.8, speedMultiplier: 1.0, abilities: ['shield'] }
       ]
     },
     gravity_vs_chaos: {
@@ -291,8 +320,8 @@
       gateMode: 'standard',
       defaultDuration: 18,
       competitors: [
-        { id: 'left', label: 'ORDER', color: '#60a5fa', initialCount: 6, radius: 15, mass: 1.2, speedMultiplier: 1.0, abilities: ['steady_gravity'] },
-        { id: 'right', label: 'CHAOS', color: '#f43f5e', initialCount: 6, radius: 15, mass: 1.2, speedMultiplier: 1.25, abilities: ['chaos_gravity'] }
+        { id: 'left', label: 'ORDER', color: '#60a5fa', material: 'ceramic', initialCount: 6, radius: 15, mass: 1.2, speedMultiplier: 1.0, abilities: ['steady_gravity'] },
+        { id: 'right', label: 'CHAOS', color: '#f43f5e', material: 'stone', initialCount: 6, radius: 15, mass: 1.2, speedMultiplier: 1.25, abilities: ['chaos_gravity'] }
       ]
     },
     last_marble_standing: {
@@ -304,8 +333,8 @@
       gateMode: 'standard',
       defaultDuration: 22,
       competitors: [
-        { id: 'left', label: 'CRIMSON', color: '#fb7185', initialCount: 10, radius: 15, mass: 1.2, speedMultiplier: 1.08, abilities: ['survivor'] },
-        { id: 'right', label: 'EMERALD', color: '#34d399', initialCount: 10, radius: 15, mass: 1.2, speedMultiplier: 1.08, abilities: ['survivor'] }
+        { id: 'left', label: 'CRIMSON', color: '#fb7185', material: 'stone', initialCount: 10, radius: 15, mass: 1.2, speedMultiplier: 1.08, abilities: ['survivor'] },
+        { id: 'right', label: 'EMERALD', color: '#34d399', material: 'ceramic', initialCount: 10, radius: 15, mass: 1.2, speedMultiplier: 1.08, abilities: ['survivor'] }
       ]
     },
     comeback_machine: {
@@ -318,8 +347,8 @@
       defaultDuration: 20,
       comebackThreshold: 4,
       competitors: [
-        { id: 'left', label: 'UNDERDOG', color: '#a855f7', initialCount: 2, radius: 15, mass: 1.1, speedMultiplier: 0.95, abilities: ['comeback_boost', 'multiply_on_hit'] },
-        { id: 'right', label: 'FAVORITE', color: '#facc15', initialCount: 10, radius: 15, mass: 1.1, speedMultiplier: 1.15, abilities: ['frontrunner'] }
+        { id: 'left', label: 'UNDERDOG', color: '#a855f7', material: 'glass', initialCount: 2, radius: 15, mass: 1.1, speedMultiplier: 0.95, abilities: ['comeback_boost', 'multiply_on_hit'] },
+        { id: 'right', label: 'FAVORITE', color: '#facc15', material: 'ceramic', initialCount: 10, radius: 15, mass: 1.1, speedMultiplier: 1.15, abilities: ['frontrunner'] }
       ]
     },
     impossible_gate: {
@@ -331,8 +360,8 @@
       gateMode: 'narrowing',
       defaultDuration: 18,
       competitors: [
-        { id: 'left', label: 'PRECISION', color: '#38bdf8', initialCount: 6, radius: 14, mass: 1.1, speedMultiplier: 1.1, abilities: ['precision'] },
-        { id: 'right', label: 'FORCE', color: '#fb923c', initialCount: 8, radius: 16, mass: 1.6, speedMultiplier: 1.2, abilities: ['force'] }
+        { id: 'left', label: 'PRECISION', color: '#38bdf8', material: 'glass', initialCount: 6, radius: 14, mass: 1.1, speedMultiplier: 1.1, abilities: ['precision'] },
+        { id: 'right', label: 'FORCE', color: '#fb923c', material: 'stone', initialCount: 8, radius: 16, mass: 1.6, speedMultiplier: 1.2, abilities: ['force'] }
       ]
     },
     one_life_challenge: {
@@ -344,8 +373,8 @@
       gateMode: 'standard',
       defaultDuration: 18,
       competitors: [
-        { id: 'left', label: 'PHANTOM', color: '#c084fc', initialCount: 8, radius: 14, mass: 1.0, speedMultiplier: 1.2, abilities: ['one_life'] },
-        { id: 'right', label: 'VANGUARD', color: '#4ade80', initialCount: 8, radius: 14, mass: 1.2, speedMultiplier: 1.05, abilities: ['one_life'] }
+        { id: 'left', label: 'PHANTOM', color: '#c084fc', material: 'glass', initialCount: 8, radius: 14, mass: 1.0, speedMultiplier: 1.2, abilities: ['one_life'] },
+        { id: 'right', label: 'VANGUARD', color: '#4ade80', material: 'metal', initialCount: 8, radius: 14, mass: 1.2, speedMultiplier: 1.05, abilities: ['one_life'] }
       ]
     }
   };
@@ -368,7 +397,7 @@
       centerX: 540,
       splitLanes: config.splitLanes !== undefined ? !!config.splitLanes : def.splitLanes,
       safeZone: {
-        active: mode === 'last_marble_standing' || mode === 'one_life_challenge',
+        active: mode === 'last_marble_standing' || mode === 'one_life_challenge' || (rules.scoringVersion === 2 && mode === 'split_vs_shield'),
         x: 540,
         y: 1010,
         radius: 620,
@@ -388,12 +417,14 @@
         id: c.id || fallback.id,
         label: c.label || fallback.label,
         color: c.color || fallback.color,
+        material: c.material || fallback.material || 'glass',
         lane,
         initialCount: c.initialCount != null ? c.initialCount : fallback.initialCount,
         radius: c.radius != null ? c.radius : fallback.radius,
         mass: c.mass != null ? c.mass : fallback.mass,
         speedMultiplier: c.speedMultiplier != null ? c.speedMultiplier : fallback.speedMultiplier,
-        abilities: Array.isArray(c.abilities) ? c.abilities.slice() : fallback.abilities.slice(),
+        abilities: (Array.isArray(c.abilities) ? c.abilities : fallback.abilities).map(ability =>
+          ability === 'split_on_collision' ? 'split_on_hit' : ability),
         activeCount: 0,
         totalSpawned: 0,
         eliminatedCount: 0,
@@ -497,8 +528,8 @@
           y: barrierYs[i],
           width: 780,
           height: 24,
-          hp: 24 + i * 16,
-          maxHp: 24 + i * 16,
+          hp: rules.scoringVersion === 2 ? 80 + i * 40 : 24 + i * 16,
+          maxHp: rules.scoringVersion === 2 ? 80 + i * 40 : 24 + i * 16,
           broken: false,
           restitution: 0.82,
           lane: 'center'
@@ -516,7 +547,7 @@
           x: 540,
           y: gateYs[i],
           width: 240 - i * 30,
-          minWidth: 42,
+          minWidth: 36,
           shrinkPerPass: 18,
           height: 22,
           passCount: 0,
@@ -525,7 +556,7 @@
         });
       }
     } else if (arena.splitLanes) {
-      const gateYs = [640, 1020, 1380];
+      const gateYs = rules.scoringVersion === 2 && (mode === 'multiplication_vs_speed' || mode === 'comeback_machine') ? [520, 920, 1320] : [640, 1020, 1380];
       for (let i = 0; i < gateYs.length; i++) {
         const leftMult = mode === 'multiplication_vs_speed' || mode === 'comeback_machine';
         gates.push({
@@ -541,7 +572,7 @@
           label: leftMult ? '×2' : 'BOOST',
           cooldownByBall: new Map()
         });
-        const rightSpeed = mode === 'multiplication_vs_speed';
+        const rightSpeed = mode === 'multiplication_vs_speed' || (rules.scoringVersion === 2 && mode === 'comeback_machine');
         gates.push({
           id: `gate_right_${i}`,
           kind: rightSpeed ? 'speed' : 'add',
@@ -559,7 +590,7 @@
     }
 
     // Finish line gate for race modes
-    if (def.winCondition === 'first_to_finish' || def.winCondition === 'highest_count' || mode === 'impossible_gate') {
+    if (rules.winCondition === 'most_laps' || def.winCondition === 'first_to_finish' || def.winCondition === 'highest_count' || mode === 'impossible_gate') {
       gates.push({
         id: 'finish_gate',
         kind: 'finish',
@@ -573,7 +604,7 @@
     }
 
     // Hazards for last_marble_standing & one_life_challenge
-    if (mode === 'last_marble_standing' || mode === 'one_life_challenge') {
+    if (arena.safeZone.active) {
       hazards.push({
         id: 'hazard_left_spike',
         kind: 'spike_wall',
@@ -606,33 +637,99 @@
       });
     }
 
-    // Spawn initial balls for each team
+    // Spawn initial balls for each team without overlapping existing balls or obstacles
+    function hasSpawnOverlap(x, y, radius) {
+      const balls = pool.active;
+      for (let k = 0; k < balls.length; k++) {
+        const other = balls[k];
+        const minDist = radius + other.radius + 3;
+        if (DetMath.distSq(x, y, other.x, other.y) < minDist * minDist) return true;
+      }
+      for (let o = 0; o < obstacles.length; o++) {
+        const obs = obstacles[o];
+        if (obs.kind === 'peg') {
+          const minDist = radius + obs.radius + 4;
+          if (DetMath.distSq(x, y, obs.x, obs.y) < minDist * minDist) return true;
+        } else if (obs.kind === 'barrier') {
+          if (DetMath.abs(x - obs.x) < obs.width * 0.5 + radius + 4 &&
+              DetMath.abs(y - obs.y) < obs.height * 0.5 + radius + 4) return true;
+        }
+      }
+      return false;
+    }
+
     for (let t = 0; t < teams.length; t++) {
       const team = teams[t];
       const hasShield = team.abilities.includes('shield');
       for (let i = 0; i < team.initialCount; i++) {
-        let spawnX;
+        let minX, maxX;
         if (arena.splitLanes) {
-          const minX = team.lane === 'left' ? arena.leftX + 70 : arena.centerX + 70;
-          const maxX = team.lane === 'left' ? arena.centerX - 70 : arena.rightX - 70;
-          spawnX = minX + rng.random() * (maxX - minX);
+          minX = (team.lane === 'left' ? arena.leftX + 32 : arena.centerX + 32) + team.radius;
+          maxX = (team.lane === 'left' ? arena.centerX - 32 : arena.rightX - 32) - team.radius;
         } else {
-          const span = team.lane === 'left' ? [arena.leftX + 90, arena.centerX - 40] : [arena.centerX + 40, arena.rightX - 90];
-          spawnX = span[0] + rng.random() * (span[1] - span[0]);
+          minX = (team.lane === 'left' ? arena.leftX + 50 : arena.centerX + 26) + team.radius;
+          maxX = (team.lane === 'left' ? arena.centerX - 26 : arena.rightX - 50) - team.radius;
         }
-        const spawnY = arena.topY + 45 + (i % 4) * 26 + rng.range(-6, 6);
+        if (maxX < minX) {
+          const mid = (minX + maxX) * 0.5;
+          minX = mid;
+          maxX = mid;
+        }
+
+        let bestX = minX + rng.random() * (maxX - minX);
+        let bestY = arena.topY + 42 + (i % 4) * 28;
+        let placed = false;
+
+        for (let attempt = 0; attempt < 24; attempt++) {
+          let cx = minX + rng.random() * (maxX - minX);
+          let cy = arena.topY + 34 + (i % 5) * 24 + rng.range(-8, 8) + attempt * 2;
+          // Survival participants must start inside the safe circle, not outside it.
+          if (arena.safeZone.active) {
+            const zone = arena.safeZone;
+            cy = zone.y - zone.radius * 0.65 + (i % 5) * 26 + rng.range(-10, 10);
+            const safeRadius = Math.max(20, zone.radius - team.radius - 16);
+            const dx = Math.sqrt(Math.max(0, safeRadius * safeRadius - (cy - zone.y) * (cy - zone.y)));
+            cx = DetMath.clamp(cx, zone.x - dx, zone.x + dx);
+          }
+          cx = DetMath.clamp(cx, minX, maxX);
+          cy = DetMath.clamp(cy, arena.topY + team.radius + 6, arena.bottomY - team.radius - 60);
+
+          if (attempt === 0) {
+            bestX = cx;
+            bestY = cy;
+          }
+          if (!hasSpawnOverlap(cx, cy, team.radius)) {
+            bestX = cx;
+            bestY = cy;
+            placed = true;
+            break;
+          }
+        }
+        if (!placed && arena.safeZone.active) {
+          const zone = arena.safeZone;
+          const safeRadius = Math.max(20, zone.radius - team.radius - 16);
+          const dx = Math.sqrt(Math.max(0, safeRadius * safeRadius - (bestY - zone.y) * (bestY - zone.y)));
+          bestX = DetMath.clamp(bestX, zone.x - dx, zone.x + dx);
+        }
+
         const vx = rng.range(-120, 120) * team.speedMultiplier;
         const vy = rng.range(40, 110) * team.speedMultiplier;
+        const matProps = getMaterialProps(team.material);
 
         const ball = pool.acquire({
           teamId: team.id,
           lane: arena.splitLanes ? team.lane : 'center',
-          x: spawnX,
-          y: spawnY,
+          x: bestX,
+          y: bestY,
           vx,
           vy,
+          angle: rng.range(0, DetMath.TWO_PI),
+          spin: rng.range(-2.0, 2.0),
           radius: team.radius,
           mass: team.mass,
+          material: team.material,
+          restitution: matProps.restitution,
+          friction: matProps.friction,
           color: team.color,
           speedMultiplier: team.speedMultiplier,
           abilities: team.abilities,
@@ -655,6 +752,8 @@
     DetMath,
     SpatialHashGrid,
     BallPool,
+    MATERIAL_PROPERTIES,
+    getMaterialProps,
     MODE_DEFINITIONS,
     resolveModeDefinition,
     buildScenario

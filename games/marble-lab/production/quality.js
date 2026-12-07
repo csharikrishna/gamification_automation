@@ -1,0 +1,113 @@
+'use strict';
+
+// This is a deterministic editorial preflight, not a prediction of YouTube retention.
+// The simulation remains the authority for all outcomes.
+const { TimelineExporter } = require('../../../core/production/timeline-exporter');
+
+const PROFILE_MIN = Object.freeze({ QUICK: 8, STANDARD: 12, EXTENDED: 20 });
+const PROFILE_MAX = Object.freeze({ QUICK: 22, STANDARD: 42, EXTENDED: 75 });
+const MEANINGFUL_TYPES = new Set([
+  'multiplication', 'barrier_hit', 'barrier_break', 'elimination', 'shield_block',
+  'gravity_shift', 'comeback_trigger', 'near_miss', 'lead', 'gate'
+]);
+const PAYOFF_TYPES = new Set([
+  'multiplication', 'barrier_hit', 'barrier_break', 'elimination', 'shield_block',
+  'gravity_shift', 'comeback_trigger', 'gate'
+]);
+
+function eventVideoTime(event, timeline) {
+  return TimelineExporter.simTimeToVideoTime(timeline, event.time);
+}
+
+function evaluateQuality({ concept = {}, events = [], result = null, timeline = {}, outputDuration = 0 } = {}) {
+  const issues = [];
+  const add = (code, message, severity = 'warning') => issues.push({ code, message, severity });
+  const validEvents = events.filter(event => event && Number.isFinite(event.time));
+  const finish = validEvents.find(event => event.type === 'finish');
+  const profile = String(timeline.durationProfile || concept.rules?.durationProfile || 'STANDARD').toUpperCase();
+  const minimum = PROFILE_MIN[profile] || PROFILE_MIN.STANDARD;
+  const maximum = PROFILE_MAX[profile] || PROFILE_MAX.STANDARD;
+  const validDuration = Number.isFinite(outputDuration) && outputDuration > 0;
+  if (!validDuration) add('INVALID_DURATION', 'Output duration must be finite and positive', 'error');
+  else if (outputDuration < minimum) add('TOO_SHORT', 'Race ends before the selected format has time to develop.');
+  else if (outputDuration > maximum) add('TOO_LONG', 'Race exceeds the selected format duration.');
+  if (!finish || !result?.isFinished) add('NO_RESOLUTION', 'No authoritative finish event or result.', 'error');
+  if (!Array.isArray(concept.competitors) || concept.competitors.length < 2) {
+    add('NO_MATCHUP', 'A competitive Short requires at least two visible competitors.', 'error');
+  }
+  const firstPayoff = validEvents.find(event => PAYOFF_TYPES.has(event.type));
+  const firstPayoffSeconds = firstPayoff ? eventVideoTime(firstPayoff, timeline) : null;
+  if (firstPayoffSeconds === null || firstPayoffSeconds > 3) {
+    add('LATE_FIRST_PAYOFF', 'No meaningful gameplay reward in the first three seconds.');
+  }
+
+  const finishSeconds = finish ? eventVideoTime(finish, timeline) : null;
+  const activeEnd = finishSeconds === null ? outputDuration : finishSeconds;
+  const moments = validEvents
+    .filter(event => MEANINGFUL_TYPES.has(event.type))
+    .map(event => eventVideoTime(event, timeline))
+    .filter(time => time >= 0 && time <= activeEnd)
+    .sort((a, b) => a - b);
+  let longestGap = 0;
+  let previous = 0;
+  for (const time of moments.concat(activeEnd)) {
+    longestGap = Math.max(longestGap, time - previous);
+    previous = time;
+  }
+  if (longestGap > 4) add('LONG_INACTIVITY', 'More than four seconds without a meaningful event; inspect for suspense versus inactivity.');
+  if (finishSeconds !== null && outputDuration - finishSeconds > 1.35) {
+    add('LONG_OUTRO', 'Final result remains on screen too long.');
+  }
+  if (finishSeconds !== null && outputDuration - finishSeconds < 0.35) {
+    add('UNREADABLE_RESULT', 'Final result may not remain visible long enough.', 'error');
+  }
+
+  const left = result?.winningScore;
+  const right = result?.losingScore;
+  const marginRatio = Number.isFinite(left) && Number.isFinite(right)
+    ? Math.abs(left - right) / Math.max(1, Math.abs(left), Math.abs(right)) : null;
+  if (concept?.rules?.winCondition !== 'last_standing' && marginRatio !== null && marginRatio > 0.85) {
+    add('ONE_SIDED', 'Final score is highly one-sided; consider another concept or seed, not a fabricated reversal.');
+  }
+  if (Number.isFinite(left) && Number.isFinite(right) && left <= 0 && right <= 0) {
+    add('ZERO_SCORE_STALL', 'Both competitors finished with zero score; race stalled.', 'error');
+  }
+  if (moments.length < 3) {
+    add('LOW_EVENT_DENSITY', 'Race has fewer than three meaningful gameplay events.');
+  }
+  const eventCounts = {};
+  for (const event of validEvents) eventCounts[event.type] = (eventCounts[event.type] || 0) + 1;
+  if (concept?.rules?.winCondition === 'last_standing' &&
+      (eventCounts.elimination || 0) === 0 && (eventCounts.shield_block || 0) === 0) {
+    add('NO_ELIMINATIONS', 'Survival mode ended with zero eliminations or shield blocks.');
+  }
+  let leadChanges = 0;
+  let lastLeader = null;
+  for (const event of validEvents) {
+    if (event.type !== 'lead') continue;
+    const nextLeader = event.data?.leader ?? event.teamId ?? null;
+    if (nextLeader != null && lastLeader !== null && nextLeader !== lastLeader) leadChanges++;
+    if (nextLeader != null) lastLeader = nextLeader;
+  }
+  return {
+    schemaVersion: 1,
+    conceptId: concept.id || null,
+    seed: concept.seed ?? null,
+    profile,
+    passed: issues.length === 0,
+    metrics: {
+      outputDuration,
+      firstPayoffSeconds,
+      finishSeconds,
+      longestGapSeconds: Number(longestGap.toFixed(3)),
+      marginRatio,
+      leadChanges,
+      meaningfulEventCount: moments.length,
+      eventCounts
+    },
+    issues,
+    disclaimer: 'Heuristic preflight only. Inspect the final render and evaluate actual audience analytics.'
+  };
+}
+
+module.exports = { evaluateQuality };

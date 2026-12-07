@@ -5,6 +5,7 @@ const path = require('path');
 
 const { GameAdapter } = require('../core/contracts/game-adapter');
 const { MarbleLabAdapter } = require('../games/marble-lab/game-adapter');
+const { MarbleLabSimulation } = require('../games/marble-lab/engine/simulation');
 const { MODE_DEFINITIONS } = require('../games/marble-lab/engine/mechanics');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -191,6 +192,168 @@ for (const rel of configFiles) {
   validateEventsContract(adapter.getEvents(), rel);
   adapter.destroy();
   console.log(`  ✔ ${rel}`);
+}
+
+// 6. Mass-Dependent Momentum, Inertia, Spin & Material Properties
+console.log('\n▶ Test 6: Mass-dependent momentum transfer, angular spin, and material properties');
+{
+  const sim = new MarbleLabSimulation({
+    mode: 'giant_vs_swarm',
+    seed: 1234,
+    gravity: 0,
+    rules: { targetDurationSeconds: 5 }
+  });
+  sim.obstacles.length = 0;
+  sim.gates.length = 0;
+  sim.pool.reset();
+  const heavy = sim.pool.acquire({
+    teamId: 'left', lane: 'center', x: 400, y: 900, vx: 300, vy: 0,
+    radius: 40, mass: 18.0, material: 'metal', color: '#f97316', speedMultiplier: 1.0, abilities: ['giant']
+  });
+  const light = sim.pool.acquire({
+    teamId: 'right', lane: 'center', x: 520, y: 912, vx: -100, vy: 0,
+    radius: 12, mass: 0.45, material: 'glass', color: '#79ef43', speedMultiplier: 1.0, abilities: []
+  });
+  const initHeavyVx = heavy.vx;
+  const initLightVx = light.vx;
+  for (let f = 0; f < 25; f++) sim.step(1 / 60);
+
+  const deltaHeavy = Math.abs(heavy.vx - initHeavyVx);
+  const deltaLight = Math.abs(light.vx - initLightVx);
+  assert.ok(deltaLight > deltaHeavy * 10, `expected light ball deltaV (${deltaLight.toFixed(1)}) >> heavy ball deltaV (${deltaHeavy.toFixed(1)})`);
+  assert.ok(Math.abs(heavy.spin) > 0 || Math.abs(light.spin) > 0, 'oblique collision must induce angular spin');
+  const obs = sim.observe();
+  for (const b of obs.balls) {
+    assert.ok(Number.isFinite(b.angle) && Number.isFinite(b.spin), 'observe() balls must expose finite angle and spin');
+    assert.ok(['glass', 'ceramic', 'metal', 'stone'].includes(b.material), `invalid ball material ${b.material}`);
+  }
+  console.log(`  ✔ Mass ratio 40:1 verified (deltaLight=${deltaLight.toFixed(1)}, deltaHeavy=${deltaHeavy.toFixed(1)}, spin=${light.spin.toFixed(2)})`);
+}
+
+// 7. Zero High-Speed Tunneling Through Thin Barriers
+console.log('\n▶ Test 7: Adaptive substeps prevent high-speed tunneling through thin barriers');
+{
+  const sim = new MarbleLabSimulation({
+    mode: 'giant_vs_swarm',
+    seed: 555,
+    gravity: 0,
+    rules: { targetDurationSeconds: 5 }
+  });
+  sim.gates.length = 0;
+  sim.obstacles = [{
+    id: 'thin_barrier',
+    kind: 'barrier',
+    x: 540,
+    y: 1000,
+    width: 800,
+    height: 18,
+    hp: 9999,
+    maxHp: 9999,
+    broken: false,
+    restitution: 0.85,
+    lane: 'center'
+  }];
+  sim.pool.reset();
+  const bullet = sim.pool.acquire({
+    teamId: 'right', lane: 'center', x: 540, y: 920, vx: 0, vy: 2200,
+    radius: 10, mass: 0.5, material: 'glass', color: '#79ef43', speedMultiplier: 2.0, abilities: []
+  });
+  for (let f = 0; f < 10; f++) sim.step(1 / 60);
+  assert.ok(bullet.y < 1000, `fast ball tunneled past thin barrier (y=${bullet.y})`);
+  assert.ok(bullet.vy < 0, `fast ball should have bounced upward off barrier (vy=${bullet.vy})`);
+  console.log(`  ✔ High-speed ball bounced cleanly off 18px barrier (y=${bullet.y.toFixed(1)}, vy=${bullet.vy.toFixed(1)})`);
+}
+
+// 8. Non-Overlapping Initial Spawns Across All 8 Modes
+console.log('\n▶ Test 8: Initial spawns are non-overlapping across all 8 modes');
+for (const mode of allModes) {
+  const sim = new MarbleLabSimulation({ mode, seed: 31415 });
+  const balls = sim.observe().balls;
+  for (let i = 0; i < balls.length; i++) {
+    for (let j = i + 1; j < balls.length; j++) {
+      const a = balls[i];
+      const b = balls[j];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      const minDist = (a.radius + b.radius) * 0.92;
+      assert.ok(d >= minDist, `${mode}: initial balls ${a.id} and ${b.id} overlap (d=${d.toFixed(2)} < ${minDist.toFixed(2)})`);
+    }
+  }
+}
+console.log('  ✔ All 8 modes spawn without overlapping balls');
+
+// 9. Impossible Gate Physical Crossing Verification
+console.log('\n▶ Test 9: Narrowing gate blocks oversized balls and counts physical crossings');
+{
+  const sim = new MarbleLabSimulation({
+    mode: 'impossible_gate',
+    seed: 999,
+    gravity: 0,
+    rules: { targetDurationSeconds: 6 }
+  });
+  sim.obstacles.length = 0;
+  sim.gates = [{
+    id: 'test_narrow',
+    kind: 'narrowing',
+    x: 540,
+    y: 900,
+    width: 30,
+    minWidth: 20,
+    shrinkPerPass: 5,
+    height: 22,
+    passCount: 0,
+    lane: 'center',
+    label: 'NARROW'
+  }];
+  sim.pool.reset();
+  // Oversized ball (diameter 40 > width 30) should bounce off gate walls
+  const big = sim.pool.acquire({
+    teamId: 'right', lane: 'center', x: 540, y: 840, vx: 0, vy: 500,
+    radius: 20, mass: 2.0, material: 'stone', color: '#fb923c', speedMultiplier: 1.0, abilities: []
+  });
+  // Small ball (diameter 20 < width 30) aligned with center should pass through
+  const small = sim.pool.acquire({
+    teamId: 'left', lane: 'center', x: 540, y: 840, vx: 0, vy: 500,
+    radius: 10, mass: 1.0, material: 'glass', color: '#38bdf8', speedMultiplier: 1.0, abilities: []
+  });
+  // Separate them horizontally? Wait: keep big at x=540 in a second step or test sequentially
+  small.x = 540;
+  big.active = false;
+  for (let f = 0; f < 20; f++) sim.step(1 / 60);
+  assert.strictEqual(sim.gates[0].passCount, 1, 'small ball should physically cross narrowing gate');
+  assert.ok(small.y > 900, 'small ball should be below gate.y');
+
+  // Now test oversized ball against the narrowed gate (width=25 < diameter=40)
+  big.active = true;
+  big.x = 540;
+  big.y = 840;
+  big.vy = 500;
+  for (let f = 0; f < 20; f++) sim.step(1 / 60);
+  assert.strictEqual(sim.gates[0].passCount, 1, 'oversized ball must NOT increment passCount');
+  assert.ok(big.y < 900, `oversized ball must bounce above gate.y (y=${big.y})`);
+  console.log('  ✔ Narrowing gate blocks oversized ball and verifies physical crossing');
+}
+
+// 10. Entity Caps, Stress Test & Enriched Event Payloads
+console.log('\n▶ Test 10: Controlled entity caps, one-life grace, and enriched event payloads');
+{
+  const mult = runMatch({ mode: 'multiplication_vs_speed', rules: { targetDurationSeconds: 12, maxEntities: 80 } }, 2026, 14);
+  const obs = mult.observe();
+  assert.ok(obs.balls.length <= 80, `exceeded maxEntities cap: ${obs.balls.length}`);
+  const teamCap = Math.floor(80 / 2);
+  for (const t of obs.teams) {
+    assert.ok(t.activeCount <= teamCap, `team ${t.id} exceeded per-team cap: ${t.activeCount} > ${teamCap}`);
+  }
+  const bounces = mult.getEvents().filter(e => e.type === 'bounce');
+  assert.ok(bounces.some(e => typeof e.data.impactSpeed === 'number' && typeof e.data.mass === 'number' && typeof e.data.material === 'string'),
+    'bounce events should include impactSpeed, mass, and material');
+  mult.destroy();
+
+  // One-life challenge should not eliminate all balls in the first 1.0s
+  const ol = new MarbleLabAdapter({ mode: 'one_life_challenge', rules: { targetDurationSeconds: 12 } }, 7007);
+  for (let f = 0; f < 60; f++) ol.step(1 / 60);
+  assert.ok(!ol.isFinished(), 'one_life_challenge should not finish within the first 1.0s');
+  ol.destroy();
+  console.log('  ✔ Entity caps, bounce event payloads, and one-life spawn grace verified');
 }
 
 console.log('\n' + '='.repeat(70));

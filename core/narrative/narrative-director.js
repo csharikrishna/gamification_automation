@@ -71,6 +71,7 @@
       for (let i = sortedEvents.length - 1; i >= 0; i--) {
         const ev = sortedEvents[i];
         if (ev.type !== 'finish') continue;
+        if (ev.data && ev.data.isDraw === true) return null;
         if (ev.data && ev.data.winner != null) return String(ev.data.winner);
         if (ev.teamId != null) return String(ev.teamId);
         if (ev.data && ev.data.leader != null) return String(ev.data.leader);
@@ -188,6 +189,11 @@
      * @returns {Object} NarrativePlan
      */
     buildPlan(events, conceptSpec = null, options = {}) {
+      if (!Array.isArray(events) && Array.isArray(conceptSpec)) {
+        const swappedEvents = conceptSpec;
+        conceptSpec = events && typeof events === 'object' ? events : null;
+        events = swappedEvents;
+      }
       const sortedEvents = this.beatDetector.normalizeEvents(events);
       const durationSeconds = this.beatDetector.resolveDuration(sortedEvents, conceptSpec, options);
       const beats = this.beatDetector.detectBeats(sortedEvents, conceptSpec, {

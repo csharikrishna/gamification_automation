@@ -1,7 +1,7 @@
 // Core Visual - Camera Director
-// Smooth-damped panX/panY, dynamic zoom (1.0..1.25), close-finish emphasis,
-// controlled micro-shake using isolated deterministic fxRng (never mutates sim PRNG),
-// and CameraDirective emission.
+// Critically-damped panX/panY/zoom, visibility-safe framing (never hides key competitors),
+// event-driven emphasis (lead changes, barrier breaks, close finishes),
+// controlled micro-shake using isolated deterministic fxRng (never mutates sim PRNG).
 
 (function (root) {
   'use strict';
@@ -12,6 +12,19 @@
 
   function lerp(a, b, t) {
     return a + (b - a) * t;
+  }
+
+  // Exact analytical critically-damped spring (zeta = 1.0), frame-rate independent.
+  function smoothDamp(current, target, velocity, smoothTime, dt) {
+    const st = Math.max(0.02, smoothTime);
+    const omega = 2.0 / st;
+    const x = omega * dt;
+    const exp = Math.exp(-x);
+    const diff = current - target;
+    const temp = (velocity + omega * diff) * dt;
+    const newVelocity = (velocity - omega * temp) * exp;
+    const newValue = target + (diff + temp) * exp;
+    return { value: newValue, velocity: newVelocity };
   }
 
   // Isolated deterministic PRNG (Mulberry32) for camera micro-shake only.
@@ -32,9 +45,10 @@
     maxZoom: 1.25,
     maxPanX: 90,
     maxPanY: 140,
-    damping: 0.1,
+    smoothTimePan: 0.28,
+    smoothTimeZoom: 0.32,
     shakeDecay: 0.86,
-    maxShakePx: 9,
+    maxShakePx: 8,
     fxSeed: 42197
   };
 
@@ -52,6 +66,9 @@
         panX: 0,
         panY: 0,
         zoom: 1.0,
+        velPanX: 0,
+        velPanY: 0,
+        velZoom: 0,
         targetPanX: 0,
         targetPanY: 0,
         targetZoom: 1.0
@@ -61,6 +78,7 @@
         x: 0,
         y: 0
       };
+      this.emphasis = null;
       this.focusTeam = null;
       this.reason = 'opening_frame';
       this.lastTime = 0;
@@ -91,6 +109,18 @@
       }
     }
 
+    _triggerEmphasis(type, x, y, teamId, duration, zoomBoost) {
+      this.emphasis = {
+        type,
+        x: typeof x === 'number' ? x : this.opts.width * 0.5,
+        y: typeof y === 'number' ? y : this.opts.height * 0.5,
+        teamId: teamId || null,
+        timer: duration,
+        duration,
+        zoomBoost
+      };
+    }
+
     /**
      * Update camera state from simState without mutating simState or its PRNG.
      * @param {object} simState
@@ -99,6 +129,7 @@
      */
     update(simState, dt = 1 / 60) {
       const state = simState || {};
+      const safeDt = clamp(Number(dt) || 1 / 60, 0.0001, 0.1);
       const t = typeof state.simTime === 'number'
         ? state.simTime
         : (typeof state.time === 'number' ? state.time : 0);
@@ -108,7 +139,15 @@
       const cx = w * 0.5;
       const cy = h * 0.5;
 
-      // 1. Inspect new events for tactile micro-shake triggers
+      // Decay active event emphasis
+      if (this.emphasis) {
+        this.emphasis.timer -= safeDt;
+        if (this.emphasis.timer <= 0) {
+          this.emphasis = null;
+        }
+      }
+
+      // 1. Inspect new events for tactile micro-shake & event-driven emphasis
       const events = Array.isArray(state.events) ? state.events : [];
       if (events.length < this.lastProcessedEventIndex) {
         this.lastProcessedEventIndex = 0;
@@ -116,12 +155,20 @@
       for (let i = this.lastProcessedEventIndex; i < events.length; i++) {
         const evt = events[i];
         if (!evt) continue;
-        if (evt.type === 'barrier_break' || evt.type === 'elimination') {
-          this.addShake(clamp((evt.intensity || 0.7) * 0.75, 0.25, 0.85));
-        } else if (evt.type === 'comeback_trigger' || evt.type === 'finish') {
-          this.addShake(0.65);
+        if (evt.type === 'barrier_break') {
+          this.addShake(clamp((evt.intensity || 0.7) * 0.72, 0.25, 0.8));
+          this._triggerEmphasis('barrier_break_emphasis', evt.x, evt.y, evt.teamId, 0.9, 0.08);
+        } else if (evt.type === 'elimination') {
+          this.addShake(clamp((evt.intensity || 0.7) * 0.65, 0.2, 0.75));
+        } else if (evt.type === 'lead' || evt.type === 'lead_change') {
+          this._triggerEmphasis('lead_change_emphasis', evt.x, evt.y, evt.teamId, 1.1, 0.06);
+        } else if (evt.type === 'comeback_trigger') {
+          this.addShake(0.6);
+          this._triggerEmphasis('comeback_emphasis', evt.x, evt.y, evt.teamId, 1.2, 0.08);
+        } else if (evt.type === 'finish') {
+          this.addShake(0.6);
         } else if (evt.type === 'shield_block' || evt.type === 'gravity_shift') {
-          this.addShake(0.32);
+          this.addShake(0.28);
         }
       }
       this.lastProcessedEventIndex = events.length;
@@ -129,6 +176,7 @@
       // 2. Analyze active competitors / balls / lanes
       const competitors = this._extractCompetitors(state);
       const balls = this._extractBalls(state);
+      const bounds = this._computeCompetitorBounds(balls, w, h);
 
       let targetPanX = 0;
       let targetPanY = 0;
@@ -151,26 +199,13 @@
         reason = 'opening_hook';
       } else {
         // Compute action centroid from active balls
-        if (balls.length > 0) {
-          let sumX = 0;
-          let sumY = 0;
-          let maxY = -Infinity;
-          for (let i = 0; i < balls.length; i++) {
-            const b = balls[i];
-            sumX += b.x;
-            sumY += b.y;
-            if (b.y > maxY) maxY = b.y;
-          }
-          const avgX = sumX / balls.length;
-          const avgY = sumY / balls.length;
-          const actionY = lerp(avgY, maxY, 0.35);
-
-          // Pan opposite to offset so action moves toward center, bounded safely
-          targetPanX = clamp((cx - avgX) * 0.22, -this.opts.maxPanX, this.opts.maxPanX);
+        if (bounds.count > 0) {
+          const actionY = lerp(bounds.avgY, bounds.maxY, 0.35);
+          targetPanX = clamp((cx - bounds.avgX) * 0.22, -this.opts.maxPanX, this.opts.maxPanX);
           targetPanY = clamp((cy - actionY) * 0.18, -this.opts.maxPanY, this.opts.maxPanY);
         }
 
-        // Dynamic escalation zoom over match arc
+        // Deterministic escalation zoom over match arc (zero random zooming)
         const progress = clamp(t / Math.max(1, dur), 0, 1);
         targetZoom = 1.03 + Math.sin(progress * Math.PI) * 0.08;
 
@@ -179,9 +214,20 @@
         if (closeness.isCloseFinish) {
           targetZoom = Math.max(targetZoom, 1.18 + closeness.urgency * 0.07);
           targetPanX = clamp(targetPanX * 0.5, -this.opts.maxPanX * 0.5, this.opts.maxPanX * 0.5);
-          reason = 'close_finish_emphasis';
-        } else if (closeness.leaderId) {
           focusTeam = closeness.leaderId;
+          reason = 'close_finish_emphasis';
+        } else {
+          if (closeness.leaderId) {
+            focusTeam = closeness.leaderId;
+          }
+          if (this.emphasis) {
+            const env = Math.sin(clamp(this.emphasis.timer / this.emphasis.duration, 0, 1) * Math.PI);
+            targetZoom += this.emphasis.zoomBoost * env;
+            targetPanX = lerp(targetPanX, clamp((cx - this.emphasis.x) * 0.24, -this.opts.maxPanX, this.opts.maxPanX), 0.4 * env);
+            targetPanY = lerp(targetPanY, clamp((cy - this.emphasis.y) * 0.20, -this.opts.maxPanY, this.opts.maxPanY), 0.4 * env);
+            if (this.emphasis.teamId) focusTeam = this.emphasis.teamId;
+            reason = this.emphasis.type;
+          }
         }
 
         // Slow-motion climax boost if engine sets timeScale < 0.95
@@ -191,39 +237,63 @@
         }
       }
 
-      // Clamp targets strictly to contract bounds
+      // 3. Enforce visibility-safe framing so key competitors are never hidden
+      if (bounds.count > 0 && !state.winner && !state.finished) {
+        const margin = 90;
+        const spanX = (bounds.maxX - bounds.minX) + margin * 2;
+        const spanY = (bounds.maxY - bounds.minY) + margin * 2;
+        const safeMaxZoomX = spanX > 0 ? w / spanX : this.maxZoom;
+        const safeMaxZoomY = spanY > 0 ? h / spanY : this.maxZoom;
+        const visibilitySafeMaxZoom = clamp(Math.min(safeMaxZoomX, safeMaxZoomY), this.minZoom, this.maxZoom);
+        targetZoom = Math.min(targetZoom, visibilitySafeMaxZoom);
+      }
+
       this.camera.targetZoom = clamp(targetZoom, this.minZoom, this.maxZoom);
+
       // Scale pan bounds with available zoom margin to avoid clipping arena edges
       const zoomFactor = clamp((this.camera.targetZoom - 1.0) / 0.25, 0.25, 1.0);
-      const effMaxPanX = this.opts.maxPanX * zoomFactor;
-      const effMaxPanY = this.opts.maxPanY * zoomFactor;
-      this.camera.targetPanX = clamp(targetPanX, -effMaxPanX, effMaxPanX);
-      this.camera.targetPanY = clamp(targetPanY, -effMaxPanY, effMaxPanY);
+      let minPanX = -this.opts.maxPanX * zoomFactor;
+      let maxPanX = this.opts.maxPanX * zoomFactor;
+      let minPanY = -this.opts.maxPanY * zoomFactor;
+      let maxPanY = this.opts.maxPanY * zoomFactor;
 
-      // Smooth frame-rate-independent damping
-      const frameStep = clamp((dt || 1 / 60) * 60, 0.1, 4.0);
-      const alpha = 1 - Math.pow(1 - this.opts.damping, frameStep);
+      if (bounds.count > 0 && !state.winner && !state.finished) {
+        const margin = 60;
+        const z = this.camera.targetZoom;
+        const visMinPanX = -cx - (bounds.minX - margin - cx) * z;
+        const visMaxPanX = cx - (bounds.maxX + margin - cx) * z;
+        if (visMinPanX <= visMaxPanX) {
+          minPanX = Math.max(minPanX, visMinPanX);
+          maxPanX = Math.min(maxPanX, visMaxPanX);
+        }
+        const visMinPanY = -cy - (bounds.minY - margin - cy) * z;
+        const visMaxPanY = cy - (bounds.maxY + margin - cy) * z;
+        if (visMinPanY <= visMaxPanY) {
+          minPanY = Math.max(minPanY, visMinPanY);
+          maxPanY = Math.min(maxPanY, visMaxPanY);
+        }
+      }
 
-      this.camera.zoom = clamp(
-        lerp(this.camera.zoom, this.camera.targetZoom, alpha),
-        this.minZoom,
-        this.maxZoom
-      );
-      this.camera.panX = clamp(
-        lerp(this.camera.panX, this.camera.targetPanX, alpha),
-        -this.opts.maxPanX,
-        this.opts.maxPanX
-      );
-      this.camera.panY = clamp(
-        lerp(this.camera.panY, this.camera.targetPanY, alpha),
-        -this.opts.maxPanY,
-        this.opts.maxPanY
-      );
+      this.camera.targetPanX = minPanX <= maxPanX ? clamp(targetPanX, minPanX, maxPanX) : 0;
+      this.camera.targetPanY = minPanY <= maxPanY ? clamp(targetPanY, minPanY, maxPanY) : 0;
 
-      // Update controlled micro-shake using isolated fxRng
+      // 4. Critically-damped spring integration (frame-rate independent, zero overshoot)
+      const zStep = smoothDamp(this.camera.zoom, this.camera.targetZoom, this.camera.velZoom, this.opts.smoothTimeZoom, safeDt);
+      this.camera.zoom = clamp(zStep.value, this.minZoom, this.maxZoom);
+      this.camera.velZoom = (this.camera.zoom === this.minZoom || this.camera.zoom === this.maxZoom) ? 0 : zStep.velocity;
+
+      const xStep = smoothDamp(this.camera.panX, this.camera.targetPanX, this.camera.velPanX, this.opts.smoothTimePan, safeDt);
+      this.camera.panX = clamp(xStep.value, -this.opts.maxPanX, this.opts.maxPanX);
+      this.camera.velPanX = (Math.abs(this.camera.panX) >= this.opts.maxPanX) ? 0 : xStep.velocity;
+
+      const yStep = smoothDamp(this.camera.panY, this.camera.targetPanY, this.camera.velPanY, this.opts.smoothTimePan, safeDt);
+      this.camera.panY = clamp(yStep.value, -this.opts.maxPanY, this.opts.maxPanY);
+      this.camera.velPanY = (Math.abs(this.camera.panY) >= this.opts.maxPanY) ? 0 : yStep.velocity;
+
+      // 5. Controlled frame-rate-independent micro-shake using isolated fxRng
       if (this.shake.intensity > 0.02) {
-        const decay = Math.pow(this.opts.shakeDecay, frameStep);
-        this.shake.intensity = clamp(this.shake.intensity * decay, 0, 1);
+        const decayRate = -Math.log(clamp(this.opts.shakeDecay, 0.1, 0.99)) * 60;
+        this.shake.intensity = clamp(this.shake.intensity * Math.exp(-decayRate * safeDt), 0, 1);
         const angle = this.fxRng() * Math.PI * 2;
         const mag = this.shake.intensity * this.opts.maxShakePx;
         this.shake.x = Math.cos(angle) * mag;
@@ -245,6 +315,41 @@
         this.directives.shift();
       }
       return directive;
+    }
+
+    _computeCompetitorBounds(balls, w, h) {
+      let count = 0;
+      let sumX = 0;
+      let sumY = 0;
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+
+      for (let i = 0; i < balls.length; i++) {
+        const b = balls[i];
+        if (!b || b.eliminated || b.active === false) continue;
+        const x = typeof b.x === 'number' ? b.x : w * 0.5;
+        const y = typeof b.y === 'number' ? b.y : h * 0.5;
+        const r = typeof b.radius === 'number' ? b.radius : 12;
+        sumX += x;
+        sumY += y;
+        if (x - r < minX) minX = x - r;
+        if (x + r > maxX) maxX = x + r;
+        if (y - r < minY) minY = y - r;
+        if (y + r > maxY) maxY = y + r;
+        count++;
+      }
+
+      return {
+        count,
+        avgX: count > 0 ? sumX / count : w * 0.5,
+        avgY: count > 0 ? sumY / count : h * 0.5,
+        minX,
+        maxX,
+        minY,
+        maxY
+      };
     }
 
     _extractBalls(state) {

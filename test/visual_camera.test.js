@@ -336,4 +336,135 @@ console.log('▶ TEST 5: MarbleLabRenderer Composition & Sim-PRNG Isolation');
   console.log('  ✓ PASSED: MarbleLabRenderer composition and sim-PRNG isolation verified.\n');
 }
 
+// =========================================================================
+// TEST 6: CameraDirector Critically-Damped Spring, Emphasis & Visibility
+// =========================================================================
+console.log('▶ TEST 6: CameraDirector Critically-Damped Spring, Emphasis & Visibility');
+{
+  // 6a. Critically-damped spring: frame-rate independence & zero overshoot
+  const cam60 = new CameraDirector({ width: 1080, height: 1920, fxSeed: 101 });
+  const cam120 = new CameraDirector({ width: 1080, height: 1920, fxSeed: 202 });
+  const closeState = {
+    simTime: 20.0,
+    durationSeconds: 24,
+    balls: [{ x: 520, y: 1550 }, { x: 560, y: 1560 }],
+    competitors: [
+      { id: 'left', count: 48, progress: 0.88 },
+      { id: 'right', count: 50, progress: 0.89 }
+    ]
+  };
+
+  let prevZoom = 1.0;
+  for (let i = 0; i < 60; i++) {
+    const d60 = cam60.update(closeState, 1 / 60);
+    cam120.update(closeState, 1 / 120);
+    const d120 = cam120.update(closeState, 1 / 120);
+    // Monotonic approach to target (zero overshoot)
+    assert(d60.zoom >= prevZoom - 1e-4, `Zoom overshot or oscillated: ${prevZoom} -> ${d60.zoom}`);
+    prevZoom = d60.zoom;
+    // Frame-rate independence & zero random zooming across different fxSeeds
+    assert(Math.abs(d60.zoom - d120.zoom) < 0.002, `60fps vs 120fps zoom diverged: ${d60.zoom} vs ${d120.zoom}`);
+    assert(Math.abs(d60.panX - d120.panX) < 0.1, `60fps vs 120fps panX diverged: ${d60.panX} vs ${d120.panX}`);
+    assert(Math.abs(d60.panY - d120.panY) < 0.1, `60fps vs 120fps panY diverged: ${d60.panY} vs ${d120.panY}`);
+  }
+
+  // 6b. Event-driven emphasis (lead_change, barrier_break, comeback_trigger)
+  const camEvt = new CameraDirector({ width: 1080, height: 1920 });
+  const dLead = camEvt.update({
+    simTime: 5.0,
+    durationSeconds: 24,
+    balls: [{ x: 500, y: 900 }, { x: 580, y: 940 }],
+    competitors: [{ id: 'left', count: 12, progress: 0.3 }, { id: 'right', count: 10, progress: 0.25 }],
+    events: [{ id: 'e_lead', type: 'lead', time: 5.0, teamId: 'left', x: 500, y: 900 }]
+  }, 1 / 60);
+  assert.strictEqual(dLead.reason, 'lead_change_emphasis');
+  assert.strictEqual(dLead.focusTeam, 'left');
+
+  const dBreak = camEvt.update({
+    simTime: 6.5,
+    durationSeconds: 24,
+    balls: [{ x: 500, y: 900 }, { x: 580, y: 940 }],
+    competitors: [{ id: 'left', count: 12, progress: 0.3 }, { id: 'right', count: 10, progress: 0.25 }],
+    events: [
+      { id: 'e_lead', type: 'lead', time: 5.0, teamId: 'left', x: 500, y: 900 },
+      { id: 'e_break', type: 'barrier_break', time: 6.5, teamId: 'right', x: 580, y: 940, intensity: 0.9 }
+    ]
+  }, 1 / 60);
+  assert.strictEqual(dBreak.reason, 'barrier_break_emphasis');
+  assert(dBreak.shake > 0.1 && dBreak.shake <= 0.85, `Expected restrained barrier_break shake, got ${dBreak.shake}`);
+
+  // 6c. Visibility-safe framing: wide-spread competitors must NEVER be clipped off-screen
+  const camWide = new CameraDirector({ width: 1080, height: 1920 });
+  for (let i = 0; i < 60; i++) {
+    camWide.update({
+      simTime: 12.0 + i / 60,
+      durationSeconds: 24,
+      balls: [{ x: 80, y: 1750, radius: 16 }, { x: 1000, y: 250, radius: 16 }],
+      competitors: [{ id: 'left', count: 20, progress: 0.5 }, { id: 'right', count: 20, progress: 0.5 }]
+    }, 1 / 60);
+  }
+  const wideDir = camWide.getDirective();
+  const mapX = (wx) => 540 + wideDir.panX + (wx - 540) * wideDir.zoom;
+  const mapY = (wy) => 960 + wideDir.panY + (wy - 960) * wideDir.zoom;
+  assert(mapX(80) >= 0 && mapX(1000) <= 1080, `Wide competitors clipped horizontally: ${mapX(80)} .. ${mapX(1000)}`);
+  assert(mapY(250) >= 0 && mapY(1750) <= 1920, `Wide competitors clipped vertically: ${mapY(250)} .. ${mapY(1750)}`);
+
+  console.log('  ✓ PASSED: Critically-damped spring, event emphasis, and competitor visibility verified.\n');
+}
+
+// =========================================================================
+// TEST 7: FXEngine Frame-Rate Independence & Semantic Event Coverage
+// =========================================================================
+console.log('▶ TEST 7: FXEngine Frame-Rate Independence & Semantic Event Coverage');
+{
+  // 7a. Frame-rate independence of callouts & particles (1/60 vs 2 * 1/120)
+  const fx60 = new FXEngine({ fxSeed: 777 });
+  const fx120 = new FXEngine({ fxSeed: 777 });
+  fx60.emit({ type: 'floating_text', x: 540, y: 900, color: '#ffffff', intensity: 0.8, text: 'TEST!' });
+  fx120.emit({ type: 'floating_text', x: 540, y: 900, color: '#ffffff', intensity: 0.8, text: 'TEST!' });
+  fx60.emit({ type: 'debris', x: 400, y: 800, color: '#94a3b8', intensity: 0.9 });
+  fx120.emit({ type: 'debris', x: 400, y: 800, color: '#94a3b8', intensity: 0.9 });
+
+  for (let i = 0; i < 20; i++) {
+    fx60.update(1 / 60);
+    fx120.update(1 / 120);
+    fx120.update(1 / 120);
+  }
+  assert(Math.abs(fx60.calloutPool[0].y - fx120.calloutPool[0].y) < 0.05,
+    `Callout Y diverged across frame rates: ${fx60.calloutPool[0].y} vs ${fx120.calloutPool[0].y}`);
+  assert(Math.abs(fx60.particlePool[0].x - fx120.particlePool[0].x) < 0.05,
+    `Particle X diverged across frame rates: ${fx60.particlePool[0].x} vs ${fx120.particlePool[0].x}`);
+
+  // 7b. Semantic events: barrier_hit, barrier_break, gate, shield_recovery, bounce, near_miss
+  const fxEv = new FXEngine({ maxParticles: 120, maxFlashes: 12, maxPulses: 16, maxTrails: 40, maxCallouts: 10 });
+  fxEv.processEvents([
+    { id: 'ev_bhit', type: 'barrier_hit', time: 1.0, x: 300, y: 700, teamId: 'left', intensity: 0.6 },
+    { id: 'ev_bbrk', type: 'barrier_break', time: 1.1, x: 300, y: 700, teamId: 'left', intensity: 0.95 },
+    { id: 'ev_gate', type: 'gate', time: 1.2, x: 700, y: 800, teamId: 'right', intensity: 0.7 },
+    { id: 'ev_srec', type: 'shield_recovery', time: 1.3, x: 400, y: 600, teamId: 'left', intensity: 0.8 },
+    { id: 'ev_bnc', type: 'bounce', time: 1.4, x: 500, y: 500, teamId: 'right', intensity: 0.8 },
+    { id: 'ev_nm', type: 'near_miss', time: 1.5, x: 540, y: 900, teamId: 'left', intensity: 0.7 }
+  ], 2.0);
+
+  // Restrained ball trails (slow ball should not spawn trail, fast ball should)
+  fxEv.emitBallTrails([
+    { x: 200, y: 200, vx: 10, vy: 20, radius: 12, color: '#ffffff' },
+    { x: 400, y: 400, vx: 0, vy: 400, radius: 14, color: '#4ade80' }
+  ]);
+  fxEv.update(1 / 60);
+
+  const counts = fxEv.getActiveCounts();
+  assert(counts.particles > 0 && counts.particles <= 120, `Unexpected particle count: ${counts.particles}`);
+  assert(counts.pulses > 0 && counts.pulses <= 16, `Unexpected pulse count: ${counts.pulses}`);
+  assert(counts.flashes > 0 && counts.flashes <= 12, `Unexpected flash count: ${counts.flashes}`);
+  assert(counts.trails === 1, `Expected 1 restrained trail for fast ball only, got ${counts.trails}`);
+
+  const ctx = createMockCtx();
+  fxEv.render(ctx, 'dark_arcade');
+  fxEv.render(ctx, 'light_clean');
+  assert.strictEqual(ctx.saveDepth, 0, 'FXEngine.render must balance ctx.save/restore across themes');
+
+  console.log('  ✓ PASSED: FXEngine frame-rate independence, semantic events, and restrained trails verified.\n');
+}
+
 console.log('🎉 ALL VISUAL & CAMERA DIRECTOR TESTS PASSED!');
