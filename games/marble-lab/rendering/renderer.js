@@ -255,6 +255,7 @@
         maxPan: this._diagnostics.maxPan,
         materialTypes: Object.assign({}, this._diagnostics.materialTypes),
         cachedSprites: this._spriteCache ? this._spriteCache.size : 0,
+        production: JSON.parse(JSON.stringify(this._diagnostics)),
         materials: matDiag ? Object.assign({}, matDiag) : {
           materialDraws: this._diagnostics.materialDraws,
           fallbackDraws: this._diagnostics.fallbackDraws,
