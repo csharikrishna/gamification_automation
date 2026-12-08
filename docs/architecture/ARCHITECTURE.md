@@ -6,41 +6,42 @@ Burstpoint is an AI-guided deterministic physics simulation and automated short-
 
 ```
 burstpoint/
-├── core/                         # Shared core engine contracts, utilities & infrastructure
-│   ├── ai-director/              # AI Director model, autonomous creative scenario generation & LLM interface
-│   ├── contracts/                # Universal contracts & schemas (GameAdapter, ScenarioSchema, Lifecycle)
-│   ├── simulation/               # Deterministic Mulberry32 PRNG & simulation primitives
-│   ├── utilities/                # Mathematical AST parser, formula evaluators & geometry
-│   ├── audio/                    # Waveform synthesis, multi-track mixing, ducking & WebAudio synthesizer
-│   ├── production/               # Video vault, render manager & media validation
-│   └── publishing/               # Queue repository, scheduler & platform publishers (YouTube)
+├── core/                         # Shared core engine contracts, utilities & infrastructure (see core/README.md)
+│   ├── ai-director/              # AI Director model, Gemini client, content policy, idea history & variation
+│   ├── analytics/                # Telemetry, A/B experiment tracking & YouTube CSV import
+│   ├── audio/                    # AudioDirector, waveform synthesis, multi-track mixing, ducking & EBU R128 prep
+│   ├── content/                  # ConceptGenerator, schemas & series catalog
+│   ├── contracts/                # Universal contracts & schemas (GameAdapter, ScenarioSchema, Candidate, Lifecycle)
+│   ├── engine/                   # Canonical GameRegistry (games/*/manifest.js discovery)
+│   ├── narrative/                # NarrativeDirector & BeatDetector (6-beat arc extraction)
+│   ├── production/               # VideoVault, RenderManager, EditorialEngine, TimelineExporter & MediaValidator
+│   ├── publishing/               # QueueRepository, Scheduler, PostKit, Google Drive & YouTubePublisher
+│   ├── simulation/               # Deterministic Mulberry32 PRNG, deterministic runtime & replay parity
+│   ├── utilities/                # .env loader & safe math AST evaluator
+│   └── visual/                   # CameraDirector, FXEngine & HUDRenderer
 │
-├── games/                        # Autonomous simulation games adhering to GameAdapter
-│   ├── multiplying-ball-race/    # Flagship multiplying marble race (physics, audio, modular renderer)
-│   │   ├── engine/               # Physics simulation, spatial hash collisions, population accounting
-│   │   ├── rendering/            # Modular layer-based canvas renderer, themes & camera director
-│   │   │   └── layers/           # Isolated rendering passes (background, header, tracks, obstacles, balls, particles, celebration)
-│   │   └── audio/                # Sound events & frequency configs
+├── games/                        # Autonomous simulation games adhering to GameAdapter (see games/README.md)
+│   ├── multiplying-ball-race/    # 🔒 Flagship multiplying marble race (locked v1.0.0)
+│   ├── multiplying-ball-race-premium/ # Premium multiplying marble race variant
+│   ├── marble-lab/               # The Marble Lab (8-mode V3/V4 physics Shorts engine; see games/marble-lab/README.md)
+│   ├── mob-multiplier-rush/      # Crowd-multiplier lane game
 │   ├── mega-plinko/              # 1,000x jackpot plinko physics environment
 │   ├── sumo-battle-royale/       # 16-competitor ring-out battle royale
 │   ├── neon-brick-breaker/       # High-speed brick destruction swarm
-│   └── marble-run/               # Rube Goldberg mechanical course with seesaws & rotary wheels
+│   ├── marble-run/               # Rube Goldberg mechanical course
+│   ├── canvas-arcade/            # Adapted canvas Tetris with autopilot
+│   ├── suika-game/               # Adapted Suika fruit-merge game
+│   └── knife-hit/                # Adapted Knife Hit game
 │
-├── orchestrator/                 # Autonomous production & proof-of-work pipeline
-│   ├── index.js                  # Unified CLI orchestrator entry point
-│   ├── registry.js               # Central game adapter registry & factory
-│   ├── pipeline.js               # Orchestrator coordinating lifecycle transitions
-│   └── stages/                   # Decomposed lifecycle stage workers:
-│       ├── scenario-generator.js # Stage 1: Archetype discovery & scenario synthesis
-│       ├── simulation-runner.js  # Stage 2: Headless simulation stepping & bounds check
-│       ├── candidate-scorer.js   # Stage 4: Replay verification, tension scoring & contrast audit
-│       └── approval-authorizer.js# Stage 8: Cryptographic HMAC token & approval authorization
-│
+├── orchestrator/                 # Multi-game CLI & staged proof-of-work pipeline (see orchestrator/README.md)
+├── scripts/                      # Active production-worker, Marble Lab CLI, game-lock & studio sync (see scripts/README.md)
 ├── src/                          # Backward-compatibility re-export shims for legacy callers & studio
-├── test/                         # Comprehensive qualification & unit regression harnesses
-├── configs/                      # Representative scenario configurations & mathematical showdowns
-├── storage/                      # Persistent VideoVault indices, perceptual hash catalog & backups
-└── output/                       # Generated media, qualification reports & publishing queues
+├── test/                         # Regression, Marble Lab V3/V4 & 12-gate qualification harnesses (see test/README.md)
+├── config/                       # Channel settings (creative brief, policy, palettes, branding)
+├── configs/                      # Scenario JSONs for manual renders & tests (see configs/README.md)
+├── docs/                         # Architecture, operations runbook, evolution reports & history
+├── storage/                      # Persistent VideoVault indices, hash catalog & backups
+└── output/                       # Generated media, qualification reports & review packages (git-ignored)
 ```
 
 ---
