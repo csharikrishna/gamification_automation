@@ -304,7 +304,7 @@
   function mapEventToDirective(event, profileOrName = 'marble_lab_arcade', overrides = {}) {
     const profile = getProfile(profileOrName);
     const evType = (event && event.type) ? String(event.type) : 'bounce';
-    const mapping = profile.events[evType] || (evType === 'tile_boost' ? profile.events.multiplication : null) || profile.events.bounce;
+    const mapping = profile.events[evType] || (evType === 'course_stage' ? profile.events.comeback_trigger : null) || (evType === 'tile_boost' ? profile.events.multiplication : null) || profile.events.bounce;
 
     const material = overrides.material && MATERIAL_PROFILES[overrides.material]
       ? overrides.material

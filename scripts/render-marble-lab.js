@@ -230,6 +230,8 @@ async function runMarbleLabRender(options = {}) {
   const opts = Object.assign(parseArgs([]), options);
   if (!['arena','factory_run'].includes(opts.experience || 'arena')) throw new Error('Unknown experience');
   if (!['classic','cinematic'].includes(opts.presentation || 'cinematic')) throw new Error('Unknown presentation');
+  if (opts.experience === 'factory_run' && opts.presentation === 'classic') throw new Error('Factory course requires cinematic presentation with the offscreen ledger');
+  if (opts.hookStyle && !['simple_competition','unexpected_mechanics','direct_prediction'].includes(opts.hookStyle)) throw new Error('Unknown hook style');
   if (!['off','subtle','full'].includes(opts.music || 'subtle')) throw new Error('Unknown music policy');
   if (![2, 3, 4].includes(opts.arenaRevision)) throw new Error('Unknown arena revision');
   if (![30, 60].includes(opts.fps)) throw new Error('fps must be 30 or 60');
@@ -258,7 +260,8 @@ async function runMarbleLabRender(options = {}) {
   const timeline = editorial.buildTimeline(conceptSpec, events, narrativePlan, {
     totalSimSeconds: simDuration,
     durationProfile: opts.profile,
-    enableLoopTransition: opts.presentation === 'classic' && !conceptSpec.rules.courseLayout
+    // Both presentation profiles share the same ending for controlled A/B.
+    enableLoopTransition: false
   });
 
   const baseName = `${conceptSpec.id || opts.mode}_seed${opts.seed}_${conceptSpec.openingHook.style}${opts.presentation === 'classic' ? '_classic' : '_cinematic'}_music_${opts.music || 'subtle'}`;

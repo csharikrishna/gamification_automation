@@ -1250,7 +1250,7 @@
     const headline = done ? (winner ? name(winner, state.teams.indexOf(winner)) + ' WINS' : 'DRAW')
       : opening ? state.concept?.openingHook?.headline || TITLES[state.mode] || 'WHO WINS?'
         : TITLES[state.mode] || 'WHO WINS?';
-    if (opts.presentation === 'cinematic') {
+    if (opts.presentation === 'cinematic' || state.arena?.course) {
       return drawCinematicMarbleHUD(ctx, state, w,h,videoTime,theme,opts,
         {v,center,primary,muted,done,winner,opening,names,name,headline});
     }
