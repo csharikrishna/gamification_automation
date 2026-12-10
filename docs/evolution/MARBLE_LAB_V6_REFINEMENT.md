@@ -1,0 +1,68 @@
+# Marble Lab V6 — feature-freeze refinement
+
+Base PR #4 at 90af6b3. No new physics, game modes, materials framework or publishing system. Main unchanged.
+
+## Component ownership and evidence of reuse
+
+| Component | Observed consumer | Decision |
+| --- | --- | --- |
+| ConceptGenerator, ConceptSchema | studio, render CLI, qualification | Keep; studio explicitly selects revision 4 and no longer invents fallback concepts |
+| MarbleLabAdapter, mechanics, simulation, reactive-tiles | manifest/registry, render CLI | Keep all authoritative rules |
+| CameraDirector | renderer, shared visual API | One owner of markers and camera hints, correct video time forwarding |
+| HUDRenderer | renderer, studio | Single production caption owner, neutral winner wording, honest target fallback, restrained score pop |
+| FXEngine | renderer and existing tests | Keep; suppress duplicate callouts only in V4 presentation, reuse adaptive trail stride |
+| MarbleLabMaterials, MachineRenderer | browser manifest, premium renderer | Keep; cull out-of-view ball artwork only; no physics culling |
+| mobile-experience.js | V4/V5 compatibility tests/imports | Keep small import delegate; remove production dependency and script tag |
+| NarrativeDirector, EditorialEngine, TimelineExporter | render CLI and studio | Keep generic APIs; remove unreachable CLI crossfade and bottom-caption painter, since the CLI disables crossfade and the shared HUD owns text |
+| AudioDirector | canonical Marble Lab export | Keep; forward explicit music policy |
+| audio-mixer, premium-mixer | AudioDirector and generic render-manager | Keep: these are not dead merely because the Marble Lab CLI takes another path |
+| src/audio_generator.js | default-branch code search found history document only; old public import contract | Replace duplicate implementation with shared-mixer delegate; recover previous body from Git if needed |
+| WebAudioSynthesizer | studio | Keep; correct comeback preview cue (not victory) |
+| render-manager | render.js, worker, orchestrator, shared browser/server helpers | Keep; generic duration-based clips have a different contract from canonical editorial output |
+| MediaValidator, frame-transport | render CLI | Keep all validation safeguards |
+| AnalyticsEngine, YouTubeCSVImporter, ExperimentTracker | analytics scripts/studio | Keep; no invented audience data |
+| src/engine.js, renderer.js, game_adapter.js, ai_director.js, production_orchestrator.js, production_proof_pipeline.js, sound.js | historical import facades | Keep; these delegate to existing canonical implementations |
+| qualification and review scripts | package scripts | Keep; complete eight-slot manifest, per-sample evidence, named contact sheets and measured timings |
+
+This is a targeted source audit, not proof that every statement in the repository is reached at runtime. A literal reference can be dead, and a dynamic reference can be missed. The new read-only audit inventories tracked modules with inbound reference evidence; do not automatically remove flagged candidates. Archive only after inspecting dynamic registration, browser globals, external entry points, tests and locked games. Git preserves removed code without adding duplicate executable archive files.
+
+## Refinement
+
+- The studio now generates V4 concepts and uses the same default cinematic renderer as export. Concept generation failures are shown instead of fabricated previews. The studio still previews simulation, not the final editorial timeline or encoded audio.
+- No more plural WINS errors in Marble Lab result headlines; target modes explicitly describe the time-limit fallback.
+- Opening population appears in the headline once; scores/competitor names use the existing strip. Ordinary score movement is smaller. World effects no longer repeat editorial text. Static recessed floor shading improves physical depth. Actual quality still requires pixel/playback inspection.
+- Camera preserves both lanes horizontally and clamps scroll to world bounds. The main-pack percentile moves from 18% to 36% from the front. This is a presentation-only change, not artificial physical delay. Factory Run retains lap recycling.
+- Removed the export's unreachable crossfade and overlay implementation, while generic editorial APIs remain supported elsewhere.
+- Export records actual Node elapsed/render time, throughput, end-of-render RSS and heap, and encoder. These are not browser peak-memory benchmarks. CLI rejects unknown flags, invalid numeric suffixes and missing values.
+- Review packager now expects eight samples under --experience-review; historical five-slot mode retained. It includes competition traces, actual loudness/peak, measured render performance, all artifact hashes and named contact sheets. It rejects duplicate or unsafe supplemental names. Raw test logs and listening review are still supplied by local execution.
+
+## Isolated simulation evidence
+
+Executed current V5/V6 fetched JS modules in an isolated V8 loader. Six runs: Factory Run 1031 (57–55) and 1026 (44–39), Multiplication 1027 (197–139), Comeback 5024 (98–97), Survival 3006 (1–0), Giant 2003 (623.8–605.7). All passed current preflight and reproduced identical event and competition traces. Sim-time camera trial (not encoded video):
+- 1031: previous final 732/888 ticks, proposed 406/888; visible population average 39%→42%; full 2849-unit travel.
+- 1026: previous final 588/756 ticks, proposed 383/756; visible population average 44%→47%; 2846-unit travel.
+These are simulation-time samples, not output-frame counts. No change to physical results. Need actual full-motion review for camera oscillation and shot coherence.
+
+## Local release gates
+
+```sh
+npm ci
+npm run games:sync -- --check
+npm run lock:verify
+npm run audit:components -- output/component-audit.json
+npm run test:marble-lab-v5
+npm run test:marble-lab-v4
+npm run test:marble-lab-v3
+npm run test:marble-lab-quality
+npm run test:all
+node test/audio_director.test.js
+node test/visual_camera.test.js
+node test/editorial_engine.test.js
+node test/analytics_engine.test.js
+node test/marble_lab_physics.test.js
+node --expose-gc test/performance_benchmark.test.js
+```
+
+Capture raw logs; run individual suites if aggregate timeouts. Inspect the static audit report manually, particularly generic workers and runtime browser registration. Compare same seeds 1027, 5024, 3006 first. Then render the remaining five slots for the complete review with --strict-quality from the same clean commit. Name each contact sheet after its package video stem (01_multiplication_vs_speed, 02_giant_vs_swarm, 03_gravity_vs_chaos, 04_last_marble_standing, 05_comeback_machine, 06_multiplication_vs_speed_factory_run, 07_impossible_gate, 08_split_vs_shield). Use existing package:marble-lab-review with eight evidence paths and --experience-review --artifacts-dir DIR. Include actual raw test logs, seed reports, audio audit and comparison sheets.
+
+Local GitHub clone is blocked by DNS in the review environment. Native Node tests, browser pixel inspection, real encoding, performance before/after and complete review ZIP have not been certified here. No actual audience metrics. PR remains draft and stacked; do not merge until dependencies and release gates pass. Generic render-manager remains a separate legacy duration contract; no silent routing of existing worker jobs through a different duration or outcome policy.

@@ -313,7 +313,7 @@
       } else if (state.winCondition === 'barrier_damage') {
         reason = `${winner.label} dealt ${winScore} dmg vs ${loseScore}`;
       } else if (state.winCondition === 'first_to_finish') {
-        reason = `${winner.label} reached ${winScore} finishers first`;
+        reason = `${winner.label} finished with ${winScore} vs ${loseScore} completed runs`;
       } else if (state.winCondition === 'last_standing') {
         reason = `${winner.label} survived with ${winScore} left`;
       } else {
@@ -1373,9 +1373,9 @@
       ctx.fillStyle=team.color;ctx.fillRect(x,y+rowH-3*uiScale,cw,Math.max(2,3*uiScale));
       text(ctx,name(team,i),x+cw/2,y+14*uiScale,cw-12*uiScale,30,team.color,'center',uiScale);
       if (opening) {
-        // Only the headline carries starting populations. The strip states
-        // the competitor identity without repeating the numbers.
-        text(ctx,team.label===name(team,i)?'':team.label,x+cw/2,y+rowH*0.64,cw-10*uiScale,25,muted,'center',uiScale);
+        // Start with the actual score, never repeat starting populations.
+        // Survival score equals population, so only show the identity then.
+        if (state.winCondition!=='last_standing') text(ctx,shortScore(val)+' '+scoreUnit(state),x+cw/2,y+rowH*0.64,cw-10*uiScale,34,muted,'center',uiScale);
       } else {
         kineticScoreText(ctx,shortScore(val),x+cw/2,y+rowH*0.64,cw-10*uiScale,68,primary,
           opts.scoreMotion?.[team.id]??1,'center',uiScale);

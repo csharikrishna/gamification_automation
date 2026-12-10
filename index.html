@@ -1202,6 +1202,11 @@ ${(meta.tags || []).join(', ')}`;
         throw new Error('Marble Lab concept generator unavailable. Check studio script registration.');
       }
 
+      function refreshConceptPreview() {
+        try { const concept=generateConceptSpec(); renderConceptPreview(concept); return concept; }
+        catch (error) { cueLogEl.textContent=error.message; return null; }
+      }
+
       function renderConceptPreview(concept) {
         currentConcept = concept;
         document.getElementById('mlHookHeadline').textContent = (concept.openingHook && concept.openingHook.headline) || concept.id;
@@ -1479,24 +1484,22 @@ ${(meta.tags || []).join(', ')}`;
       };
 
       window.__mlActivate = function () {
-        renderConceptPreview(generateConceptSpec());
+        refreshConceptPreview();
         buildNarrativeAndTimeline(game && game.events ? game.events : []);
         loadAnalyticsHistory();
       };
 
       document.getElementById('mlRandomSeedBtn').addEventListener('click', () => {
         seedEl.value = Math.floor(1000 + Math.random() * 90000);
-        renderConceptPreview(generateConceptSpec());
+        refreshConceptPreview();
       });
       [modeEl, seriesEl, hookEl, seedEl].forEach(el => {
-        el.addEventListener('change', () => renderConceptPreview(generateConceptSpec()));
+        el.addEventListener('change', () => refreshConceptPreview());
       });
       themeEl.addEventListener('change', () => applyTheme(themeEl.value));
       document.getElementById('mlRegenConceptBtn').addEventListener('click', () => {
         seedEl.value = (parseInt(seedEl.value, 10) || 1337) + 1;
-        const c = generateConceptSpec();
-        renderConceptPreview(c);
-        buildNarrativeAndTimeline([]);
+        if (refreshConceptPreview()) buildNarrativeAndTimeline([]);
       });
       document.getElementById('mlRunLabBtn').addEventListener('click', applyAndRunMarbleLab);
       scrubberEl.addEventListener('input', () => updateScrubInfo(parseFloat(scrubberEl.value) || 0));
@@ -1516,8 +1519,7 @@ ${(meta.tags || []).join(', ')}`;
       });
       document.getElementById('mlLoadHistoryBtn').addEventListener('click', loadAnalyticsHistory);
 
-      renderConceptPreview(generateConceptSpec());
-      buildNarrativeAndTimeline([]);
+      if (refreshConceptPreview()) buildNarrativeAndTimeline([]);
     })();
 
     applyTheme(currentTheme);

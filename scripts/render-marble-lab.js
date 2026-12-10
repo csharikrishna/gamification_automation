@@ -215,7 +215,7 @@ async function synthesizeAudio(events, narrativePlan, timeline, outputDuration, 
       await director.renderWav(events, outputDuration, tempWavPath, {
         editorialTimeline: timeline,
         narrativePlan,
-        music: musicPolicy !== 'off',
+        music: musicPolicy,
         musicGain: musicPolicy === 'full' ? 1 : musicPolicy === 'off' ? 0 : 0.28
       });
       if (fs.existsSync(tempWavPath)) return;

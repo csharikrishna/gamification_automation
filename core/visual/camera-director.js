@@ -608,8 +608,8 @@
   }
 
   const finiteMarbleValue = (v, d) => Number.isFinite(v) ? v : d;
-  // Full-width world crop. Prioritize the advancing pack, not the extreme
-  // fastest outlier. Offscreen competitors remain explicitly represented.
+  // Full-width world crop. Track the advancing main pack (36th percentile
+  // from the front), not early arrivals that strand the view at the finish. Offscreen competitors remain explicitly represented.
   function describeCourseView(layout, state) {
     const {viewport:v,scale,left,top,x,y} = layout;
     const worldTop = top + (v.y-y)/scale;
@@ -638,7 +638,7 @@
     const balls = (state.balls || []).filter(b=>b.active !== false && !b.eliminated);
     const fronts = (state.teams || []).map(t=>{
       const ys = balls.filter(b=>b.teamId===t.id).map(b=>b.y).sort((a,b)=>b-a);
-      return ys.length ? ys[Math.min(ys.length-1,Math.floor(ys.length*0.18))] : null;
+      return ys.length ? ys[Math.min(ys.length-1,Math.floor(ys.length*0.36))] : null;
     }).filter(Number.isFinite);
     const front = fronts.length ? Math.max(...fronts) : top;
     // A nearby rival pack gets the same frame; otherwise show honest counts
