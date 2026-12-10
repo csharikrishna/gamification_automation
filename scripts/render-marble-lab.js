@@ -15,6 +15,7 @@ const { evaluateQuality } = require('../games/marble-lab/production/quality');
 const { EditorialEngine } = require('../core/production/editorial-engine');
 const { TimelineExporter } = require('../core/production/timeline-exporter');
 const { MediaValidator } = require('../core/production/media-validator');
+const { createFrameTransport } = require('../core/production/frame-transport');
 const {
   createRenderBrowser,
   closeRenderBrowser,
@@ -350,25 +351,10 @@ async function runMarbleLabRender(options = {}) {
     const finishPromise = new Promise(r => { resolveFinish = r; });
 
     const rootDir = path.resolve(__dirname, '..');
-    const srv = await startStaticServer(
-      rootDir,
-      (req, res) => {
-        req.pipe(ffmpegProc.stdin, { end: false });
-        req.on('end', () => {
-          res.writeHead(200);
-          res.end('ok');
-        });
-      },
-      (req, res) => {
-        req.on('data', () => {});
-        req.on('end', () => {
-          res.writeHead(200);
-          res.end('ok');
-          ffmpegProc.stdin.end();
-          resolveFinish();
-        });
-      }
-    );
+    const transport = createFrameTransport(ffmpegProc.stdin,totalOutputFrames);
+    const srv = await startStaticServer(rootDir,
+      (req,res)=>transport.frame(req,res),
+      async (req,res)=>{if(await transport.finish(req,res))resolveFinish();});
     server = srv.server;
 
     console.log(`[5/6] Rendering ${totalOutputFrames} frames (${OUTPUT_WIDTH}x${OUTPUT_HEIGHT} @ ${fps}fps) in Headless Chrome...`);
@@ -394,7 +380,10 @@ async function runMarbleLabRender(options = {}) {
       const canvas = document.createElement('canvas');
       canvas.width = outW;
       canvas.height = outH;
-      const ctx = canvas.getContext('2d');
+      const ctx = canvas.getContext('2d', { alpha: false });
+      const checkCanvas = document.createElement('canvas');
+      checkCanvas.width=32; checkCanvas.height=56;
+      const checkCtx=checkCanvas.getContext('2d',{willReadFrequently:true});
       document.body.appendChild(canvas);
 
       const gameCfg = Object.assign({}, cfg, { theme: renderTheme });
@@ -505,6 +494,10 @@ async function runMarbleLabRender(options = {}) {
           }
         }
 
+        // Restore canonical canvas state before each frame, preventing a
+        // leaked transform, clip (reset where supported) or alpha from hiding gameplay.
+        if (typeof ctx.reset === 'function') ctx.reset();
+        else { ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'; }
         game.render(ctx, {
           theme: renderTheme,
           timeline: tl,
@@ -553,10 +546,15 @@ async function runMarbleLabRender(options = {}) {
           }
         }
 
+        checkCtx.drawImage(canvas,0,0,32,56);
+        const pixels=checkCtx.getImageData(0,0,32,56).data;
+        let lit=0;
+        for(let i=0;i<pixels.length;i+=4)if(Math.max(pixels[i],pixels[i+1],pixels[i+2])>16)lit++;
+        if(lit<32*56*0.02)throw new Error('Blank canvas frame '+f);
         const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', jpegQual));
         if (!blob) throw new Error('Canvas frame encoding failed');
         if (pendingUpload) await pendingUpload;
-        pendingUpload = fetch('/frame', { method: 'POST', body: blob }).then(response => {
+        pendingUpload = fetch('/frame', { method: 'POST', headers: {'X-Frame-Index':String(f)}, body: blob }).then(response => {
           if (!response.ok) throw new Error('Frame upload failed: ' + response.status);
         });
       }
@@ -581,6 +579,8 @@ async function runMarbleLabRender(options = {}) {
 
     await finishPromise;
     await ffmpegClosed;
+    const frameTransport=transport.stats();
+    if(frameTransport.failed||!frameTransport.finished||frameTransport.acceptedCount!==totalOutputFrames)throw new Error('Frame transport mismatch');
     const expectedHash = createHash('sha256').update(JSON.stringify(events)).digest('hex');
     if (browserProof.eventHash !== expectedHash || JSON.stringify(browserProof.result) !== JSON.stringify(result)) {
       throw new Error('Browser replay differs from planning simulation; refusing to export mismatched audio or outcome');
@@ -614,7 +614,8 @@ async function runMarbleLabRender(options = {}) {
       durationTolerance: 0.15,
       minFrames: totalOutputFrames,
       requireLoudness: !opts.noAudio,
-      requireTruePeak: !opts.noAudio
+      requireTruePeak: !opts.noAudio,
+      rejectBlackFrames: true
     });
 
     if (validation.exactFrameCount !== totalOutputFrames) throw new Error('Unexpected decoded frame count');
@@ -624,7 +625,8 @@ async function runMarbleLabRender(options = {}) {
     const finalIdentity = sourceIdentity(path.resolve(__dirname, '..'));
     if (JSON.stringify(identity) !== JSON.stringify(finalIdentity)) throw new Error('Source changed during render');
     const evidence = buildRenderEvidence({ identity, conceptSpec, adapterConfig, normalizedConfig, events, result, timeline, competitionTrace,
-      qualityReport, validation, browserProof, fps, frameCount: totalOutputFrames, theme: opts.theme });
+      qualityReport, validation, browserProof, fps, frameCount: totalOutputFrames, theme: opts.theme,
+      presentation: opts.presentation || 'cinematic', musicPolicy: opts.music || 'subtle', frameTransport });
     fs.renameSync(atomicFinalPath, finalMp4Path);
     fs.writeFileSync(evidencePath, JSON.stringify(evidence, null, 2) + '\n');
     fs.writeFileSync(reportPath, JSON.stringify({

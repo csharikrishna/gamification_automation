@@ -135,19 +135,28 @@ function parseCliArgs(argv) {
     if (a === '--artifacts-dir' && argv[i + 1]) options.artifactsDir = path.resolve(argv[++i]);
     else if (a === '--audio-audit' && argv[i + 1]) options.audioAuditPath = path.resolve(argv[++i]);
     else if (a === '--strict-v3') options.requireCompleteV3 = true;
+    else if (a === '--experience-review') { options.experienceReview = true; options.requireCompleteV3 = true; }
     else positionals.push(a);
   }
   return { destination: positionals[0], inputs: positionals.slice(1), options };
 }
 
 function packageReview(destination, evidencePaths, options = {}) {
-  requireCondition(Array.isArray(evidencePaths) && evidencePaths.length === MODES.length, 'Exactly five evidence files required');
-  const samples = evidencePaths.map(readSample);
-  const ordered = MODES.map(mode => {
-    const matches = samples.filter(s => s.evidence.mode === mode);
-    requireCondition(matches.length === 1, 'Expected one sample for ' + mode);
+  const slots=MODES.map(mode=>({mode,experience:'arena'}));
+  if(options.experienceReview)slots.push({mode:'multiplication_vs_speed',experience:'factory_run'});
+  requireCondition(Array.isArray(evidencePaths)&&evidencePaths.length===slots.length,'Expected '+slots.length+' evidence files');
+  const samples=evidencePaths.map(readSample);
+  const ordered=slots.map(slot=>{
+    const matches=samples.filter(s=>s.evidence.mode===slot.mode&&(s.evidence.conceptSpec.rules?.courseLayout||'arena')===slot.experience);
+    requireCondition(matches.length===1,'Expected one '+slot.mode+'/'+slot.experience);
     return matches[0];
   });
+  if(options.experienceReview) for(const {evidence:e} of ordered){
+    requireCondition(e.presentation==='cinematic'&&e.validation.blackFrameScan?.verified&&
+      e.validation.blackFrameScan.intervals.length===0&&e.frameTransport?.finished&&
+      !e.frameTransport.failed&&e.frameTransport.acceptedCount===e.frameCount,'Missing V5 production proof');
+    if(e.experience==='factory_run')requireCondition(Object.keys(e.renderer.production.courseStages||{}).length===3,'Missing course stages');
+  }
   const source = ordered[0].evidence.source;
   requireCondition(ordered.every(s => s.evidence.source.commit === source.commit &&
     s.evidence.source.tree === source.tree), 'All videos must use the same source revision');
@@ -162,7 +171,7 @@ function packageReview(destination, evidencePaths, options = {}) {
     }
     const json = (file, value) => fs.writeFileSync(path.join(staged, file), JSON.stringify(value, null, 2) + '\n');
     ordered.forEach(({ evidence: e, videoPath, hash }, i) => {
-      const name = String(i + 1).padStart(2, '0') + '_' + e.mode;
+      const name = String(i + 1).padStart(2, '0') + '_' + e.mode + (e.conceptSpec.rules?.courseLayout ? '_'+e.conceptSpec.rules.courseLayout : '');
       const video = 'videos/' + name + '.mp4';
       const p = e.renderer.production;
       fs.copyFileSync(videoPath, path.join(staged, video));
@@ -194,6 +203,9 @@ function packageReview(destination, evidencePaths, options = {}) {
       });
       entries.push({
         mode: e.mode,
+        experience: e.experience || 'arena',
+        presentation: e.presentation || null,
+        musicPolicy: e.musicPolicy || null,
         seed: e.seed,
         video,
         sha256: hash,
@@ -247,7 +259,7 @@ function packageReview(destination, evidencePaths, options = {}) {
       hasAudioAudit;
 
     if (options.requireCompleteV3) {
-      requireCondition(supplementalCounts.individual_contact_sheets > 0, 'Missing individual_contact_sheets artifacts');
+      requireCondition(supplementalCounts.individual_contact_sheets >= (options.experienceReview ? slots.length : 1), 'Missing individual_contact_sheets artifacts');
       requireCondition(supplementalCounts.seed_qualification > 0, 'Missing seed_qualification artifacts');
       requireCondition(supplementalCounts.benchmarks > 0, 'Missing benchmarks artifacts');
       requireCondition(supplementalCounts.test_results > 0, 'Missing test_results artifacts');
@@ -256,6 +268,7 @@ function packageReview(destination, evidencePaths, options = {}) {
 
     json('REVIEW_MANIFEST.json', {
       schemaVersion: 3,
+      reviewType: options.experienceReview ? 'V5_EXPERIENCE' : 'V3_TECHNICAL',
       source,
       entries,
       directories: ALL_ARCHIVE_DIRS,

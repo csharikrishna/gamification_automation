@@ -40,6 +40,27 @@ class MediaValidator {
     }
   }
 
+  // A decodable stream can contain black frames. The Marble Lab production
+  // contract disallows fades to black, including single-frame interruptions.
+  static parseBlackIntervals(log) {
+    const intervals=[];
+    const re=/black_start:([-+\d.eE]+)\s+black_end:([-+\d.eE]+)\s+black_duration:([-+\d.eE]+)/g;
+    for (const m of String(log||'').matchAll(re)) {
+      const [start,end,duration]=m.slice(1).map(Number);
+      if ([start,end,duration].every(Number.isFinite)) intervals.push({start,end,duration});
+    }
+    return intervals;
+  }
+
+  static scanBlackFrames(filePath) {
+    const res=spawnSync('ffmpeg',['-hide_banner','-nostats','-loglevel','info','-i',filePath,
+      '-map','0:v:0','-an','-vf','blackdetect=d=0:pix_th=0.025:pic_th=0.98','-f','null','-'],
+      {encoding:'utf8',maxBuffer:8*1024*1024,timeout:180000});
+    if(res.status!==0 || res.error) throw new Error('Black-frame scan failed: '+(res.error?.message||res.stderr||res.status));
+    const intervals=this.parseBlackIntervals(res.stderr);
+    return {verified:true,intervals,pixelThreshold:0.025,pictureThreshold:0.98};
+  }
+
   // Inspects FFmpeg container metadata, streams, exact decoded frames, and loudness
   static inspectMedia(filePath) {
     if (!fs.existsSync(filePath)) {
@@ -300,6 +321,8 @@ class MediaValidator {
     if (expected.requireTruePeak && (!Number.isFinite(info.truePeakDbtp) || info.truePeakDbtp > -1)) {
       throw new Error('Media validation failed: missing true peak or peak above -1 dBTP');
     }
+    const blackFrameScan = expected.rejectBlackFrames ? this.scanBlackFrames(filePath) : null;
+    if (blackFrameScan?.intervals.length) throw new Error('Unexpected black frames: '+JSON.stringify(blackFrameScan.intervals));
     const sha256 = await this.calculateSha256(filePath);
 
     return {
@@ -324,7 +347,8 @@ class MediaValidator {
       truePeakDbtp: info.truePeakDbtp,
       loudnessStatus: info.loudnessStatus,
       sha256,
-      bitstreamVerified: true
+      bitstreamVerified: true,
+      ...(blackFrameScan ? { blackFrameScan } : {})
     };
   }
 }
