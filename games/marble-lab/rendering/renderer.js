@@ -343,9 +343,16 @@
         const v = layout.viewport;
         ctx.beginPath(); ctx.rect(v.x, v.y, v.width, v.height); ctx.clip();
       }
-      ctx.translate(layout.x, layout.y);
-      ctx.scale(layout.scale, layout.scale);
-      ctx.translate(-layout.left, -layout.top);
+      ctx.translate(
+        Number.isFinite(layout.x) ? layout.x : 0,
+        Number.isFinite(layout.y) ? layout.y : 0
+      );
+      const safeScale = (Number.isFinite(layout.scale) && layout.scale > 0) ? layout.scale : 1;
+      ctx.scale(safeScale, safeScale);
+      ctx.translate(
+        Number.isFinite(layout.left) ? -layout.left : 0,
+        Number.isFinite(layout.top) ? -layout.top : 0
+      );
 
       // 3. World-space Arena, Hazards, Gates, Obstacles/Pegs, Balls
       this._drawArena(ctx, w, h, simState, tok);

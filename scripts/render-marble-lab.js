@@ -33,7 +33,7 @@ const { buildRenderEvidence, sourceIdentity } = require('../games/marble-lab/pro
 const AUDIO_MASTER_FILTER =
   'acompressor=threshold=0.125:ratio=3:attack=4:release=120:makeup=1,' +
   'loudnorm=I=-13.5:TP=-2.5:LRA=11,aresample=192000,' +
-  'alimiter=limit=0.65:attack=1:release=40:level=false,aresample=48000,alimiter=limit=0.75:attack=1:release=40:level=false';
+  'alimiter=limit=0.62:attack=1:release=40:level=false,aresample=48000,alimiter=limit=0.65:attack=1:release=40:level=false';
 
 function parseArgs(argv = process.argv.slice(2)) {
   const opts = {

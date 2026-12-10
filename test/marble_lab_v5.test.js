@@ -229,3 +229,31 @@ test('quality.js flags LATE_FIRST_ACTION and LOW_MACHINE_DIVERSITY in V4/V5 runs
   });
   assert.ok(divReport.issues.some(i=>i.code==='LOW_MACHINE_DIVERSITY'));
 });
+
+test('CameraDirector and MarbleLabRenderer stay finite with editorial markers across seed 1027 climax',()=>{
+  const {MarbleLabRenderer}=require('../games/marble-lab/rendering/renderer');
+  const c=concept('arena',1027);
+  const r=play(c);
+  const cam=new CameraDirector({width:1080,height:1920});
+  cam.setEditorialMarkers([
+    ...(r.timeline.cameraMarkers||[]),
+    {time:0.5,duration:0,panX:Infinity,panY:NaN,zoom:NaN,shake:NaN,reason:'bad_marker'}
+  ]);
+  const renderer=new MarbleLabRenderer({width:1080,height:1920,requirePremium:false,cameraDirector:cam});
+  const a=game(c);
+  const badTransforms=[];
+  const ctx=new Proxy({
+    translate(x,y){if(!Number.isFinite(x)||!Number.isFinite(y))badTransforms.push(['translate',x,y]);},
+    scale(sx,sy){if(!Number.isFinite(sx)||!Number.isFinite(sy)||sx<=0||sy<=0)badTransforms.push(['scale',sx,sy]);},
+    createLinearGradient(){return{addColorStop(){}};},
+    createRadialGradient(){return{addColorStop(){}};},
+    measureText(v){return{width:String(v).length*10};}
+  },{get(o,k){return k in o?o[k]:(()=>{});}});
+  for(let f=0;f<Math.min(900,r.ticks+60);f++){
+    const vt=f/60;
+    if(!a.isFinished())a.step(1/60);
+    cam.applyEditorialHint(vt);
+    renderer.render(ctx,a.observe(),{width:1080,height:1920,videoTime:vt,dt:1/60,presentation:'cinematic',timeline:r.timeline});
+  }
+  assert.deepEqual(badTransforms,[]);
+});

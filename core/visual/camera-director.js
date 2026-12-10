@@ -12,20 +12,30 @@
   }
 
   function lerp(a, b, t) {
-    return a + (b - a) * t;
+    const safeA = Number.isFinite(a) ? a : 0;
+    const safeB = Number.isFinite(b) ? b : safeA;
+    const safeT = clamp(t, 0, 1);
+    return safeA + (safeB - safeA) * safeT;
   }
 
   // Exact analytical critically-damped spring (zeta = 1.0), frame-rate independent.
   function smoothDamp(current, target, velocity, smoothTime, dt) {
-    const st = Math.max(0.02, smoothTime);
+    const safeCur = Number.isFinite(current) ? current : 0;
+    const safeTgt = Number.isFinite(target) ? target : safeCur;
+    const safeVel = Number.isFinite(velocity) ? velocity : 0;
+    const safeDt = clamp(dt, 0.0001, 0.1);
+    const st = Math.max(0.02, Number.isFinite(smoothTime) ? smoothTime : 0.28);
     const omega = 2.0 / st;
-    const x = omega * dt;
+    const x = omega * safeDt;
     const exp = Math.exp(-x);
-    const diff = current - target;
-    const temp = (velocity + omega * diff) * dt;
-    const newVelocity = (velocity - omega * temp) * exp;
-    const newValue = target + (diff + temp) * exp;
-    return { value: newValue, velocity: newVelocity };
+    const diff = safeCur - safeTgt;
+    const temp = (safeVel + omega * diff) * safeDt;
+    const newVelocity = (safeVel - omega * temp) * exp;
+    const newValue = safeTgt + (diff + temp) * exp;
+    return {
+      value: Number.isFinite(newValue) ? newValue : safeTgt,
+      velocity: Number.isFinite(newVelocity) ? newVelocity : 0
+    };
   }
 
   // Isolated deterministic PRNG (Mulberry32) for camera micro-shake only.
@@ -159,13 +169,15 @@
       }
 
       const marker = this.editorialMarkers[chosenIdx];
+      const safeDur = Math.max(0.15, Number.isFinite(marker.duration) ? marker.duration : 0.65);
       let env = 0;
       if (time < chosenTime) {
         env = clamp((time - (chosenTime - leadIn)) / leadIn, 0, 1);
       } else {
-        const releaseProgress = clamp((time - chosenTime) / marker.duration, 0, 1);
+        const releaseProgress = clamp((time - chosenTime) / safeDur, 0, 1);
         env = Math.cos(releaseProgress * Math.PI * 0.5);
       }
+      if (!Number.isFinite(env)) env = 0;
 
       const isNewHit = !this._hitMarkerIndices.has(chosenIdx);
       if (isNewHit) {
@@ -693,8 +705,10 @@
       x = clamp(x + finiteMarbleValue(directive.panX, 0) * scale, v.x, v.x + v.width - aw * scale);
       y = clamp(y + finiteMarbleValue(directive.panY, 0) * scale, v.y, v.y + v.height - ah * scale);
     }
-    return { x, y, left, top, scale, relativeZoom: scale / base, focus,
-      pan: Math.hypot(x - centeredX, y - centeredY), viewport: v };
+    return { x: finiteMarbleValue(x, v.x), y: finiteMarbleValue(y, v.y), left, top,
+      scale: Math.max(0.01, finiteMarbleValue(scale, fit)),
+      relativeZoom: finiteMarbleValue(scale / Math.max(0.0001, base), 1), focus,
+      pan: finiteMarbleValue(Math.hypot(x - centeredX, y - centeredY), 0), viewport: v };
   }
 
   function smoothMarbleFocus(current, target, state, dt) {
