@@ -114,6 +114,7 @@ async function qualifyCandidates(options, planner) {
   return {
     schemaVersion: 1,
     mode: options.mode,
+    experience: options.experience || 'arena',
     profile,
     fps,
     requested: count,

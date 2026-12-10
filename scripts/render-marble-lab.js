@@ -46,7 +46,10 @@ function parseArgs(argv = process.argv.slice(2)) {
     noAudio: false,
     dryRun: false,
     strictQuality: false,
-    arenaRevision: 4
+    arenaRevision: 4,
+    experience: 'arena',
+    presentation: 'cinematic',
+    music: 'subtle'
   };
 
   for (let i = 0; i < argv.length; i++) {
@@ -62,6 +65,9 @@ function parseArgs(argv = process.argv.slice(2)) {
     else if (a === '--dry-run') opts.dryRun = true;
     else if (a === '--strict-quality') opts.strictQuality = true;
     else if (a === '--arena-revision' && argv[i + 1]) opts.arenaRevision = Number(argv[++i]);
+    else if (a === '--experience' && argv[i + 1]) opts.experience = argv[++i];
+    else if (a === '--presentation' && argv[i + 1]) opts.presentation = argv[++i];
+    else if (a === '--music' && argv[i + 1]) opts.music = argv[++i];
   }
 
   return opts;
@@ -88,13 +94,13 @@ function loadNarrativeDirector() {
   throw new Error('NarrativeDirector export not found in core/narrative/narrative-director.js');
 }
 
-function generateConcept(ConceptGenerator, { mode, seed, profile, arenaRevision }) {
+function generateConcept(ConceptGenerator, { mode, seed, profile, arenaRevision, experience }) {
   if (typeof ConceptGenerator.generate === 'function') {
-    return ConceptGenerator.generate({ mode, seed, durationProfile: profile, arenaRevision });
+    return ConceptGenerator.generate({ mode, seed, durationProfile: profile, arenaRevision, experience });
   }
   const gen = new ConceptGenerator();
   if (typeof gen.generate === 'function') {
-    return gen.generate({ mode, seed, durationProfile: profile, arenaRevision });
+    return gen.generate({ mode, seed, durationProfile: profile, arenaRevision, experience });
   }
   throw new Error('ConceptGenerator must provide generate({ mode, seed, durationProfile })');
 }
@@ -222,6 +228,9 @@ async function synthesizeAudio(events, narrativePlan, timeline, outputDuration, 
 
 async function runMarbleLabRender(options = {}) {
   const opts = Object.assign(parseArgs([]), options);
+  if (!['arena','factory_run'].includes(opts.experience || 'arena')) throw new Error('Unknown experience');
+  if (!['classic','cinematic'].includes(opts.presentation || 'cinematic')) throw new Error('Unknown presentation');
+  if (!['off','subtle','full'].includes(opts.music || 'subtle')) throw new Error('Unknown music policy');
   if (![2, 3, 4].includes(opts.arenaRevision)) throw new Error('Unknown arena revision');
   if (![30, 60].includes(opts.fps)) throw new Error('fps must be 30 or 60');
   if (!Number.isInteger(opts.seed) || opts.seed < 0 || opts.seed > 0xffffffff) throw new Error('seed must be an unsigned 32-bit integer');
@@ -248,10 +257,11 @@ async function runMarbleLabRender(options = {}) {
   const editorial = new EditorialEngine();
   const timeline = editorial.buildTimeline(conceptSpec, events, narrativePlan, {
     totalSimSeconds: simDuration,
-    durationProfile: opts.profile
+    durationProfile: opts.profile,
+    enableLoopTransition: opts.presentation === 'classic' && !conceptSpec.rules.courseLayout
   });
 
-  const baseName = `${conceptSpec.id || opts.mode}_seed${opts.seed}`;
+  const baseName = `${conceptSpec.id || opts.mode}_seed${opts.seed}${opts.presentation === 'classic' ? '_classic' : '_cinematic'}_music_${opts.music || 'subtle'}`;
   const timelinePath = path.join(opts.out, `${baseName}_timeline.json`);
   TimelineExporter.exportToFile(timeline, timelinePath);
   const outputDuration = TimelineExporter.getOutputDuration(timeline);

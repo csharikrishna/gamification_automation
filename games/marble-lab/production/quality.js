@@ -124,6 +124,12 @@ function evaluateQuality({ concept = {}, events = [], result = null, timeline = 
       (eventCounts.tension || 0) === 0 && (eventCounts.near_miss || 0) === 0) {
     add('NO_COMPETITIVE_TENSION', 'Single-leader race with wide margin and zero tension or near-miss moments.');
   }
+  if (concept.rules?.courseLayout === 'factory_run') {
+    const stageEvents = validEvents.filter(e => e.type === 'course_stage');
+    const reachedFinal = new Set(stageEvents.filter(e => e.data?.stageId === 'final').map(e => e.teamId));
+    if (reachedFinal.size < 2) add('INCOMPLETE_COURSE', 'Both competitors must reach the final chamber.');
+    if (!validEvents.some(e => e.type === 'gate' && e.data?.gateId === 'finish_gate')) add('NO_COURSE_FINISH', 'No actual course completion.');
+  }
   const competition = v4 ? analyzeCompetition(competitionTrace, result) : null;
   if (v4 && !competition.valid) add('INVALID_COMPETITION_TRACE', competition.errors.join(', '), 'error');
   if (v4 && competition.valid && concept.mode !== 'giant_vs_swarm' && competition.distinctMachinesTouched < 2) {

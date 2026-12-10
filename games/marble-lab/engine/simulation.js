@@ -79,6 +79,8 @@
 
       const scenario = buildScenario(this.config, this.pool, this.rng);
       this.arena = scenario.arena;
+      if (this.arena.course) this.grid = new SpatialHashGrid(this.arena.width, this.arena.height, 64);
+      this.courseProgress = new Map();
       this.teams = scenario.teams;
       this.obstacles = scenario.obstacles;
       this.gates = scenario.gates;
@@ -153,8 +155,29 @@
       }
 
       this._updateTeamsAndLeader();
+      if (this.arena.course) this._updateCourseProgress();
       this._checkWinCondition();
       if (this.arenaRevision === 4) this._sampleCompetition(this.isFinished);
+    }
+
+    _updateCourseProgress() {
+      // Stage milestone only when an actual marble reaches the boundary.
+      // No extra score, no camera influence, no scripted outcome.
+      for (const team of this.teams) {
+        const current = this.pool.active.filter(b => b.active && !b.eliminated && b.teamId === team.id);
+        const front = current.reduce((max,b) => Math.max(max,b.y), this.arena.topY);
+        const previous = this.courseProgress.get(team.id) || 0;
+        let reached = previous;
+        for (let i = previous + 1; i < this.arena.course.stages.length; i++) {
+          const stage = this.arena.course.stages[i];
+          if (front < stage.startY && team.finishedCount === 0) break;
+          this.emitEvent('course_stage', { teamId: team.id, lane: team.lane,
+            x: team.lane === 'left' ? 300 : 780, y: stage.startY, intensity: 0.75,
+            data: { stageId: stage.id, index: i, label: stage.label } });
+          reached = i;
+        }
+        this.courseProgress.set(team.id, reached);
+      }
     }
 
     _sampleCompetition(force = false) {
@@ -1564,7 +1587,8 @@
         gravity: { x: this.chaosGravityX, y: this.chaosGravityY },
         finishTarget: this.winCondition === 'first_to_finish' && this.teams.length >= 2
           ? this._getFinishTarget() : null,
-        arena: this.arenaRevision === 4 ? { ...this.arena, safeZone: { ...this.arena.safeZone } } : this.arena,
+        arena: this.arenaRevision === 4 ? { ...this.arena, safeZone: { ...this.arena.safeZone },
+          ...(this.arena.course ? { course: { ...this.arena.course, stages: this.arena.course.stages.map(s => ({ ...s })) } } : {}) } : this.arena,
         teams: this.teams.map(t => ({
           id: t.id,
           label: t.label,

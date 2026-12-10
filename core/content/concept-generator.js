@@ -137,6 +137,11 @@
       }
 
       const seriesId = modeSpec.series;
+      const experience = options.experience || 'arena';
+      if (!['arena','factory_run'].includes(experience)) throw new RangeError('Unknown experience');
+      if (experience === 'factory_run' && (modeId !== 'multiplication_vs_speed' || options.arenaRevision !== 4)) {
+        throw new RangeError('factory_run requires V4 multiplication_vs_speed');
+      }
       const arenaRevision = options.arenaRevision ?? 3;
       if (![2, 3, 4].includes(arenaRevision)) throw new RangeError('Unknown arena revision');
 
@@ -235,6 +240,13 @@
         if (headlines[modeId]) openingHook.headline = headlines[modeId][hookIndex];
       }
 
+      if (experience === 'factory_run') {
+        premise = 'Cloning presses compete with turbo motors along a three-stage factory course. Most completed runs before time expires wins.';
+        openingHook.headline = hookStyle === 'direct_prediction' ? 'CAN ' + left.initialCount + ' BEAT ' + right.initialCount + '?' :
+          hookStyle === 'unexpected_mechanics' ? 'CLONES vs TURBO' : left.initialCount + ' vs ' + right.initialCount;
+        openingHook.subline = 'THREE STAGES. MOST RUNS WINS.';
+      }
+
       // 6. Payoff & replay loop
       const payoff = {
         revealStyle: rng.choice(modeSpec.revealStyles),
@@ -243,7 +255,7 @@
       };
 
       const suffix = options.index !== undefined ? `_${String(options.index).padStart(2, '0')}` : '';
-      const id = `${modeId}_${rawSeed}${arenaRevision === 4 ? '_v4' : ''}${suffix}`;
+      const id = `${modeId}_${rawSeed}${arenaRevision === 4 ? '_v4' : ''}${experience === 'factory_run' ? '_factory' : ''}${suffix}`;
 
       const spec = {
         id,
@@ -261,6 +273,7 @@
           winCondition: modeSpec.winCondition,
           scoringVersion: 2,
           arenaRevision,
+          ...(experience === 'factory_run' ? { courseLayout: experience } : {}),
           maxEntities: modeSpec.maxEntities,
           gravityMode: modeSpec.gravityMode,
           gateMode: modeSpec.gateMode,

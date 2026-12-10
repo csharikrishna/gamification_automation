@@ -75,6 +75,24 @@
         }
       }
     }
+    if (arena.course?.id === 'factory_run') {
+      // Compose existing machine types. No special collision solver or hidden
+      // stage impulse: the machine factory remains the source of truth.
+      const rows = [
+        { y: 0.055, offsets: [0.30, 0.70] },
+        { y: 0.19, offsets: [0.50] },
+        { y: 0.30, offsets: [0.25, 0.75] },
+        { y: 0.40, offsets: [0.48] },
+        { y: 0.51, offsets: [0.25, 0.75] },
+        { y: 0.60, offsets: [0.50] },
+        { y: 0.72, offsets: [0.28, 0.72] },
+        { y: 0.83, offsets: [0.50] },
+        { y: 0.91, offsets: [0.30, 0.70] }
+      ];
+      lanes(rows, (side, row) => row === 4 || row === 6 ? 'brittle' :
+        row % 3 === 1 ? 'spring' : side === 0 ? 'press' : 'motor');
+      return tiles;
+    }
     if (mode === 'giant_vs_swarm') {
       // The twelve destructible fortress blocks are the machines in this mode;
       // no extra pegs interfere with the giant's clearance.

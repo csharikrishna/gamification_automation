@@ -416,6 +416,21 @@
       }
     };
 
+    if (rules.courseLayout === 'factory_run') {
+      if (!v4 || mode !== 'multiplication_vs_speed' || !arena.splitLanes || arena.safeZone.active ||
+          rules.winCondition !== 'most_laps') throw new Error('Unsupported factory course configuration');
+      arena.bottomY = 4480;
+      arena.height = 4680;
+      arena.course = {
+        id: 'factory_run',
+        stages: [
+          { id: 'feed', label: 'THE FACTORY', startY: 280, endY: 1510 },
+          { id: 'power', label: 'POWER CHAMBER', startY: 1510, endY: 2940 },
+          { id: 'final', label: 'FINAL DESCENT', startY: 2940, endY: 4480 }
+        ]
+      };
+    }
+
     const rawCompetitors = Array.isArray(config.competitors) && config.competitors.length >= 2
       ? config.competitors
       : def.competitors;
@@ -599,7 +614,7 @@
         });
       }
     } else if (arena.splitLanes && !(v3 && mode === 'gravity_vs_chaos')) {
-      const gateYs = rules.scoringVersion === 2 && (mode === 'multiplication_vs_speed' || mode === 'comeback_machine') ? [520, 920, 1320] : [640, 1020, 1380];
+      const gateYs = arena.course ? [650, 1810, 3290] : rules.scoringVersion === 2 && (mode === 'multiplication_vs_speed' || mode === 'comeback_machine') ? [520, 920, 1320] : [640, 1020, 1380];
       for (let i = 0; i < gateYs.length; i++) {
         const leftMult = mode === 'multiplication_vs_speed' || (mode === 'comeback_machine' && (!v3 || i === 1));
         gates.push({
