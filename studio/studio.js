@@ -257,9 +257,17 @@ ${(meta.tags || []).join(', ')}`;
 
     document.getElementById('stepBtn').addEventListener('click', () => {
       pause();
-      game.update(1 / 60);
+      if (typeof game.update === 'function') game.update(fixedDt);
+      else if (typeof game.step === 'function') game.step(fixedDt);
+      mlSimTime += fixedDt;
       syncLiveAudio();
       game.render(ctx, { theme: currentTheme });
+      if (typeof window.__mlOnFrame === 'function') window.__mlOnFrame(mlSimTime);
+      const isDone = typeof game.isFinished === 'function' ? game.isFinished() : !!game.isFinished;
+      if (isDone) {
+        document.getElementById('playBtn').textContent = '↻ Replay';
+        if (typeof window.__mlOnFinish === 'function') window.__mlOnFinish();
+      }
     });
 
     document.getElementById('soundBtn').addEventListener('click', (e) => {
@@ -586,8 +594,8 @@ ${(meta.tags || []).join(', ')}`;
             const fn = tr.recommendNextExperiment || tr.recommendNext;
             if (typeof fn === 'function') {
               const rec = fn.call(tr, rows);
-              if (rec && (rec.reason || rec.recommendation || rec.summary)) {
-                recommendation = rec.reason || rec.recommendation || rec.summary;
+              if (rec && (rec.rationale || rec.reason || rec.recommendation || rec.summary)) {
+                recommendation = rec.rationale || rec.reason || rec.recommendation || rec.summary;
               }
             }
           } catch (e) {}

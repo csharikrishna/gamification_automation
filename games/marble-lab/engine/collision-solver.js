@@ -4,6 +4,9 @@
   else root.createCollisionSolver = factory;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (dependencies) {
   'use strict';
+  if (!dependencies || !dependencies.DetMath || !dependencies.getMaterialProps) {
+    throw new Error('collision-solver missing required dependencies');
+  }
   const { DetMath, Reactive, getMaterialProps } = dependencies;
   function _stepPhysics(sim, dt) {
       const balls = sim.pool.active;
@@ -435,6 +438,7 @@
     }
 
   function _resolveMachineCollision(sim, b, tile) {
+      if (!Reactive) return;
       const hit = Reactive.contact(b, tile);
       if (!hit) return;
       sim._clampBallToArena(b);

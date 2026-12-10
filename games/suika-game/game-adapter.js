@@ -70,6 +70,7 @@
     }
   };
 
+  if (typeof createArt !== 'function') throw new Error('createSuikaArt missing');
   const art = createArt({ THEMES, FRUIT_TIERS });
 
   class SuikaBurstGame extends (GameAdapter || class {}) {

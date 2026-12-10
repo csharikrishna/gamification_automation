@@ -27,7 +27,9 @@ function sync({ check = false } = {}) {
   const s = html.indexOf('<!-- GAMES:BEGIN');
   const e = html.indexOf(END);
   if (s < 0 || e < 0) throw new Error('index.html is missing the GAMES:BEGIN / GAMES:END markers');
-  const next = html.slice(0, s) + buildBlock() + html.slice(e + END.length);
+  const eol = html.includes('\r\n') ? '\r\n' : '\n';
+  const block = buildBlock().replace(/\r?\n/g, eol);
+  const next = html.slice(0, s) + block + html.slice(e + END.length);
   const changed = next !== html;
   if (!check && changed) fs.writeFileSync(INDEX, next);
   return { changed, games: GameRegistry.list().map(m => m.id) };

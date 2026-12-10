@@ -91,6 +91,7 @@
     }
   };
 
+  if (typeof createArt !== 'function') throw new Error('createKnifeHitArt missing');
   const art = createArt({ THEME_PALETTES });
 
   class KnifeHitBurstGame extends (GameAdapter || class {}) {

@@ -398,7 +398,7 @@
 
       // Stats Pills
       const stats = [
-        { label: 'ACCURACY', val: `${((game.knivesLanded / game.totalKnives) * 100).toFixed(0)}%` },
+        { label: 'ACCURACY', val: `${game.totalKnives > 0 ? ((game.knivesLanded / game.totalKnives) * 100).toFixed(0) : '0'}%` },
         { label: 'APPLES SLICED', val: game.applesSliced.toString() },
         { label: 'CLEAR TIME', val: `${(game.finishTime || game.simTime).toFixed(1)}s` }
       ];

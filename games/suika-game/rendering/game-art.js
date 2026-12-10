@@ -7,7 +7,6 @@
   const { THEMES, FRUIT_TIERS }=dependencies;
   function render(game, ctx, options = {}) {
       const pal = THEMES[game.theme] || THEMES.dark_arcade;
-      const { dark } = pal;
 
       // 1. Fullscreen Background
       ctx.fillStyle = pal.bg;
@@ -163,7 +162,6 @@
       });
 
       // Target Progress Bar
-      const targetConfig = FRUIT_TIERS[game.targetTier];
       const progRatio = Math.min(1.0, Math.max(game.highestTier / game.targetTier, game.score / game.targetScore));
       const barW = cardW - 60;
       const barH = 14;
