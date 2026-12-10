@@ -7,6 +7,7 @@
   'use strict';
 
   function clamp(val, min, max) {
+    if (!Number.isFinite(val)) return min;
     return val < min ? min : (val > max ? max : val);
   }
 
