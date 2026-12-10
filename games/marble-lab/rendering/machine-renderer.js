@@ -45,13 +45,14 @@
     const dx = t.x - x, dy = t.y - y;
     const dist = Math.hypot(dx, dy);
     ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     ctx.strokeStyle = palette.dark; ctx.lineWidth = r * 0.72;
     segment(ctx, x, y, t.x, t.y);
-    if (dist > 0.5) {
+    if (dist > 1.5) {
       const ux = dx / dist, uy = dy / dist;
       const px = -uy, py = ux;
       const coils = 5;
-      const amp = r * 0.34;
+      const amp = Math.min(r * 0.32, dist * 0.85);
       ctx.beginPath();
       ctx.moveTo(x, y);
       for (let i = 1; i < coils * 2; i++) {
