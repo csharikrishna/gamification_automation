@@ -92,3 +92,32 @@ Remote inspection of all selected large source candidates (over 15 KB) found one
 Against pre-refactor commit 3b4ae12, nine scenarios (all eight Marble Lab modes plus Factory Run) were simulated with actual fetched JS modules at 60 Hz, comparing sampled observations each second, complete event history, competition trace, final state and scores. All nine matched; no physics changes. Eight synthetic 360x640 Canvas drawing-command fixtures (one per mode) matched their pre-refactor commands exactly. Audio mastering matched sample-for-sample with the original implementation on 0, 4800 and 48000 stereo-sample inputs. Knife Hit seed 1337 (840 ticks, 8 mock-render samples) and Suika seed 1337 (672 ticks, 7 mock-render samples) matched previous observations, event histories, final results and mock drawing commands. Twenty browser-style scripts loaded in order without exceptions using isolated globals; no actual DOM/Chromium or encoded-media validation. These equivalence results verify targeted extraction behavior, not visual quality or universal execution coverage.
 
 Native checkout remains blocked by DNS (git ls-remote retested). Full aggregate suites, repository-wide audit output, browser pixel playback, encoded video/audio checks and performance benchmarks are still release blockers. No new modes or mechanical capabilities. Keep draft until native qualification.
+
+## Native V6 Qualification & Certification Results
+
+Executed in `H:\Gamification` on branch `review/marble-lab-v6-refinement` (Node `v22.23.2`, npm `10.9.8`, FFmpeg `7.1`, GPU `h264_nvenc`):
+
+- **Fixes landed in `8e9984a`**:
+  - `studio/studio.js`: wired `rec.rationale` from `ExperimentTracker.recommendNextExperiment()` and fixed `stepBtn` frame stepping (`mlSimTime`, `__mlOnFrame`, `__mlOnFinish`).
+  - `index.html`: added `<link rel="icon" href="data:,">` so Chromium Studio loads with 0 console errors and 0 HTTP 404s.
+  - `scripts/sync-studio-games.js`: preserved `index.html` EOL (`\r\n` vs `\n`) so `games:sync -- --check` passes on Windows and Linux.
+  - `games/marble-lab/engine/collision-solver.js`, `games/knife-hit/`, `games/suika-game/`: added missing-factory/dependency guards, `totalKnives > 0` accuracy guard, and removed 2 dead locals (`dark`, `targetConfig`).
+  - `test/marble_lab_content_quality.test.js`: aligned HUD winner assertion to `winner + ' — WINNER'`.
+  - `test/v6_deterministic_equivalence.test.js`: added 22-case deterministic equivalence suite against pre-refactor `3b4ae12` (all 8 Marble Lab modes x2, Factory Run x2, Knife Hit x2, Suika x2) — **22/22 bit-exact pass**.
+- **Native test & Studio gates**:
+  - `npm run games:sync -- --check`: PASS
+  - `npm run lock:verify`: PASS (`multiplying-ball-race v1.0.0`, 35 files + 3 golden races)
+  - `npm run qualify`: PASS (12/12 gates)
+  - `npm run test:games`, `npm run test:marble-lab`, `npm run test:subsystems`, `npm run test:core` (split part 1 + part 2): PASS
+  - Chromium Studio verification (`studio/studio.js`, `studio/studio.css`, concept regen, 2x playback, 6 beats, 61 markers, 0 console/page/HTTP errors): PASS
+- **8 Strict-Quality V6 Renders (`1080x1920 @ 60fps`, `cinematic`, `music: subtle`, `0` black intervals)**:
+  - `01_multiplication_vs_speed` (`1027`, arena): `14.8s`, `1x CLONER` `197-139`, `-12.9 LUFS`, `-6.6 dBTP`, `10.3 fps`
+  - `02_giant_vs_swarm` (`2003`, arena): `14.8s`, `COLOSSUS` `623.8-605.7`, `-13.7 LUFS`, `-2.8 dBTP`, `10.8 fps`
+  - `03_gravity_vs_chaos` (`4021`, arena): `13.9s`, `STEADY` `37-33`, `-13.4 LUFS`, `-3.3 dBTP`, `10.6 fps`
+  - `04_last_marble_standing` (`3006`, arena): `12.2s`, `SHADOWS` `1-0`, `-14.0 LUFS`, `-3.3 dBTP`, `10.6 fps`
+  - `05_comeback_machine` (`5024`, arena): `13.8s`, `COMEBACK` `98-97`, `-12.7 LUFS`, `-4.1 dBTP`, `10.1 fps`
+  - `06_multiplication_vs_speed_factory_run` (`1031`, `factory_run`): `16.4s`, `SPEED SWARM` `57-55`, `-12.8 LUFS`, `-3.8 dBTP`, `10.8 fps`
+  - `07_impossible_gate` (`7011`, arena): `16.3s`, `LASER` `7-3`, `-14.1 LUFS`, `-4.2 dBTP`, `11.2 fps`
+  - `08_split_vs_shield` (`6002`, arena): `14.5s`, `FRACTAL` `4-2`, `-13.9 LUFS`, `-3.5 dBTP`, `10.8 fps`
+- **Review Package**: `output/review/marble_lab_v6_refinement_review.zip` (8 verified samples, contact sheets, `mobile_360x640_grid.jpg`, `AUDIO_AUDIT.md`, `seed_qualification`, `test_results`, `benchmarks`).
+- **Remaining Visual Notes**: Mobile `360x640` grid and `factory_run` contact sheet show 0 black frames and crisp top/bottom HUDs; minor transient marble-over-micro-label overlap occurs on dense playfields (e.g. `POWER CHAMBER` / `FINAL DESCENT` dividers, brick HP, `px` gate width).
