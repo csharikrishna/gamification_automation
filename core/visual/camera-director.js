@@ -630,8 +630,9 @@
   }
   function courseLayout(state,v,left,top,right,bottom,directive={}) {
     const baseScale = v.width/(right-left);
-    const climax = directive && ['barrier_break_emphasis','comeback_emphasis','close_finish_emphasis','climax_slowmo'].includes(directive.reason);
-    const zoomBoost = climax ? 1.045 : 1.0;
+    // Preserve both lanes horizontally; previous 4.5% crop made the
+    // vertical-only offscreen ledger incorrectly claim edge balls were visible.
+    const zoomBoost = 1.0;
     const scale = baseScale * zoomBoost;
     const worldHeight = v.height/scale;
     const balls = (state.balls || []).filter(b=>b.active !== false && !b.eliminated);
@@ -719,7 +720,10 @@
       const desired = (target.y - current.y) * a;
       const x = current.x + (target.x - current.x) * a;
       const scale = current.scale + (target.scale - current.scale) * a;
-      return describeCourseView({ ...target, x, scale, y: current.y + clamp(desired, -maxStep, maxStep) }, state);
+      const v=target.viewport;
+      const minY=v.y+v.height-(state.arena.bottomY+14-target.top)*scale;
+      const y=clamp(current.y+clamp(desired,-maxStep,maxStep),minY,v.y);
+      return describeCourseView({ ...target, x, scale, y }, state);
     }
     if (!current || !target.focus || !current.focus) return target;
     const a = 1 - Math.exp(-Math.max(0, dt) * 10);

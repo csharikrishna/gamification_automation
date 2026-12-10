@@ -763,7 +763,6 @@
   <script src="games/marble-lab/engine/simulation.js"></script>
   <script src="games/marble-lab/rendering/materials.js"></script>
   <script src="games/marble-lab/rendering/machine-renderer.js"></script>
-  <script src="games/marble-lab/rendering/mobile-experience.js"></script>
   <script src="games/marble-lab/rendering/renderer.js"></script>
   <script src="games/marble-lab/game-adapter.js"></script>
   <script src="games/marble-lab/manifest.js"></script>
@@ -878,8 +877,10 @@
         if (ev.type === 'bounce') sound.playBounce(ev.pitch, ev.volume);
         else if (ev.type === 'gate' || (playRich && (ev.type === 'multiplication' || ev.type === 'barrier_break'))) {
           sound.playGate(ev.tier || 0, ev.type === 'multiplication' || ev.multiplier);
-        } else if (ev.type === 'finish' || (playRich && ev.type === 'comeback_trigger')) {
+        } else if (ev.type === 'finish') {
           sound.playFinish();
+        } else if (playRich && ev.type === 'comeback_trigger') {
+          sound.playGate(0, true);
         } else if (playRich && (ev.type === 'shield_block' || ev.type === 'elimination' || ev.type === 'gravity_shift' || ev.type === 'near_miss' || ev.type === 'lead')) {
           const pitchMap = { shield_block: 740, elimination: 220, gravity_shift: 420, near_miss: 640, lead: 580 };
           sound.playBounce(pitchMap[ev.type] || 500, Math.min(0.2, 0.06 + (ev.intensity || 0.5) * 0.12));
@@ -1187,57 +1188,18 @@ ${(meta.tags || []).join(', ')}`;
         if (Gen) {
           try {
             if (typeof Gen.generate === 'function') {
-              return Gen.generate({ mode, series, hookStyle, seed });
+              return Gen.generate({ mode, series, hookStyle, seed, arenaRevision: 4 });
             }
             const inst = new Gen();
             if (typeof inst.generate === 'function') {
-              return inst.generate({ mode, series, hookStyle, seed });
+              return inst.generate({ mode, series, hookStyle, seed, arenaRevision: 4 });
             }
           } catch (e) {
             console.warn('ConceptGenerator fallback:', e);
           }
         }
 
-        const modeLabel = mode.replace(/_/g, ' ').toUpperCase();
-        const hookHeadlines = {
-          simple_competition: `1 BALL vs 36 BALLS (${modeLabel})`,
-          unexpected_mechanics: `WAIT UNTIL THIS TRIGGERS — ${modeLabel}`,
-          direct_prediction: `WHO SURVIVES? PICK NOW — ${modeLabel}`
-        };
-        return {
-          id: `${mode}_${seed}`,
-          version: '1.0.0',
-          series,
-          channelIdentity: 'The Marble Lab',
-          mode,
-          premise: `${modeLabel} in ${series.replace(/_/g, ' ')} (seed ${seed}).`,
-          curiosityQuestion: `Can the underdog overcome ${mode.replace(/_/g, ' ')} physics?`,
-          openingHook: {
-            style: hookStyle,
-            headline: hookHeadlines[hookStyle] || modeLabel,
-            subline: 'Deterministic physics with escalating stakes.',
-            firstFrameAction: 'Immediate launch & first collision at t=0.4s'
-          },
-          competitors: [
-            { id: 'left', label: 'ALPHA', color: '#cb72ff', initialCount: 1, radius: 14, mass: 1, speedMultiplier: 1.2, abilities: ['multiply_on_hit'] },
-            { id: 'right', label: 'OMEGA', color: '#00f0ff', initialCount: 12, radius: 14, mass: 1, speedMultiplier: 1.0, abilities: ['shield'] }
-          ],
-          rules: {
-            durationProfile: 'STANDARD',
-            targetDurationSeconds: 30,
-            winCondition: 'highest_count',
-            maxEntities: 240,
-            gravityMode: mode === 'gravity_vs_chaos' ? 'chaos' : 'normal',
-            gateMode: mode === 'impossible_gate' ? 'narrowing' : 'standard',
-            comebackThreshold: mode === 'comeback_machine' ? 0.35 : null
-          },
-          payoff: {
-            revealStyle: 'photo_finish',
-            replayPrompt: 'Did you spot the turning point? Watch again!',
-            loopTransition: 'seamless_reset'
-          },
-          seed
-        };
+        throw new Error('Marble Lab concept generator unavailable. Check studio script registration.');
       }
 
       function renderConceptPreview(concept) {
@@ -1378,7 +1340,8 @@ ${(meta.tags || []).join(', ')}`;
       }
 
       function applyAndRunMarbleLab() {
-        const concept = generateConceptSpec();
+        let concept;
+        try { concept = generateConceptSpec(); } catch (error) { cueLogEl.textContent = error.message; return; }
         renderConceptPreview(concept);
         cueLines.length = 0;
         cueLogEl.textContent = 'Simulation started — listening for events...';

@@ -8,7 +8,6 @@
   let _FXEngine = typeof FXEngine !== 'undefined' ? FXEngine : null;
   let _HUDRenderer = typeof HUDRenderer !== 'undefined' ? HUDRenderer : null;
   const MachineArt = typeof MarbleLabMachineRenderer !== 'undefined' ? MarbleLabMachineRenderer : (typeof require === 'function' ? require('./machine-renderer') : null);
-  const Mobile = typeof MarbleLabMobileExperience !== 'undefined' ? MarbleLabMobileExperience : (typeof require === 'function' ? require('./mobile-experience') : null);
   let _Materials = typeof MarbleLabMaterials !== 'undefined'
     ? MarbleLabMaterials
     : (root && root.MarbleLabMaterials ? root.MarbleLabMaterials : null);
@@ -296,8 +295,8 @@
      */
     render(ctx, simState = {}, opts = {}) {
       if (!ctx) return;
-      const w = opts.width || simState.width || this.width;
-      const h = opts.height || simState.height || this.height;
+      const w = opts.width || ctx.canvas?.width || this.width;
+      const h = opts.height || ctx.canvas?.height || this.height;
       const dt = clamp(Number(opts.dt) || 1 / 60, 0.001, 0.1);
       const themeName = opts.theme ? ((opts.theme === 'light' || opts.theme === 'light_clean') ? 'light_clean' : 'dark_arcade') : this.theme;
       const tok = ARENA_THEMES[themeName] || ARENA_THEMES.dark_arcade;
@@ -313,15 +312,21 @@
       this._drawBackground(ctx, w, h, tok);
 
       // 2. Camera Director update & mobile-first safe framing
+      const presentation = opts.presentation || (simState.arenaRevision === 4 ? 'cinematic' : 'classic');
+      if (opts.timeline && this._editorialTimeline !== opts.timeline) {
+        this.cameraDirector.setEditorialMarkers(opts.timeline.cameraMarkers || []);
+        this._editorialTimeline = opts.timeline;
+      }
+      if (Number.isFinite(opts.videoTime)) this.cameraDirector.applyEditorialHint(opts.videoTime);
       const directive = this.cameraDirector.update(simState, dt);
       const v4 = simState.arenaRevision === 4;
-      if (v4 && (!Mobile || !MachineArt)) throw new Error('V4 presentation dependencies missing');
+      if (v4 && (!_CameraDirector?.marbleLayout || !_HUDRenderer?.drawMobileMarbleHUD || !MachineArt)) throw new Error('V4 presentation dependencies missing');
       const targetLayout = v4 ? _CameraDirector.marbleLayout(simState, w, h, directive) : this._worldLayout(simState, w, h, directive);
       const layout = v4 ? _CameraDirector.smoothMarbleFocus(this._mobileLayout, targetLayout, simState, dt) : targetLayout;
       this._mobileLayout = v4 ? layout : null;
       const proof = this._diagnostics;
       proof.frames++;
-      if (v4 && opts.presentation === 'cinematic') proof.cinematicFrames++;
+      if (v4 && presentation === 'cinematic') proof.cinematicFrames++;
       if (layout.course) {
         proof.courseFrames++; proof.courseStages[layout.stageId] = (proof.courseStages[layout.stageId] || 0)+1;
         proof.minCourseY=proof.minCourseY===null?layout.worldTop:Math.min(proof.minCourseY,layout.worldTop);
@@ -372,14 +377,15 @@
       }
 
       const allBalls = this._collectBalls(simState);
-      if (opts.showTrails !== false && allBalls.length <= 48) {
-        this.fxEngine.emitBallTrails(allBalls);
-      }
-      this._drawBalls(ctx, allBalls, simState, themeName, tok);
+      // Cull only artwork fully outside the viewport; physics, events and scores
+      // still include every ball. Preserve a margin for shadows and trails.
+      const visibleBalls = layout.course ? allBalls.filter(b => b.y + b.radius + 80 >= layout.worldTop && b.y - b.radius - 80 <= layout.worldBottom) : allBalls;
+      if (opts.showTrails !== false) this.fxEngine.emitBallTrails(visibleBalls);
+      this._drawBalls(ctx, visibleBalls, simState, themeName, tok);
 
       // 4. World-space FXEngine
       if (visualEvents.length > 0) {
-        this.fxEngine.processEvents(visualEvents, simTime);
+        this.fxEngine.processEvents(visualEvents, simTime, {editorialCaptions: v4, restrained: v4 && presentation === 'cinematic'});
       }
       this.fxEngine.update(dt);
       this.fxEngine.render(ctx, themeName);
@@ -395,7 +401,7 @@
         dt,
         videoTime: opts.videoTime,
         timeline: opts.timeline,
-        presentation: opts.presentation,
+        presentation,
         layout
       });
     }

@@ -408,75 +408,6 @@ async function runMarbleLabRender(options = {}) {
       const baseDt = 1 / outFps;
       let ticks = 0;
       let pendingUpload = null;
-      let markersWired = false;
-      const isLightTheme = renderTheme === 'light' || renderTheme === 'light_clean';
-
-      const loopCfg = tl && tl.loopTransition;
-      const loopEnabled = !!(loopCfg && loopCfg.enabled && Number.isFinite(loopCfg.fadeSeconds) && loopCfg.fadeSeconds > 0);
-      let loopStartCanvas = null;
-      if (loopEnabled) {
-        loopStartCanvas = document.createElement('canvas');
-        loopStartCanvas.width = outW;
-        loopStartCanvas.height = outH;
-      }
-
-      const drawCaptionPill = (overlay, vt) => {
-        if (!overlay || !overlay.text) return;
-        const fadeIn = Math.min(1, Math.max(0, (vt - overlay.startTime) / 0.18));
-        const fadeOut = Math.min(1, Math.max(0, (overlay.endTime - vt) / 0.18));
-        const alpha = Math.min(fadeIn, fadeOut);
-        if (alpha <= 0.02) return;
-
-        const safeLeft = outW * 0.045;
-        const safeW = outW * 0.81;
-        const cx = safeLeft + safeW * 0.5;
-        const pillW = Math.min(safeW - 24, 760);
-        const pillH = 52;
-        const px = cx - pillW * 0.5;
-        const py = overlay.position === 'bottom'
-          ? Math.round(outH * 0.845 - pillH * 0.5)
-          : (overlay.position === 'center' ? Math.round(outH * 0.50 - pillH * 0.5) : Math.round(outH * 0.215 - pillH * 0.5));
-
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.fillStyle = isLightTheme ? 'rgba(255, 255, 255, 0.92)' : 'rgba(8, 12, 24, 0.88)';
-        ctx.strokeStyle = isLightTheme ? 'rgba(15, 23, 42, 0.22)' : 'rgba(250, 204, 21, 0.55)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        const r = 14;
-        ctx.moveTo(px + r, py);
-        ctx.lineTo(px + pillW - r, py);
-        ctx.quadraticCurveTo(px + pillW, py, px + pillW, py + r);
-        ctx.lineTo(px + pillW, py + pillH - r);
-        ctx.quadraticCurveTo(px + pillW, py + pillH, px + pillW - r, py + pillH);
-        ctx.lineTo(px + r, py + pillH);
-        ctx.quadraticCurveTo(px, py + pillH, px, py + pillH - r);
-        ctx.lineTo(px, py + r);
-        ctx.quadraticCurveTo(px, py, px + r, py);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = isLightTheme ? '#0f172a' : '#f8fafc';
-        ctx.font = '800 24px "Inter", "Segoe UI", Arial, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(String(overlay.text).slice(0, 56), cx, py + pillH * 0.5, pillW - 32);
-        ctx.restore();
-      };
-
-      const getLoopState = (vt) => {
-        if (window.TimelineExporter && typeof window.TimelineExporter.getLoopTransitionState === 'function') {
-          return window.TimelineExporter.getLoopTransitionState(tl, vt);
-        }
-        if (!loopEnabled) return { active: false, fadeAlpha: 0 };
-        const totalOut = frameCount * baseDt;
-        const start = Number.isFinite(loopCfg.startVideoTime) ? loopCfg.startVideoTime : Math.max(0, totalOut - loopCfg.fadeSeconds);
-        if (vt < start) return { active: false, fadeAlpha: 0 };
-        const alpha = Math.max(0, Math.min(1, (vt - start) / loopCfg.fadeSeconds));
-        return { active: true, fadeAlpha: alpha };
-      };
-
       for (let f = 0; f < frameCount; f++) {
         const videoTime = f * baseDt;
         // Sample only physics ticks already reached at this presentation time.
@@ -485,17 +416,6 @@ async function runMarbleLabRender(options = {}) {
         while (ticks < targetTicks && !game.isFinished()) {
           game.step(baseDt);
           ticks++;
-        }
-
-        const camDir = game.renderer && game.renderer.cameraDirector;
-        if (camDir) {
-          if (!markersWired && typeof camDir.setEditorialMarkers === 'function') {
-            camDir.setEditorialMarkers(tl.cameraMarkers || []);
-            markersWired = true;
-          }
-          if (typeof camDir.applyEditorialHint === 'function') {
-            camDir.applyEditorialHint(videoTime);
-          }
         }
 
         // Restore canonical canvas state before each frame, preventing a
@@ -511,44 +431,6 @@ async function runMarbleLabRender(options = {}) {
           requirePremium: true,
           presentation
         });
-
-        if (!markersWired && game.renderer && game.renderer.cameraDirector &&
-            typeof game.renderer.cameraDirector.setEditorialMarkers === 'function') {
-          game.renderer.cameraDirector.setEditorialMarkers(tl.cameraMarkers || []);
-          markersWired = true;
-        }
-
-        // V4 uses a single event-driven HUD. The legacy HUD already owns its
-        // winner and event pill, so external captions are restricted to an
-        // explicitly unused position; never overlay a duplicate winner.
-        const isV4 = gameCfg.conceptSpec?.rules?.arenaRevision === 4;
-        if (!isV4 && !game.isFinished()) {
-          const ov = window.TimelineExporter.selectVisibleCaption(tl, videoTime,
-            { isFinished: false, events: game.getEvents() });
-          if (ov && ov.position === 'bottom') drawCaptionPill(ov, videoTime);
-        }
-
-        if (loopStartCanvas) {
-          if (f === 0) {
-            loopStartCanvas.getContext('2d').drawImage(canvas, 0, 0);
-          } else if (game.isFinished() && Number.isFinite(tl.finishVideoTime) && videoTime >= tl.finishVideoTime + 0.7) {
-            const loopState = getLoopState(videoTime);
-            if (loopState.active && loopState.fadeAlpha > 0.005) {
-              const t = loopState.fadeAlpha;
-              const smoothAlpha = t * t * (3 - 2 * t);
-              ctx.save();
-              ctx.globalAlpha = smoothAlpha;
-              if (isV4) {
-                const vpY = Math.floor(outH * 0.185);
-                ctx.beginPath();
-                ctx.rect(0, vpY, outW, outH - vpY);
-                ctx.clip();
-              }
-              ctx.drawImage(loopStartCanvas, 0, 0);
-              ctx.restore();
-            }
-          }
-        }
 
         checkCtx.drawImage(canvas,0,0,32,56);
         const pixels=checkCtx.getImageData(0,0,32,56).data;

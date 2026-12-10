@@ -354,7 +354,7 @@
       const winner = teams.find(team => team.id === result.winnerId);
       const videoTime = Number.isFinite(opts.videoTime) ? opts.videoTime : state.simTime;
       const opening = !done && videoTime < 2.2;
-      const headline = done ? (winner ? winner.label + ' WINS' : 'DRAW')
+      const headline = done ? (winner ? winner.label + ' — WINNER' : 'DRAW')
         : (opening && concept.openingHook?.headline ? concept.openingHook.headline
           : modeTitles[state.mode] || 'WHO WINS?');
       ctx.save();
@@ -1199,7 +1199,7 @@
     if (state.winCondition === 'last_standing') return 'MOST SURVIVORS WIN';
     if (state.winCondition === 'barrier_damage') return 'MOST DAMAGE WINS';
     if (state.winCondition === 'most_laps') return 'MOST LAPS WINS';
-    if (state.winCondition === 'first_to_finish') return 'FIRST TO ' + state.finishTarget + ' WINS';
+    if (state.winCondition === 'first_to_finish') return 'FIRST TO ' + state.finishTarget + ' · OR MOST AT TIME LIMIT';
     return 'MOST POINTS WINS';
   }
   // One event-driven caption at most. Repetitive contacts and generic gate
@@ -1215,9 +1215,9 @@
       if (age > 1.15) break;
       if (age < 0) continue;
       const table = {
-        comeback_trigger: ['PRESSES UNLOCKED!', 10], barrier_break: ['BLOCK SMASHED!', 8],
+        comeback_trigger: ['FACTORY UNLOCKED!', 10], barrier_break: ['BLOCK SMASHED!', 8],
         tile_break: ['TILE SHATTERED!', 7], tile_boost: ['BOOST!', 3],
-        multiplication: ['+' + (e.data?.delta || 1) + ' CLONE', 4],
+        multiplication: ['+' + (e.data?.delta || 1) + ((e.data?.delta || 1) === 1 ? ' CLONE' : ' CLONES'), 4],
         gravity_shift: [e.data?.gy < 0 ? 'GRAVITY FLIPS!' : 'GRAVITY SHIFTS', 6],
         elimination: ['OUT!', 2], lead: ['LEAD CHANGE!', 5]
       };
@@ -1256,7 +1256,7 @@
     const opening = !done && videoTime < 1.35;
     const names = NAMES[state.mode];
     const name = (t, i) => names?.[i] || t.label;
-    const headline = done ? (winner ? name(winner, state.teams.indexOf(winner)) + ' WINS' : 'DRAW')
+    const headline = done ? (winner ? name(winner, state.teams.indexOf(winner)) + ' — WINNER' : 'DRAW')
       : opening ? state.concept?.openingHook?.headline || TITLES[state.mode] || 'WHO WINS?'
         : TITLES[state.mode] || 'WHO WINS?';
     if (opts.presentation === 'cinematic' || state.arena?.course) {
@@ -1304,7 +1304,7 @@
     const t = clamp(age, 0, 1);
     if (t >= 0.32) return { alpha: 1, scale: 1, offset: 0 };
     const decay = Math.exp(-t * 11);
-    return { alpha: 1, scale: 1 + 0.14 * decay, offset: -2 * decay };
+    return { alpha: 1, scale: 1 + 0.065 * decay, offset: -1 * decay };
   }
   function kineticScoreText(ctx, value, x, y, width, size, color, age, align = 'center', uiScale = 1) {
     const pose = scorePopPose(age);
@@ -1340,7 +1340,7 @@
       ctx.translate(px+widths[i]/2,y+pose.offset*uiScale);
       ctx.scale(pose.scale,pose.scale);
       ctx.font=fontString(font);ctx.textAlign='center';ctx.textBaseline='middle';
-      ctx.fillStyle=accent&&(/\d/.test(word)||word==='WINS')?accent:color;
+      ctx.fillStyle=accent&&(/\d/.test(word)||word==='WINNER')?accent:color;
       ctx.fillText(word,0,0,widths[i]+2);ctx.restore();
       px+=widths[i]+gap;
     });
@@ -1372,8 +1372,15 @@
       const val=opening?team.initialCount:teamScore(state,team);
       ctx.fillStyle=team.color;ctx.fillRect(x,y+rowH-3*uiScale,cw,Math.max(2,3*uiScale));
       text(ctx,name(team,i),x+cw/2,y+14*uiScale,cw-12*uiScale,30,team.color,'center',uiScale);
-      kineticScoreText(ctx,shortScore(val),x+cw/2,y+rowH*0.64,cw-10*uiScale,68,primary,
-        opening?1:opts.scoreMotion?.[team.id]??1,'center',uiScale);
+      if (opening) {
+        // The headline owns the starting matchup. Use this space for the
+        // competitors' identity, then introduce actual scores as play unfolds.
+        text(ctx, state.winCondition==='last_standing'?'SURVIVAL':state.winCondition==='barrier_damage'?'DAMAGE':state.winCondition==='first_to_finish'?'FINISHERS':'LAPS',
+          x+cw/2,y+rowH*0.64,cw-10*uiScale,27,muted,'center',uiScale);
+      } else {
+        kineticScoreText(ctx,shortScore(val),x+cw/2,y+rowH*0.64,cw-10*uiScale,68,primary,
+          opts.scoreMotion?.[team.id]??1,'center',uiScale);
+      }
     });
     const courseRule=(stageCount===3&&state.winCondition==='most_laps')
       ? 'THREE STAGES · MOST RUNS WINS'
