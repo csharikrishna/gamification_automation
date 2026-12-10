@@ -391,7 +391,7 @@ ${(meta.tags || []).join(', ')}`;
               return inst.generate({ mode, series, hookStyle, seed, arenaRevision: 4 });
             }
           } catch (e) {
-            console.warn('ConceptGenerator fallback:', e);
+            throw new Error('Concept generation failed: ' + e.message);
           }
         }
 
@@ -413,75 +413,40 @@ ${(meta.tags || []).join(', ')}`;
 
       function buildNarrativeAndTimeline(events) {
         const evs = Array.isArray(events) ? events : [];
-        const duration = Math.max(10, (currentConcept && currentConcept.rules && currentConcept.rules.targetDurationSeconds) || 30, mlSimTime || 0);
-
-        const ND = resolveClass(window.NarrativeDirector, 'NarrativeDirector');
-        if (ND && evs.length > 0) {
-          try {
-            const dirInst = (typeof ND.buildPlan === 'function' || typeof ND.analyze === 'function') ? ND : new ND();
-            if (typeof dirInst.buildPlan === 'function') {
-              currentNarrative = dirInst.buildPlan(evs, currentConcept);
-            } else if (typeof dirInst.analyze === 'function') {
-              currentNarrative = dirInst.analyze(evs, currentConcept);
-            }
-          } catch (e) {
-            currentNarrative = null;
-          }
+        currentNarrative = null;
+        currentTimeline = null;
+        if (!currentConcept || !evs.length) {
+          renderTimelineUI([]);
+          return;
         }
-        if (!currentNarrative) {
-          const b = duration / 6;
-          currentNarrative = {
-            conceptId: currentConcept ? currentConcept.id : 'marble_lab',
-            durationSeconds: duration,
-            beats: [
-              { beatType: 'stop_scroll', startTime: 0, endTime: b, summary: 'Hook & immediate action', intensity: 0.9 },
-              { beatType: 'establish_challenge', startTime: b, endTime: b * 2, summary: 'Rules & stakes clear', intensity: 0.6 },
-              { beatType: 'first_payoff', startTime: b * 2, endTime: b * 3, summary: 'First major swing', intensity: 0.75 },
-              { beatType: 'escalation', startTime: b * 3, endTime: b * 4, summary: 'Momentum builds', intensity: 0.85 },
-              { beatType: 'tension', startTime: b * 4, endTime: b * 5, summary: 'Climax & near-miss', intensity: 1.0 },
-              { beatType: 'payoff_loop', startTime: b * 5, endTime: duration, summary: 'Reveal & loop', intensity: 0.95 }
-            ],
-            deadZones: [],
-            leadChanges: 0,
-            winner: null,
-            replayScore: 80,
-            verifiedTruth: true
-          };
+        try {
+          const ND = resolveClass(window.NarrativeDirector, 'NarrativeDirector');
+          const EE = resolveClass(window.EditorialEngine, 'EditorialEngine');
+          if (!ND || !EE) throw new Error('Narrative/editorial director unavailable');
+          currentNarrative = new ND().buildPlan(evs, currentConcept);
+          const observed = Math.max(mlSimTime, ...evs.map(e=>Number.isFinite(e.time)?e.time:0));
+          currentTimeline = new EE().buildTimeline(currentConcept, evs, currentNarrative, {
+            totalSimSeconds: Math.max(1/60, observed + 0.75),
+            durationProfile: currentConcept.rules.durationProfile,
+            enableLoopTransition: false
+          });
+        } catch (error) {
+          currentNarrative = null;
+          currentTimeline = null;
+          cueLogEl.textContent = 'Timeline unavailable: ' + error.message;
         }
-
-        const EE = resolveClass(window.EditorialEngine, 'EditorialEngine');
-        if (EE) {
-          try {
-            const eeInst = typeof EE.buildTimeline === 'function' ? EE : new EE();
-            currentTimeline = eeInst.buildTimeline(currentConcept, evs, currentNarrative);
-          } catch (e) {
-            currentTimeline = null;
-          }
-        }
-        if (!currentTimeline) {
-          currentTimeline = {
-            conceptId: currentNarrative.conceptId,
-            seed: currentConcept ? currentConcept.seed : 1337,
-            totalSimSeconds: duration,
-            targetOutputSeconds: duration,
-            coverFrameSeconds: +(duration * 0.72).toFixed(2),
-            segments: currentNarrative.beats.map(bt => ({
-              simStart: bt.startTime,
-              simEnd: bt.endTime,
-              playbackRate: 1.0,
-              beatType: bt.beatType
-            })),
-            cameraMarkers: [],
-            audioCues: [],
-            captionOverlays: [],
-            loopTransition: { enabled: true, fadeSeconds: 0.3 }
-          };
-        }
-
         renderTimelineUI(evs);
       }
 
       function renderTimelineUI(evs) {
+        if (!currentNarrative || !currentTimeline) {
+          document.getElementById('mlBeatBar').replaceChildren();
+          document.getElementById('mlMarkerTrack').replaceChildren();
+          document.getElementById('mlTimelineSummary').textContent = 'Run a simulation to generate a timeline';
+          scrubberEl.value = 0; scrubberEl.max = 1;
+          updateScrubInfo(0);
+          return;
+        }
         const total = Math.max(1, currentNarrative.durationSeconds || 30);
         scrubberEl.max = total.toFixed(1);
         document.getElementById('mlTimelineSummary').textContent =

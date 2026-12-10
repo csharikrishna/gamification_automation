@@ -306,3 +306,26 @@ test('V6 audit distinguishes static references, test-only imports and uncertain 
   assert.equal(r.modules.find(x=>x.file==='core/b.js').classification,'test-only-reference');
   assert.equal(r.modules.find(x=>x.file==='core/c.js').classification,'needs-manual-review');
 });
+
+
+test('component audit does not treat an isolated import cycle as production reachability',()=>{
+  const {analyze}=require('../scripts/audit-components');
+  const result=analyze({'core/a.js':"require('./b')",'core/b.js':"require('./a')",
+    'studio/studio.js':"require('../core/live')",'core/live.js':'module.exports=1',
+    'index.html':'<script src="studio/studio.js"></script>'});
+  assert.equal(result.modules.find(m=>m.file==='core/a.js').reachableFromKnownRoot,false);
+  assert.equal(result.modules.find(m=>m.file==='core/live.js').reachableFromKnownRoot,true);
+});
+test('Marble Lab extracted production modules are loaded before their consumers',()=>{
+  const fs=require('node:fs'),path=require('node:path');
+  const manifest=require('../games/marble-lab/manifest');
+  const html=fs.readFileSync(path.resolve(__dirname,'../index.html'),'utf8');
+  for(const [dep,consumer] of [['engine/collision-solver.js','engine/simulation.js'],
+    ['rendering/arena-art.js','rendering/renderer.js'],['rendering/obstacle-art.js','rendering/renderer.js']]){
+    assert.ok(manifest.browserScripts.includes(dep));
+    assert.ok(manifest.browserScripts.indexOf(dep)<manifest.browserScripts.indexOf(consumer));
+    assert.ok(html.indexOf('games/marble-lab/'+dep)<html.indexOf('games/marble-lab/'+consumer));
+  }
+  assert.ok(html.indexOf('core/visual/marble-hud.js')<html.indexOf('core/visual/hud-renderer.js'));
+  assert.ok(html.includes('studio/studio.js')&&html.includes('studio/studio.css'));
+});
