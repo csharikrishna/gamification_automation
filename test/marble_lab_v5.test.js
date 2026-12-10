@@ -87,7 +87,7 @@ test('cinematic HUD keeps scores authoritative and does not reveal a future winn
   state.result={winnerId:'left'};
   new HUDRenderer().render(m.ctx,state,{presentation:'cinematic',videoTime:0});
   assert.ok(!m.texts.includes('FINAL RESULT'));
-  assert.ok(m.texts.includes(String(state.teams[0].initialCount)));
+  assert.ok(m.texts.includes(String(state.teams[0].initialCount)) || m.texts.some(s=>s.includes(String(state.teams[0].initialCount))));
   assert.ok(m.texts.includes('THREE STAGES · MOST RUNS WINS'));
   while(!a.isFinished())a.step(1/60);
   const final=mock();

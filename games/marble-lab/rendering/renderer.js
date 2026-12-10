@@ -197,6 +197,7 @@
         cameraFrames: 0, minScale: null, maxScale: null, maxPan: 0, materialTypes: {}, machineDraws: 0, machineReactionDraws: 0,
         sensorDraws: 0, fragmentDraws: 0, focusFrames: 0, minArenaFraction: null, courseFrames: 0, courseStages: {}, minCourseY: null, maxCourseY: null, cinematicFrames: 0 };
       this._mobileLayout = null;
+      this._editorialTimeline = null;
       this._eventCursor = 0;
       this._lastVisualEvent = new Map();
       this._impactFlashes = new Map();
@@ -317,8 +318,7 @@
         this.cameraDirector.setEditorialMarkers(opts.timeline.cameraMarkers || []);
         this._editorialTimeline = opts.timeline;
       }
-      if (Number.isFinite(opts.videoTime)) this.cameraDirector.applyEditorialHint(opts.videoTime);
-      const directive = this.cameraDirector.update(simState, dt);
+      const directive = this.cameraDirector.update(simState, dt, opts);
       const v4 = simState.arenaRevision === 4;
       if (v4 && (!_CameraDirector?.marbleLayout || !_HUDRenderer?.drawMobileMarbleHUD || !MachineArt)) throw new Error('V4 presentation dependencies missing');
       const targetLayout = v4 ? _CameraDirector.marbleLayout(simState, w, h, directive) : this._worldLayout(simState, w, h, directive);

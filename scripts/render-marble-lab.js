@@ -56,12 +56,12 @@ function parseArgs(argv = process.argv.slice(2)) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--mode' && argv[i + 1]) opts.mode = argv[++i];
-    else if (a === '--seed' && argv[i + 1]) opts.seed = parseInt(argv[++i], 10);
+    else if (a === '--seed' && argv[i + 1]) opts.seed = Number(argv[++i]);
     else if (a === '--out' && argv[i + 1]) opts.out = path.resolve(argv[++i]);
     else if (a === '--profile' && argv[i + 1]) opts.profile = String(argv[++i]).toUpperCase();
     else if (a === '--theme' && argv[i + 1]) opts.theme = argv[++i];
-    else if (a === '--fps' && argv[i + 1]) opts.fps = parseInt(argv[++i], 10);
-    else if (a === '--quality' && argv[i + 1]) opts.quality = parseFloat(argv[++i]);
+    else if (a === '--fps' && argv[i + 1]) opts.fps = Number(argv[++i]);
+    else if (a === '--quality' && argv[i + 1]) opts.quality = Number(argv[++i]);
     else if (a === '--no-audio') opts.noAudio = true;
     else if (a === '--dry-run') opts.dryRun = true;
     else if (a === '--strict-quality') opts.strictQuality = true;
@@ -70,6 +70,7 @@ function parseArgs(argv = process.argv.slice(2)) {
     else if (a === '--presentation' && argv[i + 1]) opts.presentation = argv[++i];
     else if (a === '--music' && argv[i + 1]) opts.music = argv[++i];
     else if (a === '--hook-style' && argv[i + 1]) opts.hookStyle = argv[++i];
+    else throw new Error('Unknown option or missing value: '+a);
   }
 
   return opts;
@@ -227,6 +228,7 @@ async function synthesizeAudio(events, narrativePlan, timeline, outputDuration, 
 }
 
 async function runMarbleLabRender(options = {}) {
+  const started=performance.now();
   const opts = Object.assign(parseArgs([]), options);
   if (!['arena','factory_run'].includes(opts.experience || 'arena')) throw new Error('Unknown experience');
   if (!['classic','cinematic'].includes(opts.presentation || 'cinematic')) throw new Error('Unknown presentation');
@@ -300,6 +302,7 @@ async function runMarbleLabRender(options = {}) {
   }
 
   const finalMp4Path = path.join(opts.out, `${baseName}.mp4`);
+  const renderStarted=performance.now();
   const tempVideoMp4 = path.join(opts.out, `.tmp_${baseName}_video.mp4`);
   const tempWavPath = path.join(opts.out, `.tmp_${baseName}_audio.wav`);
   const atomicFinalPath = path.join(opts.out, `.tmp_${baseName}_atomic.mp4`);
@@ -510,9 +513,13 @@ async function runMarbleLabRender(options = {}) {
     const evidencePath = path.join(opts.out, `${baseName}_evidence.json`);
     const finalIdentity = sourceIdentity(path.resolve(__dirname, '..'));
     if (JSON.stringify(identity) !== JSON.stringify(finalIdentity)) throw new Error('Source changed during render');
+    const performanceReport={totalMs:performance.now()-started,renderMs:performance.now()-renderStarted,
+      frames:totalOutputFrames,framesPerSecond:totalOutputFrames/Math.max(0.001,(performance.now()-renderStarted)/1000),
+      nodeRssBytes:process.memoryUsage().rss, nodeHeapUsedBytes:process.memoryUsage().heapUsed,
+      encoder:useNvenc?'h264_nvenc':'libx264', scope:'Node process end-of-render memory, not browser peak; renderMs includes encode and validation'};
     const evidence = buildRenderEvidence({ identity, conceptSpec, adapterConfig, normalizedConfig, events, result, timeline, competitionTrace,
       qualityReport, validation, browserProof, fps, frameCount: totalOutputFrames, theme: opts.theme,
-      presentation: opts.presentation || 'cinematic', musicPolicy: opts.music || 'subtle', frameTransport });
+      presentation: opts.presentation || 'cinematic', musicPolicy: opts.music || 'subtle', frameTransport, performance:performanceReport });
     fs.renameSync(atomicFinalPath, finalMp4Path);
     fs.writeFileSync(evidencePath, JSON.stringify(evidence, null, 2) + '\n');
     fs.writeFileSync(reportPath, JSON.stringify({

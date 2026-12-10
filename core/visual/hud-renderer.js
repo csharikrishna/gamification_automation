@@ -1358,7 +1358,7 @@
     const stageCount=hasCourse?(state.arena.course.stages?.length||3):0;
     const countText=left.initialCount+' vs '+right.initialCount;
     const hook=state.concept?.openingHook?.headline||headline;
-    const numericHook=opening && /\d/.test(hook);
+    const numericHook=opening && new RegExp('\\b'+left.initialCount+'\\b').test(hook) && new RegExp('\\b'+right.initialCount+'\\b').test(hook);
     const topText=done?headline:opening?(numericHook?hook:countText):TITLES[state.mode]||headline;
     ctx.save();
     if(opening||done)kineticWords(ctx,topText,center,h*0.052,v.width,done?86:90,primary,
@@ -1369,14 +1369,13 @@
     const cw=(v.width-22*uiScale)/2;
     teams.slice(0,2).forEach((team,i)=>{
       const x=v.x+i*(cw+22*uiScale);
-      const val=opening?team.initialCount:teamScore(state,team);
+      const val=teamScore(state,team);
       ctx.fillStyle=team.color;ctx.fillRect(x,y+rowH-3*uiScale,cw,Math.max(2,3*uiScale));
       text(ctx,name(team,i),x+cw/2,y+14*uiScale,cw-12*uiScale,30,team.color,'center',uiScale);
       if (opening) {
-        // The headline owns the starting matchup. Use this space for the
-        // competitors' identity, then introduce actual scores as play unfolds.
-        text(ctx, state.winCondition==='last_standing'?'SURVIVAL':state.winCondition==='barrier_damage'?'DAMAGE':state.winCondition==='first_to_finish'?'FINISHERS':'LAPS',
-          x+cw/2,y+rowH*0.64,cw-10*uiScale,27,muted,'center',uiScale);
+        // Only the headline carries starting populations. The strip states
+        // the competitor identity without repeating the numbers.
+        text(ctx,team.label===name(team,i)?'':team.label,x+cw/2,y+rowH*0.64,cw-10*uiScale,25,muted,'center',uiScale);
       } else {
         kineticScoreText(ctx,shortScore(val),x+cw/2,y+rowH*0.64,cw-10*uiScale,68,primary,
           opts.scoreMotion?.[team.id]??1,'center',uiScale);

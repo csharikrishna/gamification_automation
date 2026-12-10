@@ -431,7 +431,7 @@
           this.emit({ type: 'sparks', x, y, color, intensity: 0.55 });
         } else if (evt.type === 'gravity_shift') {
           this.emit({ type: 'shockwave', x: 540, y: 960, color: '#a78bfa', intensity: 0.75 });
-          this.emit({ type: 'floating_text', x: 540, y: 520, color: '#a78bfa', intensity: 0.8, text: callout('GRAVITY SHIFT!') });
+          if (!options.editorialCaptions) this.emit({ type: 'floating_text', x: 540, y: 520, color: '#a78bfa', intensity: 0.8, text: 'GRAVITY SHIFT!' });
         } else if (evt.type === 'bounce') {
           this.emit({ type: 'flash', x, y, color, intensity: intensity * 0.35 });
           if (intensity >= 0.45) {
