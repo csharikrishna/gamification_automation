@@ -69,6 +69,7 @@ function parseArgs(argv = process.argv.slice(2)) {
     else if (a === '--experience' && argv[i + 1]) opts.experience = argv[++i];
     else if (a === '--presentation' && argv[i + 1]) opts.presentation = argv[++i];
     else if (a === '--music' && argv[i + 1]) opts.music = argv[++i];
+    else if (a === '--hook-style' && argv[i + 1]) opts.hookStyle = argv[++i];
   }
 
   return opts;
@@ -95,13 +96,13 @@ function loadNarrativeDirector() {
   throw new Error('NarrativeDirector export not found in core/narrative/narrative-director.js');
 }
 
-function generateConcept(ConceptGenerator, { mode, seed, profile, arenaRevision, experience }) {
+function generateConcept(ConceptGenerator, { mode, seed, profile, arenaRevision, experience, hookStyle }) {
   if (typeof ConceptGenerator.generate === 'function') {
-    return ConceptGenerator.generate({ mode, seed, durationProfile: profile, arenaRevision, experience });
+    return ConceptGenerator.generate({ mode, seed, durationProfile: profile, arenaRevision, experience, hookStyle });
   }
   const gen = new ConceptGenerator();
   if (typeof gen.generate === 'function') {
-    return gen.generate({ mode, seed, durationProfile: profile, arenaRevision, experience });
+    return gen.generate({ mode, seed, durationProfile: profile, arenaRevision, experience, hookStyle });
   }
   throw new Error('ConceptGenerator must provide generate({ mode, seed, durationProfile })');
 }
@@ -260,7 +261,7 @@ async function runMarbleLabRender(options = {}) {
     enableLoopTransition: opts.presentation === 'classic' && !conceptSpec.rules.courseLayout
   });
 
-  const baseName = `${conceptSpec.id || opts.mode}_seed${opts.seed}${opts.presentation === 'classic' ? '_classic' : '_cinematic'}_music_${opts.music || 'subtle'}`;
+  const baseName = `${conceptSpec.id || opts.mode}_seed${opts.seed}_${conceptSpec.openingHook.style}${opts.presentation === 'classic' ? '_classic' : '_cinematic'}_music_${opts.music || 'subtle'}`;
   const timelinePath = path.join(opts.out, `${baseName}_timeline.json`);
   TimelineExporter.exportToFile(timeline, timelinePath);
   const outputDuration = TimelineExporter.getOutputDuration(timeline);

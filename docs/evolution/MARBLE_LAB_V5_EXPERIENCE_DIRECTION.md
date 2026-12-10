@@ -54,3 +54,7 @@ For the six-sample review, pass five arena evidence paths and one factory_run ev
 ## Limitations
 
 No new Chromium MP4 or audio listening review was performed here. Local GitHub checkout is blocked by DNS. The native Node test suite needs execution in the IDE. This prototype uses continuous lap recycling, not a single-pass final race; other modes retain static geometry. No claim of photorealism, measured retention improvement, or complete removal of historical compatibility branches. Further art direction should be based on actual exported samples and viewer data, not more speculative frameworks.
+
+## Kinetic typography and analytics identity
+
+Word-level motion uses staggered, immediately legible words. The HUD holds one meaningful event caption instead of resetting on every collision and animates score emphasis without changing numbers. Population counts remain distinct from lap counts. `--hook-style simple_competition|unexpected_mechanics|direct_prediction` selects a truthful hook; filenames identify the variant. The manual analytics bridge uses existing YouTubeCSVImporter and AnalyticsEngine rather than a new measurement framework. Run `node scripts/analyze-marble-lab-experiment.js studio.csv publications.json report.json`. Map each real YouTube video ID to its exact evidence JSON using `[{"videoId":"ACTUAL_ID","evidence":"relative/path.json"}]`; do not invent IDs. Same-seed ambiguous history is no longer joined by seed. All comparisons are observational.

@@ -87,6 +87,9 @@
       this.theme = this._resolveThemeName(options.theme);
       this._animatedCounts = new Map();
       this._animatedHps = new Map();
+      this._marbleScoreMotion = new Map();
+      this._marbleMoment = null;
+      this._marbleLastVideoTime = -1;
     }
 
     _resolveThemeName(theme) {
@@ -106,6 +109,7 @@
     reset() {
       this._animatedCounts.clear();
       this._animatedHps.clear();
+      this._marbleScoreMotion.clear();this._marbleMoment=null;this._marbleLastVideoTime=-1;
     }
 
     _getSmoothValue(map, key, target, dt) {
@@ -181,7 +185,28 @@
       const competitors = this._extractCompetitors(simState);
 
       if (Array.isArray(simState.teams) && simState.winCondition && simState.arenaRevision === 4) {
-        drawMobileMarbleHUD(ctx,simState,w,h,opts.videoTime ?? t,opts.theme || 'dark_arcade',opts);
+        const vt=opts.videoTime ?? t;
+        if(vt<this._marbleLastVideoTime){this._marbleScoreMotion.clear();this._marbleMoment=null;}
+        this._marbleLastVideoTime=vt;
+        const scoreMotion={};
+        for(const team of simState.teams){
+          const val=teamScore(simState,team);
+          const prev=this._marbleScoreMotion.get(team.id);
+          if(!prev||prev.value!==val)this._marbleScoreMotion.set(team.id,{value:val,at:vt});
+          scoreMotion[team.id]=vt-this._marbleScoreMotion.get(team.id).at;
+        }
+        const moment=currentMoment(simState);
+        // Do not restart the same animation on every impact in a dense swarm.
+        // A higher-priority actual event may preempt an older caption.
+        if(simState.isFinished)this._marbleMoment=null;
+        else if(moment&&(!this._marbleMoment||vt-this._marbleMoment.at>=0.72||
+          (moment.priority>this._marbleMoment.priority+2&&moment.eventId!==this._marbleMoment.eventId))){
+          if(this._marbleMoment?.eventId!==moment.eventId)this._marbleMoment={...moment,at:vt};
+        }
+        const held=this._marbleMoment&&vt-this._marbleMoment.at<=1.05?
+          {...this._marbleMoment,age:vt-this._marbleMoment.at}:null;
+        drawMobileMarbleHUD(ctx,simState,w,h,vt,opts.theme || 'dark_arcade',
+          {...opts,scoreMotion,heldMoment:held});
         return;
       }
       if (Array.isArray(simState.teams) && simState.winCondition) {
@@ -1271,21 +1296,49 @@
     ctx.translate(x,y+pose.offset);ctx.scale(pose.scale,pose.scale);
     text(ctx,value,0,0,width,size,color);ctx.restore();
   }
+  function kineticWords(ctx,value,x,y,width,size,color,age,accent) {
+    const words=String(value).trim().split(/\s+/);
+    if(words.length<2)return kineticText(ctx,value,x,y,width,size,color,age);
+    // Fit the complete phrase first; each word stays readable from frame one.
+    // Slight stagger and contrast establish visual rhythm without hiding text.
+    ctx.save();let font=size;
+    const fontString=n=>'900 '+n+'px "Inter", "Segoe UI", Arial, sans-serif';
+    let widths,gap,total;
+    do{
+      ctx.font=fontString(font);widths=words.map(word=>ctx.measureText(word).width);
+      gap=Math.max(7,font*0.22);total=widths.reduce((a,b)=>a+b,0)+gap*(words.length-1);
+      if(total<=width||font<=22)break;font-=2;
+    }while(font>22);
+    let px=x-total/2;
+    words.forEach((word,i)=>{
+      const pose=kineticPose(Math.max(0,age-Math.min(i,4)*0.035));
+      ctx.save();ctx.globalAlpha=pose.alpha;
+      ctx.translate(px+widths[i]/2,y+pose.offset);
+      ctx.scale(pose.scale,pose.scale);
+      ctx.font=fontString(font);ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillStyle=accent&&(/\d/.test(word)||word==='WINS')?accent:color;
+      ctx.fillText(word,0,0,widths[i]+2);ctx.restore();
+      px+=widths[i]+gap;
+    });
+    ctx.restore();
+  }
+
   function drawCinematicMarbleHUD(ctx,state,w,h,videoTime,theme,opts,meta) {
     const {v,center,primary,muted,done,winner,opening,name,headline}=meta;
     const teams=state.teams;
     const left=teams[0],right=teams[1];
     const openingAge=Math.max(0,videoTime);
     const finishVideo=Number.isFinite(opts.timeline?.finishVideoTime)?opts.timeline.finishVideoTime:videoTime;
-    const moment=!opening&&!done?currentMoment(state):null;
+    const moment=!opening&&!done?(Object.hasOwn(opts,'heldMoment')?opts.heldMoment:currentMoment(state)):null;
     const hasCourse=!!state.arena?.course;
     const countText=left.initialCount+' vs '+right.initialCount;
     const hook=state.concept?.openingHook?.headline||headline;
     const numericHook=opening && /\d/.test(hook);
     const topText=done?headline:opening?(numericHook?hook:countText):TITLES[state.mode]||headline;
     ctx.save();
-    kineticText(ctx,topText,center,h*0.052,v.width,done?86:opening?90:54,
-      winner?.color||primary,done?Math.max(0,videoTime-finishVideo):opening?openingAge:1);
+    if(opening||done)kineticWords(ctx,topText,center,h*0.052,v.width,done?86:90,primary,
+      done?Math.max(0,videoTime-finishVideo):openingAge,winner?.color||left.color);
+    else text(ctx,topText,center,h*0.052,v.width,54,primary);
     // Flat editorial score strip. No second title card or duplicated pill.
     const y=h*0.083, rowH=h*0.052;
     const cw=(v.width-22)/2;
@@ -1294,17 +1347,22 @@
       const val=opening?team.initialCount:teamScore(state,team);
       ctx.fillStyle=team.color;ctx.fillRect(x,y+rowH-3,cw,3);
       text(ctx,name(team,i),x+cw/2,y+14,cw-12,30,team.color);
-      text(ctx,shortScore(val),x+cw/2,y+rowH*0.64,cw-10,68,primary);
+      kineticText(ctx,shortScore(val),x+cw/2,y+rowH*0.64,cw-10,68,primary,
+        opening?1:opts.scoreMotion?.[team.id]??1);
     });
     const rule=done?'FINAL RESULT':opening
-      ? (hasCourse?'THREE STAGES · MOST RUNS WINS':rulesText(state))
+      ? (hasCourse?'THREE STAGES · MOST RUNS WINS':state.mode==='comeback_machine'?'35% BEHIND UNLOCKS CLONES · MOST LAPS':rulesText(state))
       : (hasCourse?'COMPLETED RUNS':scoreUnit(state))+' · '+Math.ceil(Math.max(0,state.durationSeconds-state.simTime))+'s';
     text(ctx,rule,center,h*0.151,v.width,32,muted);
     if (opening && !numericHook) text(ctx,hook,center,h*0.174,v.width,31,primary);
-    else if (moment) kineticText(ctx,moment.text,center,h*0.174,v.width,32,moment.color,moment.age);
+    else if (moment) kineticWords(ctx,moment.text,center,h*0.174,v.width,32,moment.color,moment.age);
     else if (hasCourse && !done) {
       const stage=state.arena.course.stages.find(s=>s.id===opts.layout?.stageId);
       if(stage)text(ctx,stage.label,center,h*0.174,v.width,29,muted);
+    }
+    // Show population separately from completed runs; never conflate them.
+    if(!hasCourse&&!opening&&!done&&state.winCondition==='most_laps'&&['multiplication_vs_speed','comeback_machine'].includes(state.mode)) {
+      teams.slice(0,2).forEach((team,i)=>text(ctx,team.activeCount+' BALLS IN PLAY',v.x+cw/2+i*(cw+22),h*0.855,cw-10,26,team.color));
     }
     // Course visibility ledger, outside gameplay viewport. Counts are live
     // and make an intentional crop explicit, not a hidden competitor.
@@ -1323,6 +1381,7 @@
   HUDRenderer.marbleTeamScore = teamScore;
   HUDRenderer.marbleScoreUnit = scoreUnit;
   HUDRenderer.kineticPose = kineticPose;
+  HUDRenderer.kineticWords = kineticWords;
 
   if (typeof window !== 'undefined') {
     window.HUDRenderer = HUDRenderer;

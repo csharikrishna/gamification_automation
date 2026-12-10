@@ -130,3 +130,18 @@ test('frame transport rejects duplicate index',async()=>{
   await t.frame(req(jpeg(),0),res());const r=res();await t.frame(req(jpeg(),0),r);
   assert.equal(r.status,409);assert.equal(t.stats().failed,true);
 });
+
+
+test('word-level kinetic typography retains every word on the first frame',()=>{
+  const m=mock();
+  HUDRenderer.kineticWords(m.ctx,'CAN 2 BEAT 26?',450,100,900,90,'#fff',0,'#aab');
+  assert.deepEqual(m.texts,['CAN','2','BEAT','26?']);
+});
+test('analytics does not resolve ambiguous same-seed render variants by seed',()=>{
+  const {AnalyticsEngine}=require('../core/analytics/analytics-engine');
+  const engine=new AnalyticsEngine({history:[{videoId:'a',seed:42,presentation:'classic'},
+    {videoId:'b',seed:42,presentation:'cinematic'}]});
+  const rows=engine.joinRecords([{seed:42},{videoId:'b',seed:42}]);
+  assert.equal(rows[0].joined.matched,false);
+  assert.equal(rows[1].presentation,'cinematic');
+});
