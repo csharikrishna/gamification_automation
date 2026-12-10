@@ -767,7 +767,7 @@
         emit: (type, options) => this.emitEvent(type, options),
         count: teamId => this._teamMap.get(teamId)?.activeCount || 0,
         clone: (ball, contact) => {
-          if (!ball.abilities.includes('multiply_on_hit') || ball.multiplyCooldown > 0) return null;
+          if ((!ball.abilities.includes('multiply_on_hit') && !ball.abilities.includes('split_on_hit')) || ball.multiplyCooldown > 0) return null;
           if (this.mode === 'comeback_machine' && !this._teamMap.get(ball.teamId)?.comebackTriggered) return null;
           const team = this._teamMap.get(ball.teamId);
           const child = this._spawnBallFromTeam(team,

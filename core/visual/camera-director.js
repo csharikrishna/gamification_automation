@@ -615,8 +615,11 @@
     return { ...layout, worldTop, worldBottom, offscreen, stageId:stage.id,
       pan: Math.abs(y-v.y) };
   }
-  function courseLayout(state,v,left,top,right,bottom) {
-    const scale = v.width/(right-left);
+  function courseLayout(state,v,left,top,right,bottom,directive={}) {
+    const baseScale = v.width/(right-left);
+    const climax = directive && ['barrier_break_emphasis','comeback_emphasis','close_finish_emphasis','climax_slowmo'].includes(directive.reason);
+    const zoomBoost = climax ? 1.045 : 1.0;
+    const scale = baseScale * zoomBoost;
     const worldHeight = v.height/scale;
     const balls = (state.balls || []).filter(b=>b.active !== false && !b.eliminated);
     const fronts = (state.teams || []).map(t=>{
@@ -627,10 +630,12 @@
     // A nearby rival pack gets the same frame; otherwise show honest counts
     // of balls above/below rather than claiming both teams are visible.
     const rear = fronts.length ? Math.min(...fronts) : front;
-    const center = front - worldHeight*0.12;
-    const focusCenter = front-rear < worldHeight*0.60 ? (front+rear)/2 + worldHeight*0.10 : center;
+    const nearFinish = (bottom - front) < worldHeight * 0.42;
+    const center = nearFinish ? (bottom - worldHeight * 0.50) : (front - worldHeight * 0.12);
+    const focusCenter = (!nearFinish && front-rear < worldHeight*0.60) ? (front+rear)/2 + worldHeight*0.10 : center;
     const worldTop = clamp(focusCenter-worldHeight*0.50, top, bottom-worldHeight);
-    const x = v.x, y = v.y-(worldTop-top)*scale;
+    const x = v.x - (v.width * (zoomBoost - 1)) * 0.5;
+    const y = v.y-(worldTop-top)*scale;
     return describeCourseView({x,y,left,top,scale,relativeZoom:scale/(v.height/(bottom-top)),
       focus:true,course:true,viewport:v},state);
   }
@@ -652,21 +657,28 @@
     const left = a.leftX - 14, right = a.rightX + 14;
     const top = a.topY - 14, bottom = a.bottomY + 14;
     const aw = right - left, ah = bottom - top;
-    if (a.course) return courseLayout(state, v, left, top, right, bottom);
+    if (a.course) return courseLayout(state, v, left, top, right, bottom, directive);
     const fit = Math.min(v.width / aw, v.height / ah);
     const base = fit * 0.96;
     const balls = (state.balls || []).filter(b => !b.eliminated && b.active !== false);
+    const climaxReason = directive && ['barrier_break_emphasis', 'comeback_emphasis', 'close_finish_emphasis', 'climax_slowmo'].includes(directive.reason);
     let scale = Math.min(fit, base * clamp(finiteMarbleValue(directive.zoom, 1), 0.98, 1.18));
     let focus = false;
     const bounds = boundsOfBalls(balls);
-    // Only the sparse survival climax can crop the arena. Every surviving
-    // ball (and a local margin) remains visible. Other modes retain both lanes.
+    // Only the sparse survival climax or intense climax moments can push in slightly.
+    // Every surviving ball (and a local margin) remains visible.
     if (state.winCondition === 'last_standing' && bounds && balls.length <= 8 && state.simTime > 3) {
       const margin = 112;
       const focusFit = Math.min(v.width / (bounds.right - bounds.left + margin * 2),
         v.height / (bounds.bottom - bounds.top + margin * 2));
       const strength = clamp((9 - balls.length) / 8, 0, 1);
       scale = Math.max(scale, Math.min(focusFit, fit * (1 + 0.65 * strength)));
+      focus = scale > fit + 0.001;
+    } else if (climaxReason && bounds && !state.isFinished) {
+      const margin = 96;
+      const focusFit = Math.min(v.width / (bounds.right - bounds.left + margin * 2),
+        v.height / (bounds.bottom - bounds.top + margin * 2));
+      scale = Math.max(scale, Math.min(focusFit, fit * 1.07));
       focus = scale > fit + 0.001;
     }
     let x = v.x + (v.width - aw * scale) / 2;
@@ -687,9 +699,12 @@
   function smoothMarbleFocus(current, target, state, dt) {
     if (target.course) {
       if (!current?.course) return target;
+      const a = 1 - Math.exp(-Math.max(0, dt) * 9);
       const maxStep = Math.max(0, dt) * 1900 * target.scale;
-      const desired = (target.y - current.y) * (1 - Math.exp(-Math.max(0,dt) * 9));
-      return describeCourseView({ ...target, y: current.y + clamp(desired, -maxStep, maxStep) }, state);
+      const desired = (target.y - current.y) * a;
+      const x = current.x + (target.x - current.x) * a;
+      const scale = current.scale + (target.scale - current.scale) * a;
+      return describeCourseView({ ...target, x, scale, y: current.y + clamp(desired, -maxStep, maxStep) }, state);
     }
     if (!current || !target.focus || !current.focus) return target;
     const a = 1 - Math.exp(-Math.max(0, dt) * 10);

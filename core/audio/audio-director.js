@@ -56,7 +56,27 @@
       this.engine = options.engine || 'premium';
       this.sampleRate = options.sampleRate || (this.engine === 'synthesizer' ? 44100 : 48000);
       this.music = options.music;
+      if (this.music !== undefined) {
+        this._resolveMusicPolicy(this.music, true, options.musicGain);
+      }
       this.fps = options.fps || 60;
+    }
+
+    _resolveMusicPolicy(musicOpt, profileEnabled, explicitGain) {
+      const gainOverride = Number.isFinite(explicitGain) ? clamp(explicitGain, 0, 1) : null;
+      if (musicOpt === undefined) {
+        return { enabled: Boolean(profileEnabled), gain: gainOverride !== null ? gainOverride : 1.0 };
+      }
+      if (musicOpt === false || musicOpt === 'off' || musicOpt === 'none') {
+        return { enabled: false, gain: 0 };
+      }
+      if (musicOpt === 'subtle') {
+        return { enabled: true, gain: gainOverride !== null ? gainOverride : 0.38 };
+      }
+      if (musicOpt === true || musicOpt === 'full') {
+        return { enabled: true, gain: gainOverride !== null ? gainOverride : 1.0 };
+      }
+      throw new Error(`Invalid AudioDirector music policy: ${String(musicOpt)}`);
     }
 
     /**
@@ -452,15 +472,16 @@
         }
       });
 
-      // 4. Dynamic tension-building music bed
-      const useMusic = options.music !== undefined
-        ? options.music
-        : (this.music !== undefined ? this.music : profile.musicEnabled);
-      if (useMusic !== false) {
+      // 4. Dynamic tension-building music bed (supports full / subtle / off, fail-closed on invalid policy)
+      const musicPolicy = this._resolveMusicPolicy(
+        options.music !== undefined ? options.music : this.music,
+        profile.musicEnabled,
+        options.musicGain
+      );
+      if (musicPolicy.enabled && musicPolicy.gain > 0) {
         const tensionAt = tensionDir ? tensionDir.time : durationSec * 0.65;
         const finishAt = payoffDir ? payoffDir.time : Math.max(0.5, durationSec - 2.5);
-        this._renderDynamicMusicBed(mixer, bus, durationSec, duck, directives, tensionAt, finishAt,
-          Number.isFinite(options.musicGain) ? clamp(options.musicGain,0,1) : 1);
+        this._renderDynamicMusicBed(mixer, bus, durationSec, duck, directives, tensionAt, finishAt, musicPolicy.gain);
       }
 
       // 5. Room reverb + soft limiting + restrained mastering (~ -13 LUFS target, zero clipping) + edge fades

@@ -197,6 +197,10 @@
         // population disadvantage and avoid a purely cosmetic radius change.
         if (modeId === 'giant_vs_swarm') right.radius = Math.max(9, right.radius);
       }
+      const baseMinCount = Math.min(left.initialCount, right.initialCount);
+      const finishTarget = arenaRevision === 4 && modeSpec.winCondition === 'first_to_finish'
+        ? Math.max(4, baseMinCount - 1)
+        : Math.max(2, Math.floor(baseMinCount * 0.5));
       const vars = {
         leftLabel: left.label,
         rightLabel: right.label,
@@ -209,7 +213,7 @@
         rightMass: right.mass,
         leftSpeed: left.speedMultiplier,
         rightSpeed: right.speedMultiplier,
-        finishTarget: Math.max(2, Math.floor(Math.min(left.initialCount, right.initialCount) * 0.5)),
+        finishTarget,
         duration: Math.round(targetDurationSeconds),
         gravityMode: modeSpec.gravityMode
       };
@@ -232,9 +236,12 @@
         const headlines = {
           multiplication_vs_speed: [counts + ' BALLS', 'CLONE PRESS vs TURBO', prediction],
           giant_vs_swarm: ['1 GIANT vs ' + right.initialCount + ' TINY', 'SMASH THE FORTRESS', prediction],
-          gravity_vs_chaos: ['NORMAL vs CHAOS GRAVITY', 'GRAVITY CHANGES!', 'CAN CHAOS BEAT NORMAL?'],
+          split_vs_shield: [counts + ' CLASH', 'SPLIT ON HIT vs SHIELDS', 'SHIELD OR SPLIT?'],
+          gravity_vs_chaos: ['NORMAL vs CHAOS GRAVITY', 'GRAVITY SHIFTS LIVE', 'CAN CHAOS BEAT NORMAL?'],
           last_marble_standing: [counts + ' SURVIVORS', 'SHRINKING ARENA', 'WHO SURVIVES?'],
-          comeback_machine: [counts + ' BALLS', 'LOCKED CLONERS vs SPEED', prediction]
+          comeback_machine: [counts + ' BALLS', 'LOCKED CLONERS vs SPEED', prediction],
+          impossible_gate: [counts + ' RACERS', '3 SHRINKING GATES', 'FIRST TO ' + vars.finishTarget + '?'],
+          one_life_challenge: [counts + ' · 1 LIFE', 'ONE HIT = OUT', 'WHO SURVIVES?']
         };
         const hookIndex = hookStyle === 'simple_competition' ? 0 : hookStyle === 'unexpected_mechanics' ? 1 : 2;
         if (headlines[modeId]) openingHook.headline = headlines[modeId][hookIndex];

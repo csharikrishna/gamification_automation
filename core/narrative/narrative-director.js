@@ -115,7 +115,9 @@
           ev.type === 'near_miss' ||
           ev.type === 'comeback_trigger' ||
           ev.type === 'elimination' ||
-          ev.type === 'barrier_break'
+          ev.type === 'barrier_break' ||
+          ev.type === 'tile_break' ||
+          ev.type === 'course_stage'
         ) {
           dramaCount++;
         }

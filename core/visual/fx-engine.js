@@ -390,6 +390,9 @@
           this.emit({ type: 'pop_ring', x, y, color, intensity });
           this.emit({ type: 'burst', x, y, color, intensity, text: label });
           this.emit({ type: 'flash', x, y, color, intensity: intensity * 0.7 });
+        } else if (evt.type === 'course_stage') {
+          this.emit({ type: 'gate_pulse', x, y, color: '#38bdf8', intensity: 0.72 });
+          this.emit({ type: 'anticipation', x, y, color: '#facc15', intensity: 0.55 });
         } else if (evt.type === 'tile_boost') {
           this.emit({ type: 'gate_pulse', x, y, color, intensity: 0.6 });
         } else if (evt.type === 'tile_break') {

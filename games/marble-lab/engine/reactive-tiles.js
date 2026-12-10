@@ -153,10 +153,12 @@
       // Open central space and physical recovery bumpers near the ring edge.
       // The moving paddles and shrinking boundary remain authoritative.
       const positions = [
-        [0.22, 0.30], [0.78, 0.30], [0.38, 0.41], [0.62, 0.41],
-        [0.20, 0.55], [0.80, 0.55], [0.34, 0.66], [0.66, 0.66]
+        ['spring', 0.22, 0.30], ['spring', 0.78, 0.30],
+        ['motor', 0.38, 0.41], ['motor', 0.62, 0.41],
+        ['spring', 0.20, 0.55], ['spring', 0.80, 0.55],
+        ['brittle', 0.34, 0.66], ['brittle', 0.66, 0.66]
       ];
-      positions.forEach(([u, y], i) => add('spring',
+      positions.forEach(([type, u, y], i) => add(type,
         arena.leftX + u * (arena.rightX - arena.leftX), y, 'center', 'ring_' + i, null, 25));
     } else {
       // Precision Machine (Impossible Gate): upper feeder springs & deflectors

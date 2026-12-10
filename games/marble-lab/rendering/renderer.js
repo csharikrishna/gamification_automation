@@ -59,6 +59,17 @@
     return h >>> 0;
   }
 
+  const MODE_ENVIRONMENTS = {
+    multiplication_vs_speed: { id: 'industrial_foundry', accent: '#c88a4b', plate: 'rgba(200, 138, 75, 0.045)', line: 'rgba(200, 138, 75, 0.16)' },
+    giant_vs_swarm:          { id: 'industrial_foundry', accent: '#d97706', plate: 'rgba(217, 119, 6, 0.04)',  line: 'rgba(217, 119, 6, 0.14)' },
+    comeback_machine:        { id: 'brushed_steel',      accent: '#7c93b0', plate: 'rgba(124, 147, 176, 0.045)', line: 'rgba(148, 163, 184, 0.16)' },
+    split_vs_shield:         { id: 'brushed_steel',      accent: '#38bdf8', plate: 'rgba(56, 189, 248, 0.04)',  line: 'rgba(56, 189, 248, 0.15)' },
+    impossible_gate:         { id: 'brushed_steel',      accent: '#94a3b8', plate: 'rgba(148, 163, 184, 0.045)', line: 'rgba(148, 163, 184, 0.18)' },
+    gravity_vs_chaos:        { id: 'scientific_chamber', accent: '#2dd4bf', plate: 'rgba(45, 212, 191, 0.04)',  line: 'rgba(45, 212, 191, 0.16)' },
+    last_marble_standing:    { id: 'scientific_chamber', accent: '#fb7185', plate: 'rgba(251, 113, 133, 0.04)', line: 'rgba(251, 113, 133, 0.16)' },
+    one_life_challenge:      { id: 'scientific_chamber', accent: '#60a5fa', plate: 'rgba(96, 165, 250, 0.04)',  line: 'rgba(96, 165, 250, 0.16)' }
+  };
+
   function drawRoundedRect(ctx, x, y, w, h, r) {
     const rad = Math.min(r || 0, Math.max(0, w * 0.5), Math.max(0, h * 0.5));
     ctx.beginPath();
@@ -612,12 +623,22 @@
     _drawCourseChambers(ctx,state,tok) {
       const a=state.arena;
       ctx.save();
+      const palettes=[
+        { name:'industrial_foundry', tint:'#b8804a', band:'rgba(184, 128, 74, 0.07)' },
+        { name:'brushed_steel',      tint:'#658ba4', band:'rgba(101, 139, 164, 0.07)' },
+        { name:'scientific_chamber', tint:'#4f9184', band:'rgba(79, 145, 132, 0.07)' }
+      ];
       a.course.stages.forEach((stage,i)=>{
-        const x=a.leftX+14,y=stage.startY+18,width=a.rightX-a.leftX-28;
-        const tint=['#658ba4','#ad8350','#718c79'][i%3];
-        ctx.fillStyle=hexToRgba(tint,tok.isDark?0.09:0.12);
-        ctx.fillRect(x,y,width,stage.endY-stage.startY-36);
-        ctx.strokeStyle=hexToRgba(tint,0.7);ctx.lineWidth=4;
+        const x=a.leftX+14,y=stage.startY+18,width=a.rightX-a.leftX-28,sh=stage.endY-stage.startY-36;
+        const pal=palettes[i%palettes.length];
+        ctx.fillStyle=hexToRgba(pal.tint,tok.isDark?0.085:0.11);
+        ctx.fillRect(x,y,width,sh);
+        // Subtle architectural floor ribs
+        ctx.strokeStyle=pal.band;ctx.lineWidth=1.5;
+        ctx.beginPath();
+        for(let ry=y+180;ry<y+sh-80;ry+=220){ctx.moveTo(x+16,ry);ctx.lineTo(x+width-16,ry);}
+        ctx.stroke();
+        ctx.strokeStyle=hexToRgba(pal.tint,0.72);ctx.lineWidth=4;
         ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+width,y);ctx.stroke();
         ctx.font='800 36px Inter, Arial, sans-serif';ctx.textAlign='center';ctx.textBaseline='top';
         ctx.fillStyle=tok.isDark?'#aabccb':'#41576b';
@@ -736,6 +757,31 @@
           ctx.lineWidth = 4;
           drawRoundedRect(ctx, leftX + 10, topY + 10, (center - leftX) - 20, ah - 20, 12);
           ctx.stroke();
+        }
+      } else {
+        const env = MODE_ENVIRONMENTS[mode];
+        if (env) {
+          // Mode-specific brushed-steel / scientific-chamber floor striations
+          ctx.strokeStyle = env.line;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          for (let ry = topY + 90; ry < bottomY - 90; ry += 130) {
+            ctx.moveTo(leftX + 18, ry);
+            ctx.lineTo(leftX + 36, ry);
+            ctx.moveTo(rightX - 18, ry);
+            ctx.lineTo(rightX - 36, ry);
+          }
+          ctx.stroke();
+
+          if (mode === 'last_marble_standing' || mode === 'one_life_challenge') {
+            ctx.fillStyle = env.plate;
+            ctx.beginPath();
+            ctx.arc(center, (topY + bottomY) * 0.5, Math.min(aw, ah) * 0.36, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (mode === 'split_vs_shield') {
+            ctx.fillStyle = env.plate;
+            ctx.fillRect(leftX + 16, topY + 24, (center - leftX) - 32, ah - 48);
+          }
         }
       }
 

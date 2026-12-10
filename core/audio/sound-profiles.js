@@ -141,7 +141,8 @@
         tension:          { cue: 'tension_riser', baseIntensity: 0.88, pitchSemitones: 0,  duckMusicDb: -5 },
         finish:           { cue: 'payoff',        baseIntensity: 1.00, pitchSemitones: 0,  duckMusicDb: -8 },
         intro:            { cue: 'intro_hit',     baseIntensity: 0.95, pitchSemitones: 0,  duckMusicDb: -7 },
-        lead:             { cue: 'rise_tone',     baseIntensity: 0.75, pitchSemitones: 7,  duckMusicDb: -3 }
+        lead:             { cue: 'rise_tone',     baseIntensity: 0.75, pitchSemitones: 7,  duckMusicDb: -3 },
+        course_stage:     { cue: 'rise_tone',     baseIntensity: 0.84, pitchSemitones: 5,  duckMusicDb: -4 }
       }
     },
 
@@ -172,7 +173,8 @@
         tension:          { cue: 'tension_riser', baseIntensity: 0.95, pitchSemitones: -2, duckMusicDb: -7 },
         finish:           { cue: 'payoff',        baseIntensity: 1.00, pitchSemitones: -2, duckMusicDb: -9 },
         intro:            { cue: 'intro_hit',     baseIntensity: 0.96, pitchSemitones: -2, duckMusicDb: -8 },
-        lead:             { cue: 'rise_tone',     baseIntensity: 0.78, pitchSemitones: 3,  duckMusicDb: -4 }
+        lead:             { cue: 'rise_tone',     baseIntensity: 0.78, pitchSemitones: 3,  duckMusicDb: -4 },
+        course_stage:     { cue: 'rise_tone',     baseIntensity: 0.86, pitchSemitones: 2,  duckMusicDb: -5 }
       }
     },
 
@@ -203,7 +205,8 @@
         tension:          { cue: 'tension_riser', baseIntensity: 0.75, pitchSemitones: 0,  duckMusicDb: -3 },
         finish:           { cue: 'payoff',        baseIntensity: 0.92, pitchSemitones: 0,  duckMusicDb: -5 },
         intro:            { cue: 'intro_hit',     baseIntensity: 0.85, pitchSemitones: 0,  duckMusicDb: -4 },
-        lead:             { cue: 'rise_tone',     baseIntensity: 0.65, pitchSemitones: 5,  duckMusicDb: -2 }
+        lead:             { cue: 'rise_tone',     baseIntensity: 0.65, pitchSemitones: 5,  duckMusicDb: -2 },
+        course_stage:     { cue: 'rise_tone',     baseIntensity: 0.74, pitchSemitones: 4,  duckMusicDb: -3 }
       }
     }
   };

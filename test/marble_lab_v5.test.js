@@ -145,3 +145,87 @@ test('analytics does not resolve ambiguous same-seed render variants by seed',()
   assert.equal(rows[0].joined.matched,false);
   assert.equal(rows[1].presentation,'cinematic');
 });
+
+test('HUDRenderer tracks stage transitions and score-pop motion without altering authoritative scores',()=>{
+  const hud=new HUDRenderer();
+  const a=game(concept()),s=a.observe();
+  while(a.observe().simTime<1.5&&!a.isFinished())a.step(1/60);
+  const s1={...a.observe(),events:[]};
+  const stage0=s1.arena.course.stages[0];
+  const stage1=s1.arena.course.stages[1];
+  const m1=mock();
+  hud.render(m1.ctx,s1,{presentation:'cinematic',videoTime:1.5,layout:{stageId:stage0.id}});
+  assert.equal(hud._marbleStageMotion.stageId,stage0.id);
+  assert.ok(m1.texts.includes(stage0.label.split(/\s+/)[0]));
+
+  const s2={...a.observe(),events:[]};
+  s2.teams=s2.teams.map((t,i)=>i===0?{...t,metric:(t.metric||0)+1}:t);
+  const m2=mock();
+  hud.render(m2.ctx,s2,{presentation:'cinematic',videoTime:3.0,layout:{stageId:stage1.id}});
+  assert.equal(hud._marbleStageMotion.stageId,stage1.id);
+  assert.equal(hud._marbleScoreMotion.get(s2.teams[0].id).value,s2.teams[0].metric);
+  assert.ok(m2.texts.includes(String(s2.teams[0].metric)));
+  assert.ok(m2.texts.includes(stage1.label.split(/\s+/)[0]));
+});
+
+test('course_stage emits FX pulses, maps audio cues, and respects music policies',()=>{
+  const {FXEngine}=require('../core/visual/fx-engine');
+  const {AudioDirector}=require('../core/audio/audio-director');
+  const {MarbleLabRenderer}=require('../games/marble-lab/rendering/renderer');
+
+  const fx=new FXEngine();
+  fx.processEvents([{id:'cs_1',type:'course_stage',time:1.0,x:540,y:1200}],1.0);
+  assert.ok(fx.activePulses>=2);
+
+  const audio=new AudioDirector({music:'subtle'});
+  assert.deepEqual(audio._resolveMusicPolicy('subtle',true),{enabled:true,gain:0.38});
+  assert.deepEqual(audio._resolveMusicPolicy('off',true),{enabled:false,gain:0});
+  assert.throws(()=>audio._resolveMusicPolicy('invalid_policy',true));
+  const dirs=audio.direct([{id:'cs_1',type:'course_stage',time:1.0,lane:'center',intensity:0.8}]);
+  assert.equal(dirs.length,1);
+  assert.equal(dirs[0].eventType,'course_stage');
+  assert.equal(dirs[0].cue,'rise_tone');
+
+  const seenStyles=[];
+  const drawMock=(mode)=>{
+    const styles=new Set();
+    const ctx=new Proxy({
+      set fillStyle(v){styles.add(String(v));},
+      set strokeStyle(v){styles.add(String(v));},
+      createLinearGradient(){return{addColorStop(){}};},
+      createRadialGradient(){return{addColorStop(){}};},
+      measureText(v){return{width:String(v).length*10};}
+    },{get(o,k){return k in o?o[k]:(()=>{});}});
+    const r=new MarbleLabRenderer({width:1080,height:1920,requirePremium:false});
+    const st=game(ConceptGenerator.generate({mode,seed:1026,arenaRevision:4,durationProfile:'QUICK'})).observe();
+    r.render(ctx,st,{width:1080,height:1920,videoTime:0.5});
+    return styles;
+  };
+  seenStyles.push(drawMock('split_vs_shield'),drawMock('last_marble_standing'));
+  assert.ok(seenStyles[0].has('rgba(56, 189, 248, 0.15)'));
+  assert.ok(seenStyles[1].has('rgba(251, 113, 133, 0.16)'));
+});
+
+test('quality.js flags LATE_FIRST_ACTION and LOW_MACHINE_DIVERSITY in V4/V5 runs',()=>{
+  const c=concept();
+  const r=play(c);
+  const lateEvents=r.events.filter(e=>!['tile_impact','tile_boost','tile_break','multiplication','bounce','gate'].includes(e.type)||e.time>2.5);
+  const lateReport=evaluateQuality({
+    concept:c,events:lateEvents,result:r.result,timeline:r.timeline,
+    outputDuration:TimelineExporter.getOutputDuration(r.timeline),competitionTrace:r.trace
+  });
+  assert.ok(lateReport.issues.some(i=>i.code==='LATE_FIRST_ACTION'));
+
+  const lowDivTrace=JSON.parse(JSON.stringify(r.trace));
+  const keepType=lowDivTrace[0].machines[0].type;
+  for(const snap of lowDivTrace){
+    for(const m of snap.machines||[]){
+      if(m.type!==keepType)m.hits=0;
+    }
+  }
+  const divReport=evaluateQuality({
+    concept:c,events:r.events,result:r.result,timeline:r.timeline,
+    outputDuration:TimelineExporter.getOutputDuration(r.timeline),competitionTrace:lowDivTrace
+  });
+  assert.ok(divReport.issues.some(i=>i.code==='LOW_MACHINE_DIVERSITY'));
+});
