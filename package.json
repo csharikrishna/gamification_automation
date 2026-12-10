@@ -15,7 +15,7 @@
     "test:publisher": "node test/youtube_publisher.test.js",
     "test:vault": "node test/video_vault.test.js",
     "test:approval": "node test/approval_security.test.js",
-    "test:all": "node scripts/game-lock.js verify && node test/simulation.test.js && node test/scenario_service.test.js && node test/four_games_adapter.test.js && node test/game_registry.test.js && node test/production_automation.test.js && node test/batch_publishing.test.js && node test/polish_verification.test.js && node test/mob_rush_vs.test.js && node test/mob_multiplier_rush.test.js && node test/knife_hit.test.js && node test/suika_game.test.js && node test/canvas_tetris.test.js && node test/publishing_scheduler.test.js && node test/youtube_publisher.test.js && node test/video_vault.test.js && node test/approval_security.test.js && node --expose-gc test/qualification_harness.js && npm run test:marble-lab-v3 && npm run test:marble-lab-v4 && npm run test:marble-lab-v5",
+    "test:all": "npm run games:sync -- --check && npm run lock:verify && npm run test:core && npm run test:games && npm run qualify && npm run test:marble-lab && npm run test:subsystems",
     "qualify": "node --expose-gc test/qualification_harness.js",
     "games:list": "node orchestrator/index.js games:list",
     "games:sync": "node scripts/sync-studio-games.js",
@@ -62,7 +62,10 @@
     "test:marble-lab-v4": "node --test test/marble_lab_v4_physics.test.js test/marble_lab_v4_presentation.test.js",
     "test:marble-lab-v5": "node --test test/marble_lab_v5.test.js",
     "render:marble-lab": "node scripts/render-marble-lab.js",
-    "audit:components": "node scripts/audit-components.js"
+    "audit:components": "node scripts/audit-components.js",
+    "test:core": "npm test && npm run test:adapters && npm run test:production && node test/polish_verification.test.js && npm run test:scheduler && npm run test:publisher && npm run test:vault && npm run test:approval",
+    "test:marble-lab": "npm run test:marble-lab-quality && npm run test:marble-lab-v3 && npm run test:marble-lab-v4 && npm run test:marble-lab-v5 && node test/marble_lab_physics.test.js",
+    "test:subsystems": "node test/audio_director.test.js && node test/editorial_engine.test.js && node test/visual_camera.test.js && node test/analytics_engine.test.js && node test/narrative_director.test.js && node test/concept_intelligence.test.js && node test/integration_e2e.test.js && node --expose-gc test/performance_benchmark.test.js"
   },
   "keywords": [
     "ai-director",

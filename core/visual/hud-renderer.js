@@ -189,8 +189,6 @@
       const tok = this.getThemeTokens(opts.theme);
       const t = typeof simState.simTime === 'number' ? simState.simTime : (simState.time || 0);
       const concept = simState.concept || {};
-      const competitors = this._extractCompetitors(simState);
-
       if (Array.isArray(simState.teams) && simState.winCondition && simState.arenaRevision === 4) {
         const vt=opts.videoTime ?? t;
         if(vt<this._marbleLastVideoTime){this._marbleScoreMotion.clear();this._marbleMoment=null;this._marbleStageMotion=null;}
@@ -225,6 +223,7 @@
         this._drawMarbleLabHUD(ctx, w, h, tok, simState, concept, opts);
         return;
       }
+      const competitors = this._extractCompetitors(simState);
 
       this._drawScoreboard(ctx, w, tok, competitors, concept, simState, dt);
       this._drawCuriosityBadge(ctx, w, tok, concept, simState);

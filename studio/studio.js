@@ -415,7 +415,8 @@ ${(meta.tags || []).join(', ')}`;
         const evs = Array.isArray(events) ? events : [];
         currentNarrative = null;
         currentTimeline = null;
-        if (!currentConcept || !evs.length) {
+        const activeConcept = activeConfig.gameType === 'marble_lab' ? activeConfig.conceptSpec : null;
+        if (!activeConcept || !evs.length) {
           renderTimelineUI([]);
           return;
         }
@@ -423,11 +424,11 @@ ${(meta.tags || []).join(', ')}`;
           const ND = resolveClass(window.NarrativeDirector, 'NarrativeDirector');
           const EE = resolveClass(window.EditorialEngine, 'EditorialEngine');
           if (!ND || !EE) throw new Error('Narrative/editorial director unavailable');
-          currentNarrative = new ND().buildPlan(evs, currentConcept);
-          const observed = Math.max(mlSimTime, ...evs.map(e=>Number.isFinite(e.time)?e.time:0));
-          currentTimeline = new EE().buildTimeline(currentConcept, evs, currentNarrative, {
+          currentNarrative = new ND().buildPlan(evs, activeConcept);
+          const observed = evs.reduce((latest,e)=>Number.isFinite(e.time)?Math.max(latest,e.time):latest,mlSimTime);
+          currentTimeline = new EE().buildTimeline(activeConcept, evs, currentNarrative, {
             totalSimSeconds: Math.max(1/60, observed + 0.75),
-            durationProfile: currentConcept.rules.durationProfile,
+            durationProfile: activeConcept.rules.durationProfile,
             enableLoopTransition: false
           });
         } catch (error) {

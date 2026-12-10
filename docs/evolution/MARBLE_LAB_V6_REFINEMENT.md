@@ -66,3 +66,29 @@ node --expose-gc test/performance_benchmark.test.js
 Capture raw logs; run individual suites if aggregate timeouts. Inspect the static audit report manually, particularly generic workers and runtime browser registration. Compare same seeds 1027, 5024, 3006 first. Then render the remaining five slots for the complete review with --strict-quality from the same clean commit. Name each contact sheet after its package video stem (01_multiplication_vs_speed, 02_giant_vs_swarm, 03_gravity_vs_chaos, 04_last_marble_standing, 05_comeback_machine, 06_multiplication_vs_speed_factory_run, 07_impossible_gate, 08_split_vs_shield). Use existing package:marble-lab-review with eight evidence paths and --experience-review --artifacts-dir DIR. Include actual raw test logs, seed reports, audio audit and comparison sheets.
 
 Local GitHub clone is blocked by DNS in the review environment. Native Node tests, browser pixel inspection, real encoding, performance before/after and complete review ZIP have not been certified here. No actual audience metrics. PR remains draft and stacked; do not merge until dependencies and release gates pass. Generic render-manager remains a separate legacy duration contract; no silent routing of existing worker jobs through a different duration or outcome policy.
+
+## Second V6 pass: modularization and dead-code cleanup
+
+All sizes below count source lines including comments/blank lines and the terminal newline, for reproducibility with the remote inspection. No arbitrary LOC inflation or splitting by line number; boundaries follow responsibilities. The seven affected oversized files:
+
+| Original module | Before | After | Extracted ownership |
+| --- | ---: | ---: | --- |
+| core/visual/hud-renderer.js | 1433 | 837 (approximately) | marble-hud.js (248), one retained legacy outcome-meter pair |
+| core/audio/audio-director.js | 1079 | 891 | audio-mastering.js (205), pure stereo mastering and loudness analysis |
+| games/marble-lab/engine/simulation.js | 1644 | 945 | collision-solver.js (727), collision/integration routines |
+| games/marble-lab/rendering/renderer.js | 1567 | 570 | arena-art.js (496), obstacle-art.js (544) |
+| index.html | 1532 | 335 before removal of six no-op script tags | studio/studio.js and studio/studio.css (478) |
+| games/knife-hit/game-adapter.js | 1110 | 703 | rendering/game-art.js (431) |
+| games/suika-game/game-adapter.js | 1019 | 641 | rendering/game-art.js (399) |
+
+HUD outcome-meter methods were defined FOUR times with identical bodies. Only the final pair was reachable under JavaScript method semantics. Removed the earlier three pairs (about 360 lines); keep the final pair for historical presentation. The mobile HUD remains owned by HUDRenderer through explicit composition. Public imports and static entry points are retained. Collision and art functions receive the existing simulation/renderer instance explicitly and shared helper dependencies once, preserving call order and existing test hooks without duplicated implementations. Browser manifests and index script order include the extracted modules ahead of their consumers. Studio assets preserve relative font URLs. Six Node compatibility shims that were no-ops in the browser are no longer loaded by index.html; Node aliases are retained. Studio no longer invents a six-beat timeline or 80 replay score when no events exist; it builds the actual plan using the running concept, not the selected next concept. The audit now records line counts and reachability from known roots; isolated import cycles do not imply reachability. Aggregate tests include the previously omitted audio, visual, physics, editorial, analytics, narrative, concept, E2E and benchmark suites, with separable commands.
+
+### Size exception
+
+Remote inspection of all selected large source candidates (over 15 KB) found one remaining oversized file: games/multiplying-ball-race/engine/simulation.js (1127 lines). That entire game is explicitly locked by games/multiplying-ball-race/LOCK.json. It is intentionally unchanged, including lock data; refactoring it requires controlled golden-race requalification in a native checkout. Vendored/minified code and external game sources are outside this policy. This is not an exhaustive line-by-line proof for all source files below the selection threshold; run the complete tracked-source audit in the checkout.
+
+### Executed equivalence checks
+
+Against pre-refactor commit 3b4ae12, nine scenarios (all eight Marble Lab modes plus Factory Run) were simulated with actual fetched JS modules at 60 Hz, comparing sampled observations each second, complete event history, competition trace, final state and scores. All nine matched; no physics changes. Eight synthetic 360x640 Canvas drawing-command fixtures (one per mode) matched their pre-refactor commands exactly. Audio mastering matched sample-for-sample with the original implementation on 0, 4800 and 48000 stereo-sample inputs. Knife Hit seed 1337 (840 ticks, 8 mock-render samples) and Suika seed 1337 (672 ticks, 7 mock-render samples) matched previous observations, event histories, final results and mock drawing commands. Twenty browser-style scripts loaded in order without exceptions using isolated globals; no actual DOM/Chromium or encoded-media validation. These equivalence results verify targeted extraction behavior, not visual quality or universal execution coverage.
+
+Native checkout remains blocked by DNS (git ls-remote retested). Full aggregate suites, repository-wide audit output, browser pixel playback, encoded video/audio checks and performance benchmarks are still release blockers. No new modes or mechanical capabilities. Keep draft until native qualification.
