@@ -180,6 +180,10 @@
       const concept = simState.concept || {};
       const competitors = this._extractCompetitors(simState);
 
+      if (Array.isArray(simState.teams) && simState.winCondition && simState.arenaRevision === 4) {
+        drawMobileMarbleHUD(ctx,simState,w,h,opts.videoTime ?? t,opts.theme || 'dark_arcade',opts);
+        return;
+      }
       if (Array.isArray(simState.teams) && simState.winCondition) {
         this._drawMarbleLabHUD(ctx, w, h, tok, simState, concept, opts);
         return;
@@ -1140,6 +1144,185 @@
       }
     }
   }
+
+  const TITLES = { multiplication_vs_speed: 'CLONES vs SPEED', giant_vs_swarm: 'GIANT vs SWARM',
+    gravity_vs_chaos: 'NORMAL vs CHAOS GRAVITY', comeback_machine: 'UNDERDOG vs FAVORITE',
+    last_marble_standing: 'SURVIVAL ARENA', split_vs_shield: 'SPLIT vs SHIELD',
+    impossible_gate: 'SHRINKING GATES', one_life_challenge: 'ONE LIFE ONLY' };
+  const NAMES = { multiplication_vs_speed: ['CLONES','SPEED'], giant_vs_swarm: ['GIANT','SWARM'],
+    gravity_vs_chaos: ['NORMAL','CHAOS'], comeback_machine: ['UNDERDOG','FAVORITE'],
+    split_vs_shield: ['SPLIT','SHIELD'] };
+  function shortScore(n) {
+    return Number.isFinite(n) ? (Number.isInteger(n) ? String(n) : n.toFixed(1)) : '–';
+  }
+  function scoreUnit(state) {
+    return ({ most_laps: 'LAPS', barrier_damage: 'DAMAGE', last_standing: 'ALIVE',
+      first_to_finish: 'FINISHED' })[state.winCondition] || 'POINTS';
+  }
+  function teamScore(state, team) {
+    return state.winCondition === 'last_standing' ? team.activeCount :
+      state.winCondition === 'first_to_finish' ? team.finishedCount : team.metric;
+  }
+  function rulesText(state) {
+    if (state.winCondition === 'last_standing') return 'MOST SURVIVORS WIN';
+    if (state.winCondition === 'barrier_damage') return 'MOST DAMAGE WINS';
+    if (state.winCondition === 'most_laps') return 'MOST LAPS WINS';
+    if (state.winCondition === 'first_to_finish') return 'FIRST TO ' + state.finishTarget + ' WINS';
+    return 'MOST POINTS WINS';
+  }
+  // One event-driven caption at most. Repetitive contacts and generic gate
+  // names never become headline text. No narrative forecast can reveal a winner.
+  function currentMoment(state) {
+    if (state.isFinished) return null;
+    const events = state.events || [];
+    const now = state.simTime;
+    let best = null;
+    for (let i = events.length - 1; i >= 0; i--) {
+      const e = events[i];
+      const age = now - e.time;
+      if (age > 1.15) break;
+      if (age < 0) continue;
+      const table = {
+        comeback_trigger: ['PRESSES UNLOCKED!', 10], barrier_break: ['BLOCK SMASHED!', 8],
+        tile_break: ['TILE SHATTERED!', 7], tile_boost: ['BOOST!', 3],
+        multiplication: ['+' + (e.data?.delta || 1) + ' CLONE', 4],
+        gravity_shift: [e.data?.gy < 0 ? 'GRAVITY FLIPS!' : 'GRAVITY SHIFTS', 6],
+        elimination: ['OUT!', 2], lead: ['LEAD CHANGE!', 5]
+      };
+      if (e.type === 'course_stage') table.course_stage = [e.data?.label || 'NEXT CHAMBER', 6];
+      const entry = table[e.type];
+      if (!entry || (e.type === 'lead' && !(e.data?.leadChanges > 0))) continue;
+      const priority = entry[1] - age * 2;
+      if (!best || priority > best.priority) best = { text: entry[0], priority, eventId: e.id, age,
+        color: state.teams?.find(t => t.id === e.teamId)?.color || '#e5e7eb' };
+    }
+    return best;
+  }
+  function text(ctx, value, x, y, width, size, color, align = 'center') {
+    const valueString = String(value);
+    ctx.textAlign = align; ctx.textBaseline = 'middle';
+    ctx.fillStyle = color;
+    let font = size;
+    do { ctx.font = '900 ' + font + 'px "Inter", "Segoe UI", Arial, sans-serif';
+      if (ctx.measureText(valueString).width <= width || font <= 22) break;
+      font -= 2;
+    } while (font > 22);
+    ctx.fillText(valueString, x, y, width);
+  }
+  function drawMobileMarbleHUD(ctx, state, w, h, videoTime, theme, opts = {}) {
+    if (!state.teams?.length) return;
+    const v = { x: w * 0.035, y: h * 0.185, width: w * 0.835, height: h * 0.655 };
+    const center = v.x + v.width / 2;
+    const light = theme === 'light_clean';
+    const primary = light ? '#102034' : '#f1f5ff';
+    const muted = light ? '#465970' : '#bdcbdc';
+    const card = light ? '#e6edf4' : '#142237';
+    const done = state.isFinished === true;
+    const winner = done ? state.teams.find(t => t.id === state.result?.winnerId) : null;
+    const opening = !done && videoTime < 1.35;
+    const names = NAMES[state.mode];
+    const name = (t, i) => names?.[i] || t.label;
+    const headline = done ? (winner ? name(winner, state.teams.indexOf(winner)) + ' WINS' : 'DRAW')
+      : opening ? state.concept?.openingHook?.headline || TITLES[state.mode] || 'WHO WINS?'
+        : TITLES[state.mode] || 'WHO WINS?';
+    if (opts.presentation === 'cinematic') {
+      return drawCinematicMarbleHUD(ctx, state, w,h,videoTime,theme,opts,
+        {v,center,primary,muted,done,winner,opening,names,name,headline});
+    }
+    ctx.save();
+    text(ctx, headline, center, h * 0.055, v.width, opening ? 76 : 61, winner?.color || primary);
+    const gap = 14, cardWidth = (v.width - gap * (state.teams.length - 1)) / state.teams.length;
+    const y = h * 0.083, cardH = h * 0.060;
+    state.teams.forEach((team, i) => {
+      const x = v.x + i * (cardWidth + gap);
+      ctx.fillStyle = card; ctx.fillRect(x, y, cardWidth, cardH);
+      ctx.fillStyle = team.color; ctx.fillRect(x, y, 7, cardH);
+      text(ctx, name(team, i), x + 20, y + 25, cardWidth - 34, 31, primary, 'left');
+      const population = state.winCondition === 'most_laps' && ['multiplication_vs_speed','comeback_machine'].includes(state.mode);
+      const shown = opening ? team.initialCount : teamScore(state, team);
+      text(ctx, shortScore(shown), x + 20, y + cardH * 0.68, cardWidth * 0.54, 63, primary, 'left');
+      const unit = opening ? 'START BALLS' : scoreUnit(state);
+      text(ctx, unit, x + cardWidth - 13, y + cardH * 0.68, cardWidth * 0.42, 26, muted, 'right');
+      if (!opening && population) text(ctx, team.activeCount + ' BALLS', x + cardWidth - 13, y + 25,
+        cardWidth * 0.44, 24, team.color, 'right');
+    });
+    const remaining = Math.max(0, state.durationSeconds - state.simTime);
+    const rule = done ? 'FINAL RESULT' : (opening && state.mode === 'comeback_machine' ? 'MOST LAPS · 35% GAP UNLOCKS CLONES' : rulesText(state)) + '  ·  ' + Math.ceil(remaining) + 's';
+    text(ctx, rule, center, h * 0.158, v.width, 33, muted);
+    if (!opening && !done) {
+      const moment = currentMoment(state);
+      if (moment) text(ctx, moment.text, center, h * 0.178, v.width, 27, moment.color);
+    }
+    ctx.restore();
+  }
+  // Typography lives in the existing HUDRenderer, not an independent overlay.
+  // Motion changes scale/position/opacity only: the displayed values are
+  // authoritative at every frame, not interpolated fake score counters.
+  function kineticPose(age, duration = 1) {
+    const t = clamp(age,0,duration);
+    const enter = clamp(t/0.18,0,1);
+    const ease = 1-Math.pow(1-enter,3);
+    return { alpha:0.72+0.28*ease, scale:0.93+0.07*ease,
+      offset:10*(1-ease) };
+  }
+  function kineticText(ctx,value,x,y,width,size,color,age) {
+    const pose=kineticPose(age);
+    ctx.save(); ctx.globalAlpha=pose.alpha;
+    ctx.translate(x,y+pose.offset);ctx.scale(pose.scale,pose.scale);
+    text(ctx,value,0,0,width,size,color);ctx.restore();
+  }
+  function drawCinematicMarbleHUD(ctx,state,w,h,videoTime,theme,opts,meta) {
+    const {v,center,primary,muted,done,winner,opening,name,headline}=meta;
+    const teams=state.teams;
+    const left=teams[0],right=teams[1];
+    const openingAge=Math.max(0,videoTime);
+    const finishVideo=Number.isFinite(opts.timeline?.finishVideoTime)?opts.timeline.finishVideoTime:videoTime;
+    const moment=!opening&&!done?currentMoment(state):null;
+    const hasCourse=!!state.arena?.course;
+    const countText=left.initialCount+' vs '+right.initialCount;
+    const hook=state.concept?.openingHook?.headline||headline;
+    const numericHook=opening && /\d/.test(hook);
+    const topText=done?headline:opening?(numericHook?hook:countText):TITLES[state.mode]||headline;
+    ctx.save();
+    kineticText(ctx,topText,center,h*0.052,v.width,done?86:opening?90:54,
+      winner?.color||primary,done?Math.max(0,videoTime-finishVideo):opening?openingAge:1);
+    // Flat editorial score strip. No second title card or duplicated pill.
+    const y=h*0.083, rowH=h*0.052;
+    const cw=(v.width-22)/2;
+    teams.slice(0,2).forEach((team,i)=>{
+      const x=v.x+i*(cw+22);
+      const val=opening?team.initialCount:teamScore(state,team);
+      ctx.fillStyle=team.color;ctx.fillRect(x,y+rowH-3,cw,3);
+      text(ctx,name(team,i),x+cw/2,y+14,cw-12,30,team.color);
+      text(ctx,shortScore(val),x+cw/2,y+rowH*0.64,cw-10,68,primary);
+    });
+    const rule=done?'FINAL RESULT':opening
+      ? (hasCourse?'THREE STAGES · MOST RUNS WINS':rulesText(state))
+      : (hasCourse?'COMPLETED RUNS':scoreUnit(state))+' · '+Math.ceil(Math.max(0,state.durationSeconds-state.simTime))+'s';
+    text(ctx,rule,center,h*0.151,v.width,32,muted);
+    if (opening && !numericHook) text(ctx,hook,center,h*0.174,v.width,31,primary);
+    else if (moment) kineticText(ctx,moment.text,center,h*0.174,v.width,32,moment.color,moment.age);
+    else if (hasCourse && !done) {
+      const stage=state.arena.course.stages.find(s=>s.id===opts.layout?.stageId);
+      if(stage)text(ctx,stage.label,center,h*0.174,v.width,29,muted);
+    }
+    // Course visibility ledger, outside gameplay viewport. Counts are live
+    // and make an intentional crop explicit, not a hidden competitor.
+    if(hasCourse && opts.layout?.offscreen) {
+      teams.slice(0,2).forEach((team,i)=>{
+        const c=opts.layout.offscreen[team.id];
+        if(!c)return;
+        const label='↑ '+c.above+'  ·  ↓ '+c.below+' OFFSCREEN';
+        text(ctx,label,v.x+cw/2+i*(cw+22),h*0.855,cw-10,25,team.color);
+      });
+    }
+    ctx.restore();
+  }
+  HUDRenderer.drawMobileMarbleHUD = drawMobileMarbleHUD;
+  HUDRenderer.marbleMoment = currentMoment;
+  HUDRenderer.marbleTeamScore = teamScore;
+  HUDRenderer.marbleScoreUnit = scoreUnit;
+  HUDRenderer.kineticPose = kineticPose;
 
   if (typeof window !== 'undefined') {
     window.HUDRenderer = HUDRenderer;

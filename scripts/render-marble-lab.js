@@ -203,9 +203,7 @@ function startStaticServer(rootDir, onFrame, onFinish) {
   });
 }
 
-async function synthesizeAudio(events, narrativePlan, timeline, outputDuration, tempWavPath) {
-  const remappedEvents = TimelineExporter.remapEventsToVideoTime(timeline, events);
-
+async function synthesizeAudio(events, narrativePlan, timeline, outputDuration, tempWavPath, musicPolicy = 'subtle') {
   try {
     const mod = require('../core/audio/audio-director');
     const AudioDirector = mod.AudioDirector || mod;
@@ -213,17 +211,17 @@ async function synthesizeAudio(events, narrativePlan, timeline, outputDuration, 
     if (typeof director.renderWav === 'function') {
       await director.renderWav(events, outputDuration, tempWavPath, {
         editorialTimeline: timeline,
-        narrativePlan
+        narrativePlan,
+        music: musicPolicy !== 'off',
+        musicGain: musicPolicy === 'full' ? 1 : musicPolicy === 'off' ? 0 : 0.28
       });
       if (fs.existsSync(tempWavPath)) return;
     }
   } catch (err) {
-    console.warn(`AudioDirector fallback to PremiumAudio: ${err.message}`);
+    throw new Error('Canonical AudioDirector failed: ' + err.message);
   }
 
-  const { PremiumAudio } = require('../core/audio/premium-mixer');
-  const synth = new PremiumAudio(48000);
-  synth.generateWav(remappedEvents, outputDuration, tempWavPath, { music: true });
+  throw new Error('AudioDirector produced no WAV');
 }
 
 async function runMarbleLabRender(options = {}) {
@@ -387,7 +385,7 @@ async function runMarbleLabRender(options = {}) {
       !!window.MarbleLabRenderer && !!window.TimelineExporter?.videoTimeToSimTime);
     if (!ready) throw new Error('Browser production dependencies missing: check games:sync');
 
-    const browserProof = await page.evaluate(async (cfg, tl, frameCount, outFps, jpegQual, renderTheme, outW, outH, tickEps) => {
+    const browserProof = await page.evaluate(async (cfg, tl, frameCount, outFps, jpegQual, renderTheme, outW, outH, tickEps, presentation) => {
       if (document.fonts && document.fonts.load) {
         await Promise.all(['400', '700', '800', '900'].map(wt => document.fonts.load(`${wt} 48px Inter`, 'AZaz09×+·—')));
         await document.fonts.ready;
@@ -513,7 +511,8 @@ async function runMarbleLabRender(options = {}) {
           cameraMarkers: tl.cameraMarkers || [],
           videoTime,
           dt: baseDt,
-          requirePremium: true
+          requirePremium: true,
+          presentation
         });
 
         if (!markersWired && game.renderer && game.renderer.cameraDirector &&
@@ -578,7 +577,7 @@ async function runMarbleLabRender(options = {}) {
         eventHash: await digestJSON(game.getEvents()),
         traceHash: await digestJSON(game.engine.getCompetitionTrace?.() || [])
       };
-    }, adapterConfig, timeline, totalOutputFrames, fps, opts.quality, opts.theme, OUTPUT_WIDTH, OUTPUT_HEIGHT, REPLAY_TICK_EPSILON);
+    }, adapterConfig, timeline, totalOutputFrames, fps, opts.quality, opts.theme, OUTPUT_WIDTH, OUTPUT_HEIGHT, REPLAY_TICK_EPSILON, opts.presentation || 'cinematic');
 
     await finishPromise;
     await ffmpegClosed;
@@ -597,7 +596,7 @@ async function runMarbleLabRender(options = {}) {
 
     if (!opts.noAudio) {
       console.log(`[6/6] Synthesizing synchronized audio & muxing MP4...`);
-      await synthesizeAudio(events, narrativePlan, timeline, frameDuration, tempWavPath);
+      await synthesizeAudio(events, narrativePlan, timeline, frameDuration, tempWavPath, opts.music || 'subtle');
       execFileSync('ffmpeg', ['-y', '-i', tempVideoMp4, '-i', tempWavPath,
         '-c:v', 'copy', '-af', AUDIO_MASTER_FILTER, '-c:a', 'aac', '-b:a', '160k',
         '-movflags', '+faststart', atomicFinalPath], { stdio: 'pipe' });

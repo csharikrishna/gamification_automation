@@ -459,7 +459,8 @@
       if (useMusic !== false) {
         const tensionAt = tensionDir ? tensionDir.time : durationSec * 0.65;
         const finishAt = payoffDir ? payoffDir.time : Math.max(0.5, durationSec - 2.5);
-        this._renderDynamicMusicBed(mixer, bus, durationSec, duck, directives, tensionAt, finishAt);
+        this._renderDynamicMusicBed(mixer, bus, durationSec, duck, directives, tensionAt, finishAt,
+          Number.isFinite(options.musicGain) ? clamp(options.musicGain,0,1) : 1);
       }
 
       // 5. Room reverb + soft limiting + restrained mastering (~ -13 LUFS target, zero clipping) + edge fades
@@ -777,7 +778,7 @@
      * Dynamic tension-building music bed:
      * Evolves harmonic richness, pulse rate, and rhythmic drive toward tension/climax, then resolves at finish.
      */
-    _renderDynamicMusicBed(mixer, bus, seconds, duck, directives, tensionAt, finishAt) {
+    _renderDynamicMusicBed(mixer, bus, seconds, duck, directives, tensionAt, finishAt, gain = 1) {
       const n = bus.n;
       const prog = [[0, 3, 7], [-4, 0, 3], [3, 7, 10], [-2, 2, 5]];
       const startFade = Math.max(1, Math.floor(0.5 * mixer.sr));
@@ -840,11 +841,11 @@
           : 0;
 
         const fadeIn = Math.min(1, s / startFade);
-        const v = (pad * 0.017 * tension * afterFinish + kick * 0.105 * tension + hat * 0.024 + arp) * duck[s] * fadeIn;
+        const v = (pad * 0.017 * tension * afterFinish + kick * 0.105 * tension + hat * 0.024 + arp) * duck[s] * fadeIn * gain;
         bus.dryL[s] += v;
         bus.dryR[s] += v;
-        bus.sendL[s] += (pad * 0.006 + arp * 0.4) * duck[s] * fadeIn;
-        bus.sendR[s] += (pad * 0.006 + arp * 0.4) * duck[s] * fadeIn;
+        bus.sendL[s] += (pad * 0.006 + arp * 0.4) * duck[s] * fadeIn * gain;
+        bus.sendR[s] += (pad * 0.006 + arp * 0.4) * duck[s] * fadeIn * gain;
       }
     }
 

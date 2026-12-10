@@ -185,7 +185,7 @@
       }
       this._diagnostics = { frames: 0, materialDraws: 0, fallbackDraws: 0,
         cameraFrames: 0, minScale: null, maxScale: null, maxPan: 0, materialTypes: {}, machineDraws: 0, machineReactionDraws: 0,
-        sensorDraws: 0, fragmentDraws: 0, focusFrames: 0, minArenaFraction: null };
+        sensorDraws: 0, fragmentDraws: 0, focusFrames: 0, minArenaFraction: null, courseFrames: 0, courseStages: {}, minCourseY: null, maxCourseY: null, cinematicFrames: 0 };
       this._mobileLayout = null;
       this._eventCursor = 0;
       this._lastVisualEvent = new Map();
@@ -222,7 +222,7 @@
     reset() {
       this._diagnostics = { frames: 0, materialDraws: 0, fallbackDraws: 0,
         cameraFrames: 0, minScale: null, maxScale: null, maxPan: 0, materialTypes: {}, machineDraws: 0, machineReactionDraws: 0,
-        sensorDraws: 0, fragmentDraws: 0, focusFrames: 0, minArenaFraction: null };
+        sensorDraws: 0, fragmentDraws: 0, focusFrames: 0, minArenaFraction: null, courseFrames: 0, courseStages: {}, minCourseY: null, maxCourseY: null, cinematicFrames: 0 };
       this._mobileLayout = null;
       this._eventCursor = 0;
       this._lastVisualEvent.clear();
@@ -305,11 +305,17 @@
       const directive = this.cameraDirector.update(simState, dt);
       const v4 = simState.arenaRevision === 4;
       if (v4 && (!Mobile || !MachineArt)) throw new Error('V4 presentation dependencies missing');
-      const targetLayout = v4 ? Mobile.layout(simState, w, h, directive) : this._worldLayout(simState, w, h, directive);
-      const layout = v4 ? Mobile.smoothFocus(this._mobileLayout, targetLayout, simState, dt) : targetLayout;
+      const targetLayout = v4 ? _CameraDirector.marbleLayout(simState, w, h, directive) : this._worldLayout(simState, w, h, directive);
+      const layout = v4 ? _CameraDirector.smoothMarbleFocus(this._mobileLayout, targetLayout, simState, dt) : targetLayout;
       this._mobileLayout = v4 ? layout : null;
       const proof = this._diagnostics;
       proof.frames++;
+      if (v4 && opts.presentation === 'cinematic') proof.cinematicFrames++;
+      if (layout.course) {
+        proof.courseFrames++; proof.courseStages[layout.stageId] = (proof.courseStages[layout.stageId] || 0)+1;
+        proof.minCourseY=proof.minCourseY===null?layout.worldTop:Math.min(proof.minCourseY,layout.worldTop);
+        proof.maxCourseY=proof.maxCourseY===null?layout.worldTop:Math.max(proof.maxCourseY,layout.worldTop);
+      }
       if (Math.abs(layout.relativeZoom - 1) > 0.001 || layout.pan > 0.5) proof.cameraFrames++;
       proof.minScale = proof.minScale === null ? layout.scale : Math.min(proof.minScale, layout.scale);
       proof.maxScale = proof.maxScale === null ? layout.scale : Math.max(proof.maxScale, layout.scale);
@@ -332,6 +338,7 @@
 
       // 3. World-space Arena, Hazards, Gates, Obstacles/Pegs, Balls
       this._drawArena(ctx, w, h, simState, tok);
+      if (layout.course) this._drawCourseChambers(ctx,simState,tok);
       if (simState.mode === 'gravity_vs_chaos') this._drawGravityField(ctx, simState, tok);
       if (simState.mode === 'comeback_machine' && !v4) this._drawComebackMeter(ctx, simState, tok);
       this._drawHazards(ctx, simState, tok, simTime);
@@ -363,14 +370,15 @@
       ctx.restore();
 
       // 6. Screen-space HUDRenderer
-      if (v4) { Mobile.drawHUD(ctx, simState, w, h, opts.videoTime ?? simTime, themeName); return; }
       this.hudRenderer.render(ctx, simState, {
         width: w,
         height: h,
         theme: themeName,
         dt,
         videoTime: opts.videoTime,
-        timeline: opts.timeline
+        timeline: opts.timeline,
+        presentation: opts.presentation,
+        layout
       });
     }
 
@@ -601,6 +609,23 @@
       ctx.restore();
     }
 
+    _drawCourseChambers(ctx,state,tok) {
+      const a=state.arena;
+      ctx.save();
+      a.course.stages.forEach((stage,i)=>{
+        const x=a.leftX+14,y=stage.startY+18,width=a.rightX-a.leftX-28;
+        const tint=['#658ba4','#ad8350','#718c79'][i%3];
+        ctx.fillStyle=hexToRgba(tint,tok.isDark?0.09:0.12);
+        ctx.fillRect(x,y,width,stage.endY-stage.startY-36);
+        ctx.strokeStyle=hexToRgba(tint,0.7);ctx.lineWidth=4;
+        ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+width,y);ctx.stroke();
+        ctx.font='800 36px Inter, Arial, sans-serif';ctx.textAlign='center';ctx.textBaseline='top';
+        ctx.fillStyle=tok.isDark?'#aabccb':'#41576b';
+        ctx.fillText(stage.label,a.centerX,y+12,width-35);
+      });
+      ctx.restore();
+    }
+
     _drawModeBackdrop(ctx, leftX, topY, rightX, bottomY, aw, ah, simState, tok) {
       const mode = simState.mode;
       if (!mode) return;
@@ -621,7 +646,7 @@
         // Left lane: Mechanical cloning factory bays
         ctx.strokeStyle = hexToRgba(leftColor, tok.isDark ? 0.14 : 0.16);
         ctx.lineWidth = 2;
-        for (const by of [520, 920, 1320]) {
+        for (const by of (arena.course ? [650,1810,3290] : [520, 920, 1320])) {
           ctx.fillStyle = hexToRgba(leftColor, tok.isDark ? 0.045 : 0.055);
           ctx.fillRect(leftX + 18, by - 64, (center - leftX) - 36, 128);
           ctx.beginPath();

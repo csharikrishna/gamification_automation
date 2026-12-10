@@ -594,6 +594,125 @@
     }
   }
 
+  const finiteMarbleValue = (v, d) => Number.isFinite(v) ? v : d;
+  // Full-width world crop. Prioritize the advancing pack, not the extreme
+  // fastest outlier. Offscreen competitors remain explicitly represented.
+  function describeCourseView(layout, state) {
+    const {viewport:v,scale,left,top,x,y} = layout;
+    const worldTop = top + (v.y-y)/scale;
+    const worldBottom = worldTop + v.height/scale;
+    const offscreen = {};
+    for (const t of state.teams || []) offscreen[t.id] = { above:0, below:0, visible:0 };
+    for (const b of state.balls || []) {
+      const count = offscreen[b.teamId]; if (!count || b.active === false || b.eliminated) continue;
+      if (b.y + b.radius < worldTop) count.above++;
+      else if (b.y - b.radius > worldBottom) count.below++;
+      else count.visible++;
+    }
+    const lookAt = worldTop + (worldBottom-worldTop)*0.55;
+    const stage = state.arena.course.stages.find(s => lookAt >= s.startY && lookAt < s.endY)
+      || state.arena.course.stages[state.arena.course.stages.length-1];
+    return { ...layout, worldTop, worldBottom, offscreen, stageId:stage.id,
+      pan: Math.abs(y-v.y) };
+  }
+  function courseLayout(state,v,left,top,right,bottom) {
+    const scale = v.width/(right-left);
+    const worldHeight = v.height/scale;
+    const balls = (state.balls || []).filter(b=>b.active !== false && !b.eliminated);
+    const fronts = (state.teams || []).map(t=>{
+      const ys = balls.filter(b=>b.teamId===t.id).map(b=>b.y).sort((a,b)=>b-a);
+      return ys.length ? ys[Math.min(ys.length-1,Math.floor(ys.length*0.18))] : null;
+    }).filter(Number.isFinite);
+    const front = fronts.length ? Math.max(...fronts) : top;
+    // A nearby rival pack gets the same frame; otherwise show honest counts
+    // of balls above/below rather than claiming both teams are visible.
+    const rear = fronts.length ? Math.min(...fronts) : front;
+    const center = front - worldHeight*0.12;
+    const focusCenter = front-rear < worldHeight*0.60 ? (front+rear)/2 + worldHeight*0.10 : center;
+    const worldTop = clamp(focusCenter-worldHeight*0.50, top, bottom-worldHeight);
+    const x = v.x, y = v.y-(worldTop-top)*scale;
+    return describeCourseView({x,y,left,top,scale,relativeZoom:scale/(v.height/(bottom-top)),
+      focus:true,course:true,viewport:v},state);
+  }
+  function marbleViewport(w, h) {
+    return { x: w * 0.035, y: h * 0.185, width: w * 0.835, height: h * 0.655 };
+  }
+  function boundsOfBalls(balls) {
+    if (!balls.length) return null;
+    let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+    for (const b of balls) {
+      left = Math.min(left, b.x - b.radius); right = Math.max(right, b.x + b.radius);
+      top = Math.min(top, b.y - b.radius); bottom = Math.max(bottom, b.y + b.radius);
+    }
+    return { left, right, top, bottom };
+  }
+  function marbleLayout(state, w, h, directive = {}) {
+    const a = state.arena;
+    const v = marbleViewport(w, h);
+    const left = a.leftX - 14, right = a.rightX + 14;
+    const top = a.topY - 14, bottom = a.bottomY + 14;
+    const aw = right - left, ah = bottom - top;
+    if (a.course) return courseLayout(state, v, left, top, right, bottom);
+    const fit = Math.min(v.width / aw, v.height / ah);
+    const base = fit * 0.96;
+    const balls = (state.balls || []).filter(b => !b.eliminated && b.active !== false);
+    let scale = Math.min(fit, base * clamp(finiteMarbleValue(directive.zoom, 1), 0.98, 1.18));
+    let focus = false;
+    const bounds = boundsOfBalls(balls);
+    // Only the sparse survival climax can crop the arena. Every surviving
+    // ball (and a local margin) remains visible. Other modes retain both lanes.
+    if (state.winCondition === 'last_standing' && bounds && balls.length <= 8 && state.simTime > 3) {
+      const margin = 112;
+      const focusFit = Math.min(v.width / (bounds.right - bounds.left + margin * 2),
+        v.height / (bounds.bottom - bounds.top + margin * 2));
+      const strength = clamp((9 - balls.length) / 8, 0, 1);
+      scale = Math.max(scale, Math.min(focusFit, fit * (1 + 0.65 * strength)));
+      focus = scale > fit + 0.001;
+    }
+    let x = v.x + (v.width - aw * scale) / 2;
+    let y = v.y + (v.height - ah * scale) / 2;
+    const centeredX = x, centeredY = y;
+    if (focus && bounds) {
+      const cx = (bounds.left + bounds.right) / 2, cy = (bounds.top + bounds.bottom) / 2;
+      x = v.x + v.width / 2 - (cx - left) * scale;
+      y = v.y + v.height / 2 - (cy - top) * scale;
+    } else {
+      x = clamp(x + finiteMarbleValue(directive.panX, 0) * scale, v.x, v.x + v.width - aw * scale);
+      y = clamp(y + finiteMarbleValue(directive.panY, 0) * scale, v.y, v.y + v.height - ah * scale);
+    }
+    return { x, y, left, top, scale, relativeZoom: scale / base, focus,
+      pan: Math.hypot(x - centeredX, y - centeredY), viewport: v };
+  }
+
+  function smoothMarbleFocus(current, target, state, dt) {
+    if (target.course) {
+      if (!current?.course) return target;
+      const maxStep = Math.max(0, dt) * 1900 * target.scale;
+      const desired = (target.y - current.y) * (1 - Math.exp(-Math.max(0,dt) * 9));
+      return describeCourseView({ ...target, y: current.y + clamp(desired, -maxStep, maxStep) }, state);
+    }
+    if (!current || !target.focus || !current.focus) return target;
+    const a = 1 - Math.exp(-Math.max(0, dt) * 10);
+    const scale = current.scale + (target.scale - current.scale) * a;
+    const x = current.x + (target.x - current.x) * a;
+    const y = current.y + (target.y - current.y) * a;
+    const b = boundsOfBalls(state.balls || []);
+    if (!b) return target;
+    const v = target.viewport;
+    // Never interpolate into a crop that clips an actual marble.
+    if (x + (b.left - target.left) * scale < v.x ||
+        x + (b.right - target.left) * scale > v.x + v.width ||
+        y + (b.top - target.top) * scale < v.y ||
+        y + (b.bottom - target.top) * scale > v.y + v.height) return target;
+    return { ...target, x, y, scale, relativeZoom: target.relativeZoom * scale / target.scale };
+  }
+
+  // One projection implementation; compatibility callers delegate here.
+  CameraDirector.marbleViewport = marbleViewport;
+  CameraDirector.marbleLayout = marbleLayout;
+  CameraDirector.smoothMarbleFocus = smoothMarbleFocus;
+  CameraDirector.boundsOfBalls = boundsOfBalls;
+
   if (typeof window !== 'undefined') {
     window.CameraDirector = CameraDirector;
   }

@@ -33,6 +33,7 @@
     barrier_hit: 'click',
     tile_impact: 'click',
     tile_boost: 'powerup',
+    course_stage: 'powerup',
     tile_break: 'barrier_break',
     gate: 'barrier_break',
     barrier_break: 'barrier_break',
