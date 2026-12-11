@@ -14,6 +14,7 @@ The archive's creative review used nine /10 dimensions but labelled their sum 85
 - Increase v4 lane colour separation and recessed floor shading; existing collider geometry and simulation remain untouched.
 - Smooth camera focus entry and exit only if all live marbles fit; snap to the visibility-safe target if interpolation would clip. Keep course accounting intact.
 - Review comparison labels occupy a separate 64px header band, not the original frame. Canonical helper: `npm run compare:marble-lab -- BEFORE.mp4 AFTER.mp4 OUTPUT.mp4`. It preserves both complete panels and uses the after audio; review baseline audio separately. Requires FFmpeg with drawtext and fonts available.
+- Black-frame and low-motion filters share one decode pass when both requested. Individual scan APIs remain available. The combined FFmpeg command reproduced every interval exactly on all eight archived V6 production videos; no threshold changes. Full render performance remains to be measured.
 - Strict release verification now includes `npm audit --audit-level=high --json` (10 groups instead of 9). A high or critical finding or audit execution failure blocks the new release.
 - Strict packaging requires a structured weighted creative rubric per flagship. Previous V6 evidence remains historical; regenerate current evidence rather than claiming the old archive satisfies this new contract.
 
