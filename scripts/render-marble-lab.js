@@ -426,7 +426,7 @@ async function runMarbleLabRender(options = {}) {
         return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
       };
       return {
-        work,
+        work:{...work,typography:window.HUDRenderer?.typographyStats?.(ctx)||null},
         result: game.getResult(),
         renderer: (typeof game.getRenderDiagnostics === 'function' ? game.getRenderDiagnostics() : null) || game.renderer?.getStats?.() || null,
         cameraDiagnostics: game.renderer?.cameraDirector?.getDiagnostics?.() || null,
