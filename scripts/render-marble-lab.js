@@ -29,6 +29,7 @@ const POST_FINISH_HOLD_SECONDS = 0.75;
 const REPLAY_TICK_EPSILON = 1e-8;
 const { buildRenderEvidence, sourceIdentity } = require('../games/marble-lab/production/render-evidence');
 
+const {selectMusicStyle}=require('../core/audio/music-direction');
 const AUDIO_MASTER_FILTER =
   'acompressor=threshold=0.125:ratio=3:attack=4:release=120:makeup=1,' +
   'loudnorm=I=-13.5:TP=-2.5:LRA=11,aresample=192000,' +
@@ -49,7 +50,8 @@ function parseArgs(argv = process.argv.slice(2)) {
     arenaRevision: 4,
     experience: 'arena',
     presentation: 'cinematic',
-    music: 'subtle'
+    music: 'subtle',
+    musicStyle: 'auto'
   };
 
   for (let i = 0; i < argv.length; i++) {
@@ -68,6 +70,7 @@ function parseArgs(argv = process.argv.slice(2)) {
     else if (a === '--experience' && argv[i + 1]) opts.experience = argv[++i];
     else if (a === '--presentation' && argv[i + 1]) opts.presentation = argv[++i];
     else if (a === '--music' && argv[i + 1]) opts.music = argv[++i];
+    else if (a === '--music-style' && argv[i + 1]) opts.musicStyle = argv[++i];
     else if (a === '--hook-style' && argv[i + 1]) opts.hookStyle = argv[++i];
     else throw new Error('Unknown option or missing value: '+a);
   }
@@ -160,7 +163,7 @@ function startStaticServer(rootDir,onFrame,onFinish) {
   return listenLocal(createStudioServer(rootDir,{frame:onFrame,finish:onFinish}));
 }
 
-async function synthesizeAudio(events, narrativePlan, timeline, outputDuration, tempWavPath, musicPolicy = 'subtle') {
+async function synthesizeAudio(events, narrativePlan, timeline, outputDuration, tempWavPath, musicPolicy = 'subtle', musicStyle='classic', musicSeed=0) {
   try {
     const mod = require('../core/audio/audio-director');
     const AudioDirector = mod.AudioDirector || mod;
@@ -170,6 +173,7 @@ async function synthesizeAudio(events, narrativePlan, timeline, outputDuration, 
         editorialTimeline: timeline,
         narrativePlan,
         music: musicPolicy,
+        musicStyle,musicSeed,
         musicGain: musicPolicy === 'full' ? 1 : musicPolicy === 'off' ? 0 : 0.28
       });
       if (fs.existsSync(tempWavPath)) return;
@@ -189,6 +193,8 @@ async function runMarbleLabRender(options = {}) {
   if (opts.experience === 'factory_run' && opts.presentation === 'classic') throw new Error('Factory course requires cinematic presentation with the offscreen ledger');
   if (opts.hookStyle && !['simple_competition','unexpected_mechanics','direct_prediction'].includes(opts.hookStyle)) throw new Error('Unknown hook style');
   if (!['off','subtle','full'].includes(opts.music || 'subtle')) throw new Error('Unknown music policy');
+  const musicStyle=selectMusicStyle(opts.musicStyle||'auto',opts.experience==='factory_run'?'factory_run':opts.mode,opts.seed);
+  const audioDirection={style:opts.noAudio||opts.music==='off'?'off':musicStyle,seed:opts.seed,source:'original_procedural',musicPolicy:opts.noAudio?'off':opts.music||'subtle'};
   if (![2, 3, 4].includes(opts.arenaRevision)) throw new Error('Unknown arena revision');
   if (![30, 60].includes(opts.fps)) throw new Error('fps must be 30 or 60');
   if (!Number.isInteger(opts.seed) || opts.seed < 0 || opts.seed > 0xffffffff) throw new Error('seed must be an unsigned 32-bit integer');
@@ -221,7 +227,7 @@ async function runMarbleLabRender(options = {}) {
     enableLoopTransition: false
   });
 
-  const baseName = `${conceptSpec.id || opts.mode}_seed${opts.seed}_${conceptSpec.openingHook.style}${opts.presentation === 'classic' ? '_classic' : '_cinematic'}_music_${opts.music || 'subtle'}`;
+  const baseName = `${conceptSpec.id || opts.mode}_seed${opts.seed}_${conceptSpec.openingHook.style}${opts.presentation === 'classic' ? '_classic' : '_cinematic'}_music_${opts.music || 'subtle'}${musicStyle==='classic'?'':'_'+musicStyle}`;
   const timelinePath = path.join(opts.out, `${baseName}_timeline.json`);
   TimelineExporter.exportToFile(timeline, timelinePath);
   const outputDuration = TimelineExporter.getOutputDuration(timeline);
@@ -442,7 +448,7 @@ async function runMarbleLabRender(options = {}) {
 
     if (!opts.noAudio) {
       console.log(`[6/6] Synthesizing synchronized audio & muxing MP4...`);
-      await synthesizeAudio(events, narrativePlan, timeline, frameDuration, tempWavPath, opts.music || 'subtle');
+      await synthesizeAudio(events, narrativePlan, timeline, frameDuration, tempWavPath, opts.music || 'subtle',musicStyle,opts.seed);
       execFileSync('ffmpeg', ['-y', '-i', tempVideoMp4, '-i', tempWavPath,
         '-c:v', 'copy', '-af', AUDIO_MASTER_FILTER, '-c:a', 'aac', '-b:a', '160k',
         '-movflags', '+faststart', atomicFinalPath], { stdio: 'pipe' });
@@ -477,7 +483,7 @@ async function runMarbleLabRender(options = {}) {
       encoder:useNvenc?'h264_nvenc':'libx264', scope:'Node process end-of-render memory, not browser peak; renderMs includes encode and validation'};
     const evidence = buildRenderEvidence({ identity, conceptSpec, adapterConfig, normalizedConfig, events, result, timeline, competitionTrace,
       qualityReport, validation, browserProof, fps, frameCount: totalOutputFrames, theme: opts.theme,
-      presentation: opts.presentation || 'cinematic', musicPolicy: opts.music || 'subtle', frameTransport, performance:performanceReport });
+      presentation: opts.presentation || 'cinematic', musicPolicy: opts.music || 'subtle', audioDirection, frameTransport, performance:performanceReport });
     fs.renameSync(atomicFinalPath, finalMp4Path);
     fs.writeFileSync(evidencePath, JSON.stringify(evidence, null, 2) + '\n');
     fs.writeFileSync(reportPath, JSON.stringify({
