@@ -7,7 +7,6 @@
 
 const fs = require('fs');
 const path = require('path');
-const http = require('http');
 const { spawn, execFileSync } = require('child_process');
 const { createHash } = require('crypto');
 const { evaluateQuality } = require('../games/marble-lab/production/quality');
@@ -156,54 +155,9 @@ function runHeadlessSimulation(MarbleLabAdapter, conceptSpec, fps) {
     competitionTrace: game.engine.getCompetitionTrace?.() || [] };
 }
 
-function startStaticServer(rootDir, onFrame, onFinish) {
-  const server = http.createServer((req, res) => {
-    const url = req.url.split('?')[0];
-    if (req.method === 'POST' && url === '/frame') {
-      onFrame(req, res);
-      return;
-    }
-    if (req.method === 'POST' && url === '/finish') {
-      onFinish(req, res);
-      return;
-    }
-
-    let relPath = decodeURIComponent(url).replace(/^\//, '');
-    if (relPath === 'favicon.ico') {
-      res.writeHead(204);
-      res.end();
-      return;
-    }
-    if (!relPath) relPath = 'index.html';
-    const filePath = path.resolve(rootDir, relPath);
-    const relBoundary = path.relative(rootDir, filePath);
-
-    if (relBoundary.startsWith('..') || path.isAbsolute(relBoundary)) {
-      res.writeHead(403);
-      res.end('Forbidden');
-      return;
-    }
-
-    if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
-      const ext = path.extname(filePath);
-      const mimeTypes = {
-        '.html': 'text/html',
-        '.js': 'application/javascript',
-        '.json': 'application/json',
-        '.css': 'text/css',
-        '.woff2': 'font/woff2'
-      };
-      res.writeHead(200, { 'Content-Type': mimeTypes[ext] || 'text/plain' });
-      fs.createReadStream(filePath).pipe(res);
-    } else {
-      res.writeHead(404);
-      res.end('Not Found');
-    }
-  });
-
-  return new Promise(resolve => {
-    server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port }));
-  });
+function startStaticServer(rootDir,onFrame,onFinish) {
+  const { createStudioServer,listenLocal } = require('./lib/studio-http');
+  return listenLocal(createStudioServer(rootDir,{frame:onFrame,finish:onFinish}));
 }
 
 async function synthesizeAudio(events, narrativePlan, timeline, outputDuration, tempWavPath, musicPolicy = 'subtle') {
