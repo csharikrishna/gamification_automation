@@ -67,6 +67,11 @@ if (opts.batch && !Number.isFinite(opts.count)) {
 const OUT = path.resolve(opts.out, opts.batch || '');
 fs.mkdirSync(OUT, { recursive: true });
 const history = new IdeaHistory();
+// One factory process per history/queue/state directory. Avoid duplicate plans and lost updates.
+const workerLock=path.join(history.dir,'production-worker.lock');
+const workerLockFd=fs.openSync(workerLock,'wx');
+fs.writeSync(workerLockFd,String(process.pid));fs.closeSync(workerLockFd);
+process.once('exit',()=>{try{if(fs.readFileSync(workerLock,'utf8')===String(process.pid))fs.unlinkSync(workerLock);}catch{}});
 const STATE_FILE = path.join(history.dir, 'state.json');
 const HEARTBEAT_FILE = path.join(history.dir, 'heartbeat.json');
 const LOG_FILE = path.join(OUT, 'worker.log');
@@ -82,7 +87,7 @@ function heartbeat(stage, extra = {}) {
 }
 
 function loadState() {
-  try { return JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); } catch (e) { return { counter: history.count(), made: history.count(), failures: 0 }; }
+  try { return JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); } catch (e) { if(e.code!=='ENOENT')throw e; return { counter: history.count(), made: history.count(), failures: 0 }; }
 }
 function saveState(s) {
   const tmp = STATE_FILE + '.tmp';
@@ -259,6 +264,7 @@ async function makeOne(state, job, drive, batch) {
   // 5. Upload: metadata first, so it already exists when the video's arrival triggers posting
   let driveIds = null;
   if (drive) {
+    try{
     heartbeat('upload', { id });
     const folderId = batch ? await drive.ensureSubfolder(batch.name) : undefined;
     const j = await drive.uploadFile(jsonPath, { name: `${id}.json`, mimeType: 'application/json', folderId });
@@ -272,6 +278,7 @@ async function makeOne(state, job, drive, batch) {
     });
     driveIds = { videoId: v.id, metadataId: j.id, textId: t.id, coverId: c ? c.id : null };
     log(`${id}: uploaded to Drive (video ${v.id})`);
+    }catch(error){throw Object.assign(new Error('Upload incomplete for '+id+'; local files preserved. Reconcile Drive before restarting.'),{fatal:true,cause:error});}
   }
 
   // 6. History (permanent) + local housekeeping
@@ -351,7 +358,6 @@ async function main() {
       log(`ERROR (${consecutiveFailures} in a row): ${err.message}`);
       heartbeat('error', { error: err.message.slice(0, 200) });
       if (err.fatal || (Number.isFinite(target)&&consecutiveFailures>=3)) { log('Batch stopped after fatal or repeated failure; inspect preserved local files.');process.exitCode=3;break; }
-      if (opts.planOnly && consecutiveFailures>=3)throw new Error('Three consecutive planning failures');
       if (opts.planOnly) continue;
       const wait = Math.min(600, 15 * 2 ** Math.min(consecutiveFailures - 1, 6));
       log(`Retrying in ${wait}s`);
