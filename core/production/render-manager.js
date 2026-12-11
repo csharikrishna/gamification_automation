@@ -274,11 +274,10 @@ async function renderVideo(options = {}) {
     endPipelineInit();
 
     const endBrowserInit = startStage('browser_init');
-    const chromePath = findChrome();
     const startTime = Date.now();
 
     if (!browser) {
-      browser = await createRenderBrowser(chromePath, { handleSignals });
+      browser = await createRenderBrowser(null, { handleSignals });
     }
 
     page = await browser.newPage();
@@ -450,7 +449,7 @@ async function renderVideo(options = {}) {
         totalFrames,
         receivedFrames,
         frameTransport,
-        browserWork:finishData.work,browserJsHeapUsedBytes:browserMetrics?.JSHeapUsedSize??null,
+        browserWork:finishData.work,transportWork:transport.metrics(),browserJsHeapUsedBytes:browserMetrics?.JSHeapUsedSize??null,
         browserJsHeapTotalBytes:browserMetrics?.JSHeapTotalSize??null,
         nodeResourceUsage:process.resourceUsage(),
         audioDirection,
