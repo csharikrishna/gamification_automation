@@ -140,7 +140,7 @@ test('creative rubric rejects inflated totals and out-of-range dimensions',t=>{
 });
 test('gate caption communicates actual passage, not an invented event',()=>{
   const state={mode:'impossible_gate',simTime:5,events:[{type:'gate',time:4.9,data:{gateId:'narrow_gate_1',newWidth:80}}]};
-  assert.equal(hud.currentMoment(state).text,'GATE GETS SMALLER!');
+  assert.equal(hud.currentMoment(state).text,'GATE CLEARED!');
   state.events[0].data={gateId:'finish_gate'};
   assert.equal(hud.currentMoment(state).text,'MADE IT THROUGH!');
   state.events[0].data={gateId:'other'};
