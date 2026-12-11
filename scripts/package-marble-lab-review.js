@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const { createHash } = require('crypto');
+const { spawnSync } = require('child_process');
 const { hashJSON } = require('../games/marble-lab/production/render-evidence');
 const { validateReleaseEvidence } = require('./lib/marble-release-evidence');
 
@@ -133,6 +134,27 @@ function copySupplementalInto(staged, subdir, items) {
   return count;
 }
 
+// Nine distinct decoded frames including the opening and exact final frame.
+// Each cell is a 360x640 mobile-resolution view; no unused grid cells.
+function contactSheetFrames(count) {
+  requireCondition(Number.isInteger(count) && count >= 9, 'Contact sheet requires nine decoded frames');
+  return Array.from({length: 9}, (_, i) => Math.round(i * (count - 1) / 8));
+}
+function generateContactSheet(staged, entry) {
+  const frames = contactSheetFrames(entry.frameCount);
+  const name = path.basename(entry.video, '.mp4') + '.jpg';
+  const output = path.join(staged, 'individual_contact_sheets', name);
+  const filter = 'select=' + frames.map(n => 'eq(n\\,' + n + ')').join('+') +
+    ',scale=360:640,tile=3x3';
+  const result = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-nostdin', '-n',
+    '-i', path.join(staged, entry.video), '-an', '-vf', filter, '-frames:v', '1',
+    '-q:v', '2', output], {encoding: 'utf8', timeout: 180000});
+  requireCondition(result.status === 0 && !result.error && fs.existsSync(output) &&
+    fs.statSync(output).size > 0, 'Contact sheet generation failed: ' + (result.error?.message || result.stderr || entry.video));
+  return {video: entry.video, file: 'individual_contact_sheets/' + name, frameIndices: frames,
+    finalFrame: frames.at(-1), cellResolution: '360x640'};
+}
+
 function parseCliArgs(argv) {
   const positionals = [];
   const options = {};
@@ -166,6 +188,8 @@ function packageReview(destination, evidencePaths, options = {}) {
     return matches[0];
   });
   if(options.experienceReview) for(const {evidence:e} of ordered){
+    if (options.releaseReview) requireCondition(e.validation.lowMotionScan?.verified === true &&
+      Array.isArray(e.validation.lowMotionScan.intervals), 'Missing encoded low-motion diagnostics');
     requireCondition(e.presentation==='cinematic'&&e.validation.blackFrameScan?.verified&&
       e.validation.blackFrameScan.intervals.length===0&&e.frameTransport?.finished&&
       !e.frameTransport.failed&&e.frameTransport.acceptedCount===e.frameCount,'Missing V5 production proof');
@@ -237,13 +261,19 @@ function packageReview(destination, evidencePaths, options = {}) {
         loudnessLufs: e.validation.loudnessLufs,
         truePeakDbtp: e.validation.truePeakDbtp,
         blackIntervals: e.validation.blackFrameScan?.intervals?.length ?? null,
+        lowMotionScan: e.validation.lowMotionScan || null,
         performance: e.performance || null,
         evidence: 'evidence/' + name + '.json'
       });
     });
 
+    const contactSheets = options.releaseReview ? entries.map(e => generateContactSheet(staged, e)) : [];
     const supplementalCounts = {};
     for (const dir of SUPPLEMENTAL_DIRS) {
+      if (options.releaseReview && dir === 'individual_contact_sheets') {
+        supplementalCounts[dir] = contactSheets.length;
+        continue; // Strict review regenerates sheets from the verified videos.
+      }
       let count = 0;
       if (options.artifactsDir) {
         const candidateDir = path.join(options.artifactsDir, dir);
@@ -307,6 +337,7 @@ function packageReview(destination, evidencePaths, options = {}) {
       schemaVersion: 3,
       reviewType: options.releaseReview ? 'V6_RELEASE_REVIEW' : options.experienceReview ? 'V6_EXPERIENCE' : 'V3_TECHNICAL',
       releaseEvidence,
+      contactSheets,
       source,
       entries,
       fileInventory,
@@ -342,4 +373,4 @@ if (require.main === module) {
     process.exitCode = 1;
   }
 }
-module.exports = { validateEvidence, readSample, packageReview, reviewSlots, ALL_ARCHIVE_DIRS };
+module.exports = { validateEvidence, readSample, packageReview, reviewSlots, ALL_ARCHIVE_DIRS, contactSheetFrames };
