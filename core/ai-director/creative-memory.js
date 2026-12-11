@@ -79,6 +79,8 @@ class CreativeMemory{
         const title=normName(r.title),pair=[normName(r.left.name),normName(r.right.name)].sort();
         if(!title||pair.some(n=>!n)){skipped++;continue;}keys={title,pair:pair.join('|')};
       }
+      const existing=r.id?this.byJob('race:'+r.id):null;
+      if(existing){if(existing.status==='qualified')this.transition(existing.id,'qualified','completed',r,r.watchScore);count++;continue;}
       this.add({family:'race',source:'historical',category:r.category,title:r.title,payload:r,keys,status:'completed',
         jobKey:'legacy:'+String(r.id||hash(r)),historical:true});count++;
     }
