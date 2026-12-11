@@ -12,14 +12,18 @@ The flagship game, **[Multiplying Ball Race](games/multiplying-ball-race/README.
 
 ## Quick start
 
-Needs Node 22+, ffmpeg and Chrome/Chromium, or just Docker.
+Needs Node 22+, ffmpeg/ffprobe and Chrome/Chromium, or just Docker. Python 3 is used only for portable review ZIP creation.
+
+Final production handover: **[docs/operations/FINAL_PRODUCTION_HANDOVER.md](docs/operations/FINAL_PRODUCTION_HANDOVER.md)**. The existing unattended factory defaults to Multiplying Ball Race; Marble Lab uses its own strict renderer and local batch command.
 
 ```bash
-npm install
+npm ci
 cp .env.example .env            # set GEMINI_API_KEY (and the Google Drive keys to upload)
 
 npm run produce:plan            # plan 3 videos without rendering — a 1-minute sanity check
-npm run produce:local           # make videos into output/production/ (no upload)
+npm run produce:local -- --count 1  # one existing factory video, no upload
+npm run batch:marble-lab -- --count 3 --seed 10000 --out output/marble-first-batch --plan-only # local qualification
+# Resume the same batch without --plan-only to render qualified candidates. Add --ai on both runs only for optional Gemini direction.
 npm run produce                 # run forever with Drive upload; Ctrl+C finishes the current video
 
 docker compose up -d --build    # the same worker, unattended, on any Linux machine
@@ -78,7 +82,7 @@ data/                   factory memory, git-ignored: history.jsonl, idea-queue.j
 | Game | Folder | Status |
 |---|---|---|
 | Multiplying Ball Race | `games/multiplying-ball-race/` | 🔒 **Locked v1.0.0**, runs the factory |
-| The Marble Lab | `games/marble-lab/` | **Active (V3 + V4)**, 8-mode deterministic Shorts engine ([README](games/marble-lab/README.md), [V4 docs](docs/evolution/MARBLE_LAB_V4_REACTIVE_MACHINES.md)) |
+| The Marble Lab | `games/marble-lab/` | **Active (V6.1; final closure in qualification)**, 8-mode deterministic Shorts engine ([README](games/marble-lab/README.md), [V4 docs](docs/evolution/MARBLE_LAB_V4_REACTIVE_MACHINES.md)) |
 | Mob Multiplier Rush | `games/mob-multiplier-rush/` | Active (manual renders) |
 | Suika Fruit Merge, Knife Hit | `games/suika-game/`, `games/knife-hit/` | Adapted |
 | Canvas Arcade Tetris | `games/canvas-arcade/` | Shelved |
