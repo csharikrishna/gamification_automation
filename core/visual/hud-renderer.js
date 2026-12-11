@@ -45,7 +45,7 @@
   const createMarbleHUD = typeof module === 'object' && module.exports
     ? require('./marble-hud') : root.createMarbleHUD;
   if (!createMarbleHUD) throw new Error('Marble HUD presentation module missing');
-  const { drawMobileMarbleHUD, currentMoment, teamScore, scoreUnit, kineticPose, kineticWords } = createMarbleHUD(clamp);
+  const { drawMobileMarbleHUD, currentMoment, teamScore, scoreUnit, kineticPose, kineticWords, layoutStats } = createMarbleHUD(clamp);
 
   const HUD_THEMES = {
     dark_arcade: {
@@ -834,6 +834,7 @@
   HUDRenderer.marbleScoreUnit = scoreUnit;
   HUDRenderer.kineticPose = kineticPose;
   HUDRenderer.kineticWords = kineticWords;
+  HUDRenderer.typographyStats = layoutStats;
 
   if (typeof window !== 'undefined') {
     window.HUDRenderer = HUDRenderer;
