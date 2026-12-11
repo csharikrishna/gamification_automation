@@ -4,7 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { execSync } = require('child_process');
+const { MediaValidator } = require('../production/media-validator');
 
 class BasePublisher {
   constructor(name = 'base', options = {}) {
@@ -28,12 +28,14 @@ class BasePublisher {
     }
 
     const stat = fs.statSync(absPath);
-    if (stat.size < 1024) {
+    if (!stat.isFile() || stat.size < 1024) {
       return { valid: false, error: `Media file is suspiciously small or empty (${stat.size} bytes): ${absPath}` };
     }
 
-    const fileBuffer = fs.readFileSync(absPath);
-    const sha256 = crypto.createHash('sha256').update(fileBuffer).digest('hex');
+    const hash=crypto.createHash('sha256'),buf=Buffer.allocUnsafe(1024*1024),fd=fs.openSync(absPath,'r');
+    try{let n;while((n=fs.readSync(fd,buf,0,buf.length,null))>0)hash.update(buf.subarray(0,n));}
+    finally{fs.closeSync(fd);}
+    const sha256=hash.digest('hex');
 
     return {
       valid: true,
@@ -48,12 +50,7 @@ class BasePublisher {
    * @param {string} videoPath 
    */
   verifyBitstream(videoPath) {
-    try {
-      execSync(`ffmpeg -v error -i "${videoPath}" -f null -`, { stdio: 'pipe' });
-      return { decodable: true };
-    } catch (err) {
-      return { decodable: false, error: err.stderr ? err.stderr.toString() : err.message };
-    }
+    return MediaValidator.verifyBitstream(videoPath);
   }
 
   /**
