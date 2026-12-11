@@ -286,7 +286,7 @@ async function renderVideo(options = {}) {
     page.on('pageerror', err => console.error('BROWSER PAGE ERROR:', err.message));
     await page.setViewport({ width: 1080, height: 1920, deviceScaleFactor: 1 });
     await page.setCacheEnabled(false);
-    await page.goto(`http://127.0.0.1:${serverPort}/index.html`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`http://127.0.0.1:${serverPort}/render.html`, { waitUntil: 'domcontentloaded' });
     endBrowserInit();
 
     const endFrameStream = startStage('frame_stream');
@@ -301,7 +301,7 @@ async function renderVideo(options = {}) {
       canvas.width = 1080;
       canvas.height = 1920;
       const ctx = canvas.getContext('2d');
-      document.body.appendChild(canvas);
+      // Off-DOM canvas; the production page has no interactive Studio loop.
 
       const simConfigWithTheme = { ...simConfig, theme: renderTheme || simConfig.theme || 'dark_arcade' };
       const game = GameManager.createGame(simConfigWithTheme);
@@ -315,23 +315,31 @@ async function renderVideo(options = {}) {
       const endFrame = startFrame + Math.ceil(clipDurationSec * fps);
 
       let pendingUpload = null;
+      const work={simulationMs:0,drawMs:0,jpegMs:0,backpressureMs:0,jpegBytes:0,maxJpegBytes:0};
 
       for (let f = 0; f < endFrame; f++) {
+        let measuredAt=performance.now();
         if (typeof game.update === 'function') game.update(dt);
         else if (typeof game.step === 'function') game.step(dt);
+        work.simulationMs+=performance.now()-measuredAt;
         if (f >= startFrame) {
+          measuredAt=performance.now();
           game.render(ctx, { theme: simConfigWithTheme.theme });
 
+          work.drawMs+=performance.now()-measuredAt;measuredAt=performance.now();
           const blob = await new Promise(resolve => {
             canvas.toBlob(resolve, 'image/jpeg', jpegQuality || 0.82);
           });
 
+          if(!blob)throw new Error('Canvas JPEG encoding failed');
+          work.jpegMs+=performance.now()-measuredAt;work.jpegBytes+=blob.size;work.maxJpegBytes=Math.max(work.maxJpegBytes,blob.size);
+          measuredAt=performance.now();
           // Enforce bounded backpressure: await previous frame upload before proceeding
           if (pendingUpload) {
             await pendingUpload;
           }
 
-          if (!blob) throw new Error('Canvas JPEG encoding failed');
+          work.backpressureMs+=performance.now()-measuredAt;
           pendingUpload = fetch('/frame', { method: 'POST', headers:{'X-Frame-Index':String(f-startFrame)}, body: blob })
             .then(res=>{if(!res.ok)throw new Error('Frame upload failed: '+res.status);});
           pendingUpload.catch(()=>{});
@@ -345,6 +353,7 @@ async function renderVideo(options = {}) {
       const response=await fetch('/finish',{method:'POST',body:'{}'});
       if(!response.ok)throw new Error('Finish upload failed: '+response.status);
       return {
+        work,
         events: (typeof game.getEvents === 'function' ? game.getEvents() : (game.events || (game.engine && game.engine.events) || [])),
         winner: (typeof game.getResult === 'function' ? game.getResult()?.winner : game.winner) || null
       };
@@ -354,6 +363,8 @@ async function renderVideo(options = {}) {
     if(frameTransport.failed||!frameTransport.finished||frameTransport.acceptedCount!==totalFrames)throw new Error('Incomplete frame sequence');
     const receivedFrames=frameTransport.acceptedCount;
     await ffmpegVideoClosed;
+    const browserMetrics=await page.metrics().catch(()=>null);
+    await page.close();page=null;
     endFrameStream();
 
     const renderTimeSec = ((Date.now() - startTime) / 1000).toFixed(1);
@@ -439,6 +450,9 @@ async function renderVideo(options = {}) {
         totalFrames,
         receivedFrames,
         frameTransport,
+        browserWork:finishData.work,browserJsHeapUsedBytes:browserMetrics?.JSHeapUsedSize??null,
+        browserJsHeapTotalBytes:browserMetrics?.JSHeapTotalSize??null,
+        nodeResourceUsage:process.resourceUsage(),
         audioDirection,
         stages,
         encoder: useNvenc ? 'h264_nvenc' : 'libx264',
