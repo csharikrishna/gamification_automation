@@ -55,7 +55,7 @@ test('local batch qualifies once, reuses browser, resumes by checksum and never 
   const spec=o=>({mode:o.mode,seed:o.seed,openingHook:{style:o.hook,headline:'TEST RACE'},rules:{courseLayout:o.experience,arenaRevision:4,
     winCondition:'most_laps',targetDurationSeconds:14},competitors:[{id:'left',initialCount:1,radius:14,mass:1,speedMultiplier:1,abilities:['multiply_on_hit']},
     {id:'right',initialCount:30,radius:8,mass:.8,speedMultiplier:1.6,abilities:['speed_boost']}]});
-  const deps={dataDir:path.join(root,'memory'),sourceIdentity:()=>source,qualify:async(o)=>{qualified++;return{recommendedSeed:o.seed,
+  const deps={dataDir:path.join(root,'memory'),loadTrendSnapshot:async()=>null,sourceIdentity:()=>source,qualify:async(o)=>{qualified++;return{recommendedSeed:o.seed,
     candidates:[{seed:o.seed,passed:true,heuristicScore:80,winnerId:'left',conceptSpec:spec(o),metrics:{marginRatio:.1}}]};},
     browserApi:{createRenderBrowser:async()=>{launches++;return{connected:true};},closeRenderBrowser:async b=>{if(b)closes++;}},
     renderer:{parseArgs:args=>({mode:args[1],experience:args[3],hook:args[7]}),runMarbleLabRender:async o=>{
@@ -72,6 +72,9 @@ test('local batch qualifies once, reuses browser, resumes by checksum and never 
   await runBatch(o,deps);assert.equal(qualified,2);assert.equal(renders,0);
   o.planOnly=false;const done=await runBatch(o,deps);assert.ok(done.jobs.every(j=>j.status==='completed'));
   assert.equal(launches,1);assert.equal(closes,1);assert.equal(renders,2);
+  const index=JSON.parse(fs.readFileSync(path.join(root,'marble_batch_index.json'),'utf8'));
+  assert.equal(index.videos,2);assert.ok(index.entries.every(e=>e.youtube.title&&e.instagram.caption&&e.attention.actualRetention===null));
+  assert.ok(fs.readFileSync(path.join(root,'marble_batch_index.csv'),'utf8').includes('youtube_hashtags'));
   await runBatch(o,deps);assert.equal(renders,2);assert.equal(qualified,2);
   const saved=JSON.parse(fs.readFileSync(path.join(root,'batch.json'),'utf8'));
   saved.jobs[1].status='qualified';fs.writeFileSync(path.join(root,'batch.json'),JSON.stringify(saved));
