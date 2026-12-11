@@ -13,6 +13,8 @@
 
 const fs = require('fs');
 const path = require('path');
+const {createCopy,MODE_RULES}=require('./publishing-direction');
+const {scoreCandidate}=require('../../games/marble-lab/production/candidate-selector');
 
 const BRANDING_FILE = process.env.BRANDING_FILE || path.resolve(__dirname, '../../config/branding.json');
 
@@ -26,10 +28,11 @@ const uniq = (a) => [...new Set(a.filter(t => t && t.length > 2))];
 const stripTags = (s) => String(s || '').replace(/(^|\s)#[\p{L}\p{N}_]+/gu, ' ').replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
 const clip = (s, n) => (s.length <= n ? s : s.slice(0, n - 1).replace(/\s+\S*$/, '') + '…');
 
-function buildPostKit({ id, plan, policy = {}, branding = loadBranding() }) {
+function buildPostKit({ id, plan, policy = {}, branding = loadBranding(), trend=null, audio=null }) {
   const c = plan.concept;
   const r = plan.record;
-  const m = c.meta || {};
+  const generated=c.publishingDirection?createCopy({left:{name:r.left.name,count:r.left.start},right:{name:r.right.name,count:r.right.start},mode:'race',rule:'Gates add or multiply actual marbles. First team through every gate wins.',direction:c.publishingDirection,trend}):null;
+  const m = generated || c.meta || {};
   const b = branding.hashtags || {};
   const channel = branding.channelName || '';
   const handle = branding.channelHandle || '';
@@ -43,7 +46,7 @@ function buildPostKit({ id, plan, policy = {}, branding = loadBranding() }) {
   const follow = branding.followLine || (handle ? `Follow ${handle} for a new race every day.` : 'Follow for a new race every day.');
 
   // YouTube: #shorts once in the title; the first 3 hashtags in the description show above the title
-  const ytTags = uniq(['#shorts', ...ideaTags.slice(0, 4), ...(b.always || []).map(tag), ...(b.youtube || []).map(tag)]).slice(0, 8);
+  const ytTags = uniq(['#shorts', ...ideaTags.slice(0, 5), ...(b.always || []).map(tag), ...(b.youtube || []).map(tag)]).slice(0, 8);
   const ytTitle = clip(String(m.youtubeTitle || c.title).replace(/#shorts/ig, '').replace(/\s+/g, ' ').trim(), 90) + ' #shorts';
   const ytDescription = [
     story,
@@ -60,7 +63,7 @@ function buildPostKit({ id, plan, policy = {}, branding = loadBranding() }) {
   }
 
   // Instagram: 3–5 focused hashtags read better than a wall; no #shorts
-  const igTags = uniq([...ideaTags.slice(0, 3), ...(b.always || []).map(tag), ...(b.instagram || []).map(tag)]).slice(0, 5);
+  const igTags = uniq([...ideaTags.slice(0, generated?5:3), ...(b.always || []).map(tag), ...(b.instagram || []).map(tag)]).slice(0, 5);
   const igCaption = [
     clip(story || c.title, 300),
     series,
@@ -79,6 +82,9 @@ function buildPostKit({ id, plan, policy = {}, branding = loadBranding() }) {
     series: r.series || null,
     realPeople: !!r.realPeople,
     watchScore: r.watchScore,
+    attention:{score:r.watchScore??null,method:'simulation_watch_score',leadChanges:r.leadChanges??null,finishSeconds:r.finishTime??null,actualRetention:null},
+    publishing:generated?.publishing||{captionStyle:'manual_or_legacy',trendStatus:'not_verified',trendEvidence:[]},
+    metadataSource:generated?(c.source==='gemini'?'gemini_directed':'procedural'):'manual_or_legacy',audio,
     durationSeconds: plan.config.durationSeconds,
     coverFrameSeconds: 0.6,          // the opening VS/question card: use as the Reels cover / thumbnail frame
     youtube: {
@@ -120,4 +126,21 @@ function postKitText(kit) {
   ].join('\n\n').replace(/\n{3,}/g, '\n\n') + '\n';
 }
 
-module.exports = { buildPostKit, postKitText, loadBranding, stripTags };
+function buildMarblePostKit({id,evidence,direction,trend=null,metadataSource='procedural',branding=loadBranding(),policy={}}){
+  const c=evidence.conceptSpec,teams=c.competitors,mode=evidence.experience==='factory_run'?'factory_run':c.mode;
+  const left={name:teams[0].label||teams[0].id,count:teams[0].initialCount},right={name:teams[1].label||teams[1].id,count:teams[1].initialCount};
+  const copy=createCopy({left,right,mode,rule:MODE_RULES[mode],direction,trend});
+  const metrics=evidence.qualityReport?.metrics||{};
+  const score=scoreCandidate(evidence.qualityReport);
+  const winner=teams.find(t=>t.id===evidence.result.winnerId);
+  if(!winner)throw new Error('Publishing metadata requires verified winner');
+  const kit=buildPostKit({id,plan:{concept:{title:c.openingHook.headline,meta:copy},record:{game:'marble_lab',left,right,
+    watchScore:score,realPeople:false,winner:{name:winner.label||winner.id,side:winner.id}},config:{durationSeconds:evidence.frameCount/evidence.fps}},policy,branding});
+  kit.publishing=copy.publishing;kit.metadataSource=metadataSource;
+  kit.attention={score,method:'simulation_candidate_heuristic',firstPayoffSeconds:metrics.firstPayoffSeconds??null,
+    longestGapSeconds:metrics.longestGapSeconds??null,marginRatio:metrics.marginRatio??null,leadChanges:metrics.leadChanges??null,actualRetention:null};
+  kit.coverFrameSeconds=Number.isFinite(evidence.timeline?.coverFrameSeconds)?evidence.timeline.coverFrameSeconds:.6;
+  kit.audio=evidence.audioDirection||{musicPolicy:evidence.musicPolicy||'unknown'};
+  return kit;
+}
+module.exports = { buildPostKit, buildMarblePostKit, postKitText, loadBranding, stripTags };
