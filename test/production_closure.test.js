@@ -75,3 +75,13 @@ test('local batch qualifies once, reuses browser, resumes by checksum and never 
   fs.writeFileSync(path.join(root,done.jobs[0].directory,done.jobs[0].video),'tampered');
   await assert.rejects(runBatch(o,deps),/evidence mismatch/);
 });
+
+test('history append survives a torn final JSON line',t=>{
+  const {IdeaHistory}=require('../core/ai-director/idea-history');
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'torn-history-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const h=new IdeaHistory(root);h.append({id:'first'});
+  fs.appendFileSync(h.historyFile,'{"id":');
+  h.append({id:'next'});
+  assert.deepEqual(new IdeaHistory(root).all().map(r=>r.id),['first','next']);
+});
