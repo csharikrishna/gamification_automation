@@ -1,11 +1,12 @@
 'use strict';
-// Assemble a portable, verified V3 review directory from actual render evidence.
+// Assemble a portable technical or release review directory from actual render evidence.
 // Usage: node scripts/package-marble-lab-review.js DEST EVIDENCE1 ... EVIDENCE5 [--artifacts-dir DIR] [--strict-v3]
 // Archive the resulting directory using your operating system's ZIP tool.
 const fs = require('fs');
 const path = require('path');
 const { createHash } = require('crypto');
 const { hashJSON } = require('../games/marble-lab/production/render-evidence');
+const { validateReleaseEvidence } = require('./lib/marble-release-evidence');
 
 const MODES = ['multiplication_vs_speed', 'giant_vs_swarm', 'gravity_vs_chaos', 'last_marble_standing', 'comeback_machine'];
 const EXPERIENCE_MODES = [...MODES, 'impossible_gate', 'split_vs_shield'];
@@ -141,6 +142,8 @@ function parseCliArgs(argv) {
     else if (a === '--audio-audit' && argv[i + 1]) options.audioAuditPath = path.resolve(argv[++i]);
     else if (a === '--strict-v3') options.requireCompleteV3 = true;
     else if (a === '--experience-review') { options.experienceReview = true; options.requireCompleteV3 = true; }
+    else if (a === '--release-review') { options.releaseReview = true; options.experienceReview = true; options.requireCompleteV3 = true; }
+    else if (a.startsWith('--')) throw new Error('Unknown or incomplete option: ' + a);
     else positionals.push(a);
   }
   return { destination: positionals[0], inputs: positionals.slice(1), options };
@@ -153,6 +156,7 @@ function reviewSlots(experienceReview = false) {
   return slots;
 }
 function packageReview(destination, evidencePaths, options = {}) {
+  if (options.releaseReview) options = { ...options, experienceReview: true, requireCompleteV3: true };
   const slots=reviewSlots(options.experienceReview);
   requireCondition(Array.isArray(evidencePaths)&&evidencePaths.length===slots.length,'Expected '+slots.length+' evidence files');
   const samples=evidencePaths.map(readSample);
@@ -290,6 +294,9 @@ function packageReview(destination, evidencePaths, options = {}) {
       requireCondition(hasAudioAudit, 'Missing code_review/AUDIO_AUDIT.md');
     }
 
+    const releaseEvidence = options.releaseReview
+      ? validateReleaseEvidence(staged, entries, source)
+      : { status: 'TECHNICAL_REVIEW_ONLY', manualReviewRequired: true };
     const fileInventory=[];
     for (const dir of ALL_ARCHIVE_DIRS) for(const name of fs.readdirSync(path.join(staged,dir)).sort()){
       const file=path.join(staged,dir,name);
@@ -298,16 +305,20 @@ function packageReview(destination, evidencePaths, options = {}) {
     }
     json('REVIEW_MANIFEST.json', {
       schemaVersion: 3,
-      reviewType: options.experienceReview ? 'V6_EXPERIENCE' : 'V3_TECHNICAL',
+      reviewType: options.releaseReview ? 'V6_RELEASE_REVIEW' : options.experienceReview ? 'V6_EXPERIENCE' : 'V3_TECHNICAL',
+      releaseEvidence,
       source,
       entries,
       fileInventory,
       directories: ALL_ARCHIVE_DIRS,
       supplementalArtifacts: { ...supplementalCounts, hasAudioAudit },
       visualReview: completeV3 ? 'PENDING_HUMAN_INSPECTION' : 'NOT_CERTIFIED',
-      notes: completeV3
-        ? 'Complete V3 technical & diagnostic archive. Inspect contact sheets and playback before final sign-off.'
-        : 'Technical evidence only. Add contact sheets, seed qualification, benchmarks, test logs, and code_review/AUDIO_AUDIT.md before final ZIP delivery.'
+      notes: options.releaseReview
+        ? 'Release evidence checks passed. Independent audiovisual and semantic review still required; this is not production certification.'
+        : options.experienceReview
+          ? 'V6 technical & diagnostic archive only. Use --release-review for the stricter release evidence contract.'
+          : completeV3 ? 'V3 technical & diagnostic archive. Human review remains required.'
+            : 'Technical evidence only. Supplemental artifacts are incomplete.'
     });
     fs.writeFileSync(
       path.join(staged, 'README.md'),
@@ -324,7 +335,7 @@ function packageReview(destination, evidencePaths, options = {}) {
 if (require.main === module) {
   try {
     const { destination, inputs, options } = parseCliArgs(process.argv.slice(2));
-    if (!destination) throw new Error('Usage: package-marble-lab-review.js DEST EVIDENCE1 ... EVIDENCE5 [--artifacts-dir DIR] [--strict-v3]');
+    if (!destination) throw new Error('Usage: package-marble-lab-review.js DEST EVIDENCE... [--artifacts-dir DIR] [--strict-v3 | --experience-review | --release-review]');
     console.log('Packaged ' + packageReview(destination, inputs, options).length + ' verified samples');
   } catch (error) {
     console.error(error.message);
