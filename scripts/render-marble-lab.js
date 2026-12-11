@@ -283,6 +283,7 @@ async function runMarbleLabRender(options = {}) {
   const ownsBrowser=!opts.browser;
   let page = null;
   let server = null;
+  const sampler=require('../core/production/resource-profiler').startResourceSampler();
 
   try {
     ffmpegProc = spawn('ffmpeg', [
@@ -490,11 +491,12 @@ async function runMarbleLabRender(options = {}) {
     const finalIdentity = sourceIdentity(path.resolve(__dirname, '..'));
     if (JSON.stringify(identity) !== JSON.stringify(finalIdentity)) throw new Error('Source changed during render');
     const completedAt=performance.now();
+    const resourceProfile=await sampler.stop();
     const performanceReport={totalMs:completedAt-started,renderMs:completedAt-renderStarted,
       stages:{planningMs:renderStarted-started,browserSetupMs:browserReadyAt-renderStarted,browserWorkMs:browserFinishedAt-browserReadyAt,
         encoderDrainMs:encodedAt-browserFinishedAt,postEncodeAudioMuxMs:muxedAt-encodedAt,validationAndEvidenceMs:completedAt-muxedAt},
       browserWork:browserProof.work,transportWork:transport.metrics(),browserJsHeapUsedBytes:browserMetrics?.JSHeapUsedSize??null,browserJsHeapTotalBytes:browserMetrics?.JSHeapTotalSize??null,
-      nodeResourceUsage:process.resourceUsage(),
+      nodeResourceUsage:process.resourceUsage(),resourceProfile,
       frames:totalOutputFrames,framesPerSecond:totalOutputFrames/Math.max(0.001,(performance.now()-renderStarted)/1000),
       nodeRssBytes:process.memoryUsage().rss, nodeHeapUsedBytes:process.memoryUsage().heapUsed,
       encoder:useNvenc?'h264_nvenc':'libx264', scope:'Browser JS heap snapshot excludes GPU/native buffers; Node RSS/end heap and cumulative process resourceUsage are not system peak; draw timings measure JS submission; stages overlap encoder work'};
@@ -524,6 +526,7 @@ async function runMarbleLabRender(options = {}) {
     console.log(`✅ Render & validation passed: ${finalMp4Path} (${validation.fileSizeMb} MB)`);
     return { mp4Path: finalMp4Path, timelinePath, reportPath, evidencePath, validation, timeline };
   } finally {
+    await sampler.stop();
     if (ffmpegProc && ffmpegProc.exitCode === null && ffmpegProc.signalCode === null) {
       try { ffmpegProc.stdin.destroy(); } catch (e) {}
       try { ffmpegProc.kill('SIGKILL'); } catch (e) {}
