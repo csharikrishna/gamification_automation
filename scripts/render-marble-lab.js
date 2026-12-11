@@ -493,7 +493,7 @@ async function runMarbleLabRender(options = {}) {
     const performanceReport={totalMs:completedAt-started,renderMs:completedAt-renderStarted,
       stages:{planningMs:renderStarted-started,browserSetupMs:browserReadyAt-renderStarted,browserWorkMs:browserFinishedAt-browserReadyAt,
         encoderDrainMs:encodedAt-browserFinishedAt,postEncodeAudioMuxMs:muxedAt-encodedAt,validationAndEvidenceMs:completedAt-muxedAt},
-      browserWork:browserProof.work,browserJsHeapUsedBytes:browserMetrics?.JSHeapUsedSize??null,browserJsHeapTotalBytes:browserMetrics?.JSHeapTotalSize??null,
+      browserWork:browserProof.work,transportWork:transport.metrics(),browserJsHeapUsedBytes:browserMetrics?.JSHeapUsedSize??null,browserJsHeapTotalBytes:browserMetrics?.JSHeapTotalSize??null,
       nodeResourceUsage:process.resourceUsage(),
       frames:totalOutputFrames,framesPerSecond:totalOutputFrames/Math.max(0.001,(performance.now()-renderStarted)/1000),
       nodeRssBytes:process.memoryUsage().rss, nodeHeapUsedBytes:process.memoryUsage().heapUsed,
