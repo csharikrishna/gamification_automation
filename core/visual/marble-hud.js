@@ -49,6 +49,11 @@
         gravity_shift: [e.data?.gy < 0 ? 'GRAVITY FLIPS!' : 'GRAVITY SHIFTS', 6],
         elimination: ['OUT!', 2], lead: ['LEAD CHANGE!', 5]
       };
+      if (state.mode === 'comeback_machine' && e.type === 'comeback_trigger' &&
+          Number.isInteger(e.data?.reinforcements) && e.data.reinforcements > 0)
+        table.comeback_trigger = ['+' + e.data.reinforcements + ' BALLS!', 10];
+      if (state.mode === 'split_vs_shield' && e.type === 'shield_block')
+        table.shield_block = ['SHIELD BLOCK!', 6];
       if (state.mode === 'impossible_gate' && e.type === 'gate' &&
           typeof e.data?.gateId === 'string' && e.data.gateId.startsWith('narrow_gate_') &&
           Number.isFinite(e.data.newWidth)) table.gate = ['GATE CLEARED!', 5];
@@ -171,6 +176,9 @@
       gap=Math.max(4,font*0.22);total=widths.reduce((a,b)=>a+b,0)+gap*(words.length-1);
       if(total<=width||font<=minFont)break;font-=2;
     }while(font>minFont);
+    // Keep unusually long hooks inside the safe text width even at minimum font size.
+    const fit=Math.min(1,width/Math.max(1,total));
+    widths=widths.map(n=>n*fit);gap*=fit;total*=fit;
     let px=x-total/2;
     const vsIndex=words.findIndex(w=>w.toLowerCase()==='vs');
     words.forEach((word,i)=>{
