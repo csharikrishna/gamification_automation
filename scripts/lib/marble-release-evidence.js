@@ -44,6 +44,11 @@ function validateReleaseEvidence(root, entries, source) {
     need(c.log === id + '.log', 'wrong log name ' + id);
     checkHash(root, 'test_results', c.log, c.sha256);
   }
+  checkHash(root, 'code_review', 'component-audit.json', run.componentAuditSha256);
+  const audit = json(root, 'code_review', 'component-audit.json');
+  need(Array.isArray(audit.modules) && audit.modules.length > 0 &&
+    Array.isArray(audit.oversized) && Array.isArray(audit.unreachableFromKnownRoots),
+    'invalid component inventory');
   const comparisons = json(root, 'before_after', 'flagship-comparisons.json');
   need(Array.isArray(comparisons) && comparisons.length === FLAGSHIPS.length, 'three flagship comparisons required');
   for (const mode of FLAGSHIPS) {
