@@ -52,7 +52,11 @@ test('local batch qualifies once, reuses browser, resumes by checksum and never 
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const source={commit:'a'.repeat(40),tree:'b'.repeat(40),dirty:false};
   let qualified=0,renders=0,launches=0,closes=0;
-  const deps={sourceIdentity:()=>source,qualify:async(o)=>{qualified++;return{recommendedSeed:o.seed};},
+  const spec=o=>({mode:o.mode,seed:o.seed,openingHook:{style:o.hook,headline:'TEST RACE'},rules:{courseLayout:o.experience,arenaRevision:4,
+    winCondition:'most_laps',targetDurationSeconds:14},competitors:[{id:'left',initialCount:1,radius:14,mass:1,speedMultiplier:1,abilities:['multiply_on_hit']},
+    {id:'right',initialCount:30,radius:8,mass:.8,speedMultiplier:1.6,abilities:['speed_boost']}]});
+  const deps={dataDir:path.join(root,'memory'),sourceIdentity:()=>source,qualify:async(o)=>{qualified++;return{recommendedSeed:o.seed,
+    candidates:[{seed:o.seed,passed:true,heuristicScore:80,winnerId:'left',conceptSpec:spec(o),metrics:{marginRatio:.1}}]};},
     browserApi:{createRenderBrowser:async()=>{launches++;return{connected:true};},closeRenderBrowser:async b=>{if(b)closes++;}},
     renderer:{parseArgs:args=>({mode:args[1],experience:args[3],hook:args[7]}),runMarbleLabRender:async o=>{
       renders++;fs.mkdirSync(o.out,{recursive:true});
@@ -61,7 +65,7 @@ test('local batch qualifies once, reuses browser, resumes by checksum and never 
       const validation={valid:true,bitstreamVerified:true,width:1080,height:1920,exactFrameCount:10,blackFrameScan:{verified:true,intervals:[]},
         hasAudio:true,truePeakDbtp:-2,sha256:hash,filePath:'video.mp4'};
       fs.writeFileSync(evidencePath,JSON.stringify({source,seed:o.seed,mode:o.mode,experience:o.experience,fps:60,frameCount:10,
-        conceptSpec:{seed:o.seed,openingHook:{style:o.hook}},events:[],eventHash:hashJSON([]),browserEventHash:hashJSON([]),competitionTrace:[],traceHash:hashJSON([]),browserTraceHash:hashJSON([]),result:{isFinished:true,winnerId:'left',isDraw:false},qualityReport:{passed:true,issues:[]},frameTransport:{finished:true,failed:false,acceptedCount:10},validation}));
+        conceptSpec:spec(o),events:[],eventHash:hashJSON([]),browserEventHash:hashJSON([]),competitionTrace:[],traceHash:hashJSON([]),browserTraceHash:hashJSON([]),result:{isFinished:true,winnerId:'left',isDraw:false},qualityReport:{passed:true,issues:[]},frameTransport:{finished:true,failed:false,acceptedCount:10},validation}));
       return{mp4Path,evidencePath,validation};
     }}};
   const o=parseArgs(['--count','2','--out',root,'--plan-only']);
