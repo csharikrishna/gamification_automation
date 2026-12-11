@@ -247,8 +247,9 @@ async function makeOne(state, job, drive, batch,localIndex) {
   const trend=await loadTrendSnapshot({dataDir:history.dir}).catch(()=>null);
   const kit = buildPostKit({ id, plan, policy: policyMod.loadPolicy(),trend,
     audio:{...(rr.telemetry.audioDirection||{}),integratedLufs:qc.loudnessLufs,truePeakDbtp:qc.truePeakDbtp} });
-  const meta = Object.assign({ id, createdAt: new Date().toISOString(), game: r.game, durationSeconds: plan.config.durationSeconds }, plan.meta, {
+  const meta = Object.assign({ id, createdAt: new Date().toISOString(), game: r.game, durationSeconds: qc.seconds }, plan.meta, {
     caption: kit.instagram.caption,
+    youtubeTitle:kit.youtube.title,description:kit.youtube.description,hashtags:kit.youtube.hashtags,tags:kit.youtube.tags,pinnedComment:kit.youtube.pinnedComment,
     post: kit,
     batch: batch ? batch.name : null,
     result: { winner: r.winner.name, side: r.winner.side, finishTime: r.finishTime, leadChanges: r.leadChanges },
