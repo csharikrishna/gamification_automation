@@ -215,6 +215,7 @@ async function runMarbleLabRender(options = {}) {
   const editorial = new EditorialEngine();
   const timeline = editorial.buildTimeline(conceptSpec, events, narrativePlan, {
     totalSimSeconds: simDuration,
+    competitionTrace,
     durationProfile: opts.profile,
     // Both presentation profiles share the same ending for controlled A/B.
     enableLoopTransition: false
