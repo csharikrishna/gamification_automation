@@ -173,9 +173,14 @@
     const ease=1-Math.pow(1-enter,3);
     const pulse=t<.42?Math.sin(Math.PI*clamp(t/.42,0,1))*(1-enter*.65):0;
     const impact=['impact','unlock','clone','winner','opening'].includes(kind);
-    return {alpha:.82+.18*ease,scale:.90+.10*ease+(impact?.09*pulse:0),
-      offset:(kind==='flip'?-6:8)*(1-ease),rotation:kind==='flip'?-.045*(1-ease):0,
-      skew:kind==='speed'?.10*(1-ease):0,energy:t<.42?(1-t/.42):0};
+    const pose={alpha:.82+.18*ease,scale:.90+.10*ease+(impact?.09*pulse:0),
+      offset:(kind==='flip'?-6:8)*(1-ease)};
+    // Keep the existing public normal-pose contract for compatibility.
+    if(kind!=='normal'){
+      pose.rotation=kind==='flip'?-.045*(1-ease):0;
+      pose.skew=kind==='speed'?.10*(1-ease):0;
+    }
+    return pose;
   }
   function scorePopPose(age){
     const t=clamp(Number.isFinite(age)?age:1,0,1);
