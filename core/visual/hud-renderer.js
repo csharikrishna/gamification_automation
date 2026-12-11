@@ -94,6 +94,7 @@
       this._animatedCounts = new Map();
       this._animatedHps = new Map();
       this._marbleScoreMotion = new Map();
+      this._marblePopulationMotion = new Map();
       this._marbleMoment = null;
       this._marbleStageMotion = null;
       this._marbleLastVideoTime = -1;
@@ -116,7 +117,7 @@
     reset() {
       this._animatedCounts.clear();
       this._animatedHps.clear();
-      this._marbleScoreMotion.clear();this._marbleMoment=null;this._marbleStageMotion=null;this._marbleLastVideoTime=-1;
+      this._marbleScoreMotion.clear();this._marblePopulationMotion.clear();this._marbleMoment=null;this._marbleStageMotion=null;this._marbleLastVideoTime=-1;
     }
 
     _getSmoothValue(map, key, target, dt) {
@@ -191,19 +192,28 @@
       const concept = simState.concept || {};
       if (Array.isArray(simState.teams) && simState.winCondition && simState.arenaRevision === 4) {
         const vt=opts.videoTime ?? t;
-        if(vt<this._marbleLastVideoTime){this._marbleScoreMotion.clear();this._marbleMoment=null;this._marbleStageMotion=null;}
+        if(vt<this._marbleLastVideoTime){this._marbleScoreMotion.clear();this._marblePopulationMotion.clear();this._marbleMoment=null;this._marbleStageMotion=null;}
         this._marbleLastVideoTime=vt;
         const stageId=opts.layout?.stageId||null;
         if(stageId&&(!this._marbleStageMotion||this._marbleStageMotion.stageId!==stageId)){
           this._marbleStageMotion={stageId,at:vt};
         }
         const stageAge=this._marbleStageMotion?Math.max(0,vt-this._marbleStageMotion.at):1;
-        const scoreMotion={};
+        const scoreMotion={},populationMotion={};
+        const motionAge=(map,id,value)=>{
+          const prev=map.get(id);
+          if(!prev){map.set(id,{value,at:vt-1});return 1;}
+          if(prev.value!==value){
+            prev.value=value;
+            // Keep exact score text; coalesce dense changes instead of permanently re-popping.
+            if(vt-prev.at>=.28)prev.at=vt;
+          }
+          return Math.max(0,vt-prev.at);
+        };
         for(const team of simState.teams){
-          const val=teamScore(simState,team);
-          const prev=this._marbleScoreMotion.get(team.id);
-          if(!prev||prev.value!==val)this._marbleScoreMotion.set(team.id,{value:val,at:vt});
-          scoreMotion[team.id]=vt-this._marbleScoreMotion.get(team.id).at;
+          const raw=teamScore(simState,team),val=Number.isFinite(raw)?Math.round(raw*10)/10:raw;
+          scoreMotion[team.id]=motionAge(this._marbleScoreMotion,team.id,val);
+          populationMotion[team.id]=motionAge(this._marblePopulationMotion,team.id,team.activeCount);
         }
         const moment=currentMoment(simState);
         // Do not restart the same animation on every impact in a dense swarm.
@@ -216,7 +226,7 @@
         const held=this._marbleMoment&&vt-this._marbleMoment.at<=1.05?
           {...this._marbleMoment,age:vt-this._marbleMoment.at}:null;
         drawMobileMarbleHUD(ctx,simState,w,h,vt,opts.theme || 'dark_arcade',
-          {...opts,scoreMotion,heldMoment:held,stageAge});
+          {...opts,scoreMotion,populationMotion,heldMoment:held,stageAge});
         return;
       }
       if (Array.isArray(simState.teams) && simState.winCondition) {
