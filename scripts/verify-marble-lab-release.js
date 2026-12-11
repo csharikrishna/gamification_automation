@@ -42,11 +42,12 @@ function verify(destination) {
     console.log(id + ': ' + (check.exitCode === 0 && !check.signal && !check.error ? 'PASS' : 'FAIL'));
     if (id === 'install' && check.exitCode !== 0) break;
   }
+  report.componentAuditSha256 = fs.existsSync(auditFile) && fs.statSync(auditFile).isFile() ? sha256(auditFile) : null;
   report.cleanEnd = git('rev-parse', 'HEAD') === sourceCommit &&
     git('rev-parse', 'HEAD^{tree}') === sourceTree && !git('status', '--porcelain', '--untracked-files=normal');
   report.finishedAt = new Date().toISOString();
   fs.writeFileSync(path.join(logDir, 'native-verification.json'), JSON.stringify(report, null, 2) + '\n', { flag: 'wx' });
-  return report.cleanEnd && report.checks.length === CHECKS.length &&
+  return report.cleanEnd && !!report.componentAuditSha256 && report.checks.length === CHECKS.length &&
     report.checks.every(c => c.exitCode === 0 && !c.signal && !c.error);
 }
 if (require.main === module) {
