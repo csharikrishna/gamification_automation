@@ -73,3 +73,18 @@ test('bounded transport handles split buffers and reports exact accepted bytes w
   assert.equal(response.status,422);assert.equal(rejected.stats().failed,true);
   bad.destroy();
 });
+
+test('resource sampler distinguishes system CPU and unavailable GPU counters',async()=>{
+  const {cpuPercent,parseGpuSamples,startResourceSampler}=require('../core/production/resource-profiler');
+  assert.equal(cpuPercent({total:100,idle:50},{total:200,idle:75}),75);
+  assert.equal(cpuPercent({total:100,idle:50},{total:100,idle:50}),null);
+  assert.deepEqual(parseGpuSamples('0, 22, 14, 1024, 4096\n1, 10, [N/A], 500, 8192'),[
+    {index:0,gpuPercent:22,encoderPercent:14,usedMiB:1024,totalMiB:4096},
+    {index:1,gpuPercent:10,encoderPercent:null,usedMiB:500,totalMiB:8192}]);
+  assert.equal(await startResourceSampler({enabled:false}).stop(),null);
+  const sampler=startResourceSampler({enabled:true,queryGpu:async()=>[{index:0,gpuPercent:22,encoderPercent:14,usedMiB:1024,totalMiB:4096}]});
+  const report=await sampler.stop();
+  assert.ok(report.samples>=1&&report.gpuSamples>=1);
+  assert.equal(report.gpus[0].maxUsedMiB,1024);
+  assert.deepEqual(await sampler.stop(),report);
+});
