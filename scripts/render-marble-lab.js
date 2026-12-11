@@ -273,7 +273,8 @@ async function runMarbleLabRender(options = {}) {
     : ['-c:v', 'libx264', '-preset', 'medium', '-tune', 'animation', '-crf', '20', '-maxrate', '12M', '-bufsize', '24M', '-profile:v', 'high', '-level', '4.2', '-g', gop];
 
   let ffmpegProc = null;
-  let browser = null;
+  let browser = opts.browser || null;
+  const ownsBrowser=!opts.browser;
   let page = null;
   let server = null;
 
@@ -320,7 +321,7 @@ async function runMarbleLabRender(options = {}) {
     server = srv.server;
 
     console.log(`[5/6] Rendering ${totalOutputFrames} frames (${OUTPUT_WIDTH}x${OUTPUT_HEIGHT} @ ${fps}fps) in Headless Chrome...`);
-    browser = await createRenderBrowser();
+    if(!browser)browser = await createRenderBrowser();
     page = await browser.newPage();
     page.on('pageerror', err => console.error('BROWSER PAGE ERROR:', err.message));
     await page.setViewport({ width: OUTPUT_WIDTH, height: OUTPUT_HEIGHT, deviceScaleFactor: 1 });
@@ -401,6 +402,7 @@ async function runMarbleLabRender(options = {}) {
         pendingUpload = fetch('/frame', { method: 'POST', headers: {'X-Frame-Index':String(f)}, body: blob }).then(response => {
           if (!response.ok) throw new Error('Frame upload failed: ' + response.status);
         });
+        pendingUpload.catch(()=>{});
       }
 
       if (pendingUpload) await pendingUpload;
@@ -508,7 +510,7 @@ async function runMarbleLabRender(options = {}) {
       });
     }
     if (page && !page.isClosed()) { try { await page.close(); } catch (e) {} }
-    await closeRenderBrowser(browser);
+    if(ownsBrowser)await closeRenderBrowser(browser);
     if (server) {
       try {
         if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
