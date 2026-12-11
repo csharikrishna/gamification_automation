@@ -89,7 +89,7 @@ class CreativeMemory{
   queued(family){return this.db.prepare("SELECT count(*) AS n FROM ideas WHERE family=? AND status='queued'").get(family).n;}
   claim(family,jobKey){
     return this.transaction(()=>{
-      const row=this.db.prepare("SELECT * FROM ideas WHERE family=? AND status='queued' ORDER BY CASE source WHEN 'manual' THEN 0 WHEN 'gemini' THEN 1 ELSE 2 END,id LIMIT 1").get(family);
+      const row=this.db.prepare("SELECT * FROM ideas WHERE family=? AND status='queued' ORDER BY CASE source WHEN 'manual' THEN 0 ELSE 1 END, (SELECT count(*) FROM (SELECT category FROM ideas WHERE family=? AND status IN ('claimed','qualified','completed','preview') ORDER BY updated_at DESC LIMIT 30) recent WHERE recent.category=ideas.category), CASE source WHEN 'gemini' THEN 0 ELSE 1 END,id LIMIT 1").get(family,family);
       if(!row)return null;
       this.db.prepare("UPDATE ideas SET status='claimed',job_key=?,updated_at=? WHERE id=?").run(jobKey,Date.now(),row.id);
       return {...row,status:'claimed',payload:JSON.parse(row.payload),job_key:jobKey};
@@ -107,6 +107,9 @@ class CreativeMemory{
   recent(family,limit=40){return this.db.prepare('SELECT title,category,status FROM ideas WHERE family=? ORDER BY id DESC LIMIT ?').all(family,Math.max(1,Math.min(100,limit)));}
   categoryCounts(family){return this.db.prepare('SELECT category,count(*) AS n FROM ideas WHERE family=? GROUP BY category ORDER BY n,category').all(family);}
   stats(){return {ideas:this.db.prepare('SELECT family,status,count(*) AS n FROM ideas GROUP BY family,status').all(),api:this.db.prepare('SELECT day,requests FROM daily_api ORDER BY day DESC LIMIT 7').all()};}
+  apiRemaining(max,day=new Date().toISOString().slice(0,10)){
+    return Math.max(0,max-(this.db.prepare('SELECT requests FROM daily_api WHERE day=?').get(day)?.requests||0));
+  }
   reserveApiRequest(max,day=new Date().toISOString().slice(0,10)){
     if(!Number.isInteger(max)||max<0||max>1000)throw new Error('Invalid GEMINI_DAILY_REQUESTS');
     return this.transaction(()=>{
