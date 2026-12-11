@@ -1,0 +1,100 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { CHECKS, FLAGSHIPS, V5_REVISION, sha256, validateReleaseEvidence } = require('../scripts/lib/marble-release-evidence');
+const hud = require('../core/visual/marble-hud')((x, lo, hi) => Math.max(lo, Math.min(hi, x)));
+const { CameraDirector } = require('../core/visual/camera-director');
+
+function fixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'marble-release-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const source = { commit: 'a'.repeat(40), tree: 'b'.repeat(40) };
+  function write(dir, name, data) {
+    fs.mkdirSync(path.join(root, dir), { recursive: true });
+    const file = path.join(root, dir, name);
+    fs.writeFileSync(file, typeof data === 'string' ? data : JSON.stringify(data));
+    return sha256(file);
+  }
+  const checks = CHECKS.map(([id, args]) => ({
+    id, args: id === 'component-audit' ? [...args, 'component-audit.json'] : args,
+    exitCode: 0, signal: null, error: null, durationMs: 12, log: id + '.log',
+    sha256: write('test_results', id + '.log', 'synthetic regression fixture')
+  }));
+  const run = { schemaVersion: 1, sourceCommit: source.commit, sourceTree: source.tree,
+    cleanStart: true, cleanEnd: true, checks };
+  write('test_results', 'native-verification.json', run);
+  const entries = FLAGSHIPS.map((mode, i) => ({
+    mode, experience: 'arena', seed: i + 1, sha256: 'c'.repeat(64), musicPolicy: 'subtle'
+  }));
+  const comparisons = entries.map(e => ({
+    mode: e.mode, seed: e.seed, beforeRevision: V5_REVISION, afterRevision: source.commit,
+    beforeVideo: e.mode + '-v5.mp4', beforeSha256: write('before_after', e.mode + '-v5.mp4', 'synthetic baseline'),
+    afterSha256: e.sha256, comparisonFile: e.mode + '-comparison.mp4',
+    comparisonSha256: write('before_after', e.mode + '-comparison.mp4', 'synthetic comparison')
+  }));
+  write('before_after', 'flagship-comparisons.json', comparisons);
+  write('benchmarks', 'baseline-comparison.json', { beforeRevision: V5_REVISION, afterRevision: source.commit,
+    environment: 'synthetic test fixture', workloads: entries.map(e => ({
+      mode: e.mode, seed: e.seed, resolution: '1080x1920', fps: 60, presentation: 'cinematic',
+      musicPolicy: e.musicPolicy, beforeMs: [10, 11, 12], afterMs: [9, 10, 11]
+    })) });
+  for (const file of ['component-audit.json', 'component-classification.md', 'runtime-coverage.md',
+    'studio-chromium.md', 'creative-review.md', 'engineering-report.md', 'pr.diff'])
+    write('code_review', file, file.endsWith('.json') ? { fixture: true } : 'synthetic report');
+  return { root, entries, source, write, run, comparisons };
+}
+
+test('complete evidence contract remains pending independent review', t => {
+  const f = fixture(t);
+  const result = validateReleaseEvidence(f.root, f.entries, f.source);
+  assert.equal(result.status, 'EVIDENCE_PRESENT_PENDING_INDEPENDENT_REVIEW');
+  assert.equal(result.manualReviewRequired, true);
+});
+test('missing comparisons and tampered native logs fail closed', t => {
+  const f = fixture(t);
+  fs.unlinkSync(path.join(f.root, 'before_after', f.comparisons[0].comparisonFile));
+  assert.throws(() => validateReleaseEvidence(f.root, f.entries, f.source), /missing\/empty/);
+  f.write('before_after', f.comparisons[0].comparisonFile, 'synthetic comparison');
+  f.write('test_results', 'core.log', 'tampered');
+  assert.throws(() => validateReleaseEvidence(f.root, f.entries, f.source), /hash mismatch/);
+});
+test('failed test, wrong source and wrong flagship seed are rejected', t => {
+  const f = fixture(t);
+  f.run.checks[0].exitCode = 1;
+  f.write('test_results', 'native-verification.json', f.run);
+  assert.throws(() => validateReleaseEvidence(f.root, f.entries, f.source), /failed or incomplete/);
+  f.run.checks[0].exitCode = 0;
+  f.run.sourceCommit = 'd'.repeat(40);
+  f.write('test_results', 'native-verification.json', f.run);
+  assert.throws(() => validateReleaseEvidence(f.root, f.entries, f.source), /clean render revision/);
+  f.run.sourceCommit = f.source.commit;
+  f.write('test_results', 'native-verification.json', f.run);
+  f.comparisons[0].seed++;
+  f.write('before_after', 'flagship-comparisons.json', f.comparisons);
+  assert.throws(() => validateReleaseEvidence(f.root, f.entries, f.source), /source\/seed mismatch/);
+});
+test('Factory Run uses completed runs without changing ordinary lap mode', () => {
+  assert.equal(hud.scoreUnit({ winCondition: 'most_laps', arena: { course: {} } }), 'COMPLETED RUNS');
+  assert.equal(hud.scoreUnit({ winCondition: 'most_laps' }), 'LAPS');
+});
+test('mechanical emphasis can push in only while all active balls fit', () => {
+  const state = { arena: { leftX: 0, rightX: 900, topY: 0, bottomY: 1400 },
+    winCondition: 'most_laps', simTime: 5, balls: [{ x: 440, y: 680, radius: 20 }, { x: 480, y: 740, radius: 20 }] };
+  const plain = CameraDirector.marbleLayout(state, 1080, 1920, { zoom: 1 });
+  const focus = CameraDirector.marbleLayout(state, 1080, 1920, { zoom: 1.15, reason: 'multiplication_emphasis' });
+  assert.ok(focus.scale > plain.scale);
+  assert.equal(focus.focus, true);
+  const v = focus.viewport;
+  for (const b of state.balls) {
+    assert.ok(focus.x + (b.x - b.radius - focus.left) * focus.scale >= v.x);
+    assert.ok(focus.x + (b.x + b.radius - focus.left) * focus.scale <= v.x + v.width);
+    assert.ok(focus.y + (b.y - b.radius - focus.top) * focus.scale >= v.y);
+    assert.ok(focus.y + (b.y + b.radius - focus.top) * focus.scale <= v.y + v.height);
+  }
+  state.balls = [{ x: 20, y: 20, radius: 10 }, { x: 880, y: 1380, radius: 10 }];
+  const spread = CameraDirector.marbleLayout(state, 1080, 1920, { zoom: 1.15, reason: 'comeback_emphasis' });
+  assert.equal(spread.focus, false);
+});
