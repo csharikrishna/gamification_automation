@@ -28,13 +28,21 @@ function validateCreativeReview(review, entries, source) {
     need(matches.length === 1 && entry && matches[0].seed === entry.seed, 'creative rubric seed mismatch ' + mode);
     const c = matches[0];
     need(c.scores && Object.keys(c.scores).length === Object.keys(CREATIVE_RUBRIC).length, 'incomplete creative rubric');
+    need(['LISTENED','NOT_LISTENED'].includes(c.audioReview), 'missing subjective audio review status');
     let total = 0;
     for (const [key,max] of Object.entries(CREATIVE_RUBRIC)) {
       const score = c.scores[key];
+      if (key==='sound' && c.audioReview==='NOT_LISTENED') {
+        need(score===null,'unlistened audio must not receive a subjective score');
+        continue;
+      }
       need(Number.isFinite(score) && score >= 0 && score <= max, 'invalid rubric dimension ' + key);
       total += score;
     }
-    need(Number.isFinite(c.total) && Math.abs(c.total-total)<1e-8, 'creative total does not match weighted scores');
+    if(c.audioReview==='LISTENED')
+      need(Number.isFinite(c.total) && Math.abs(c.total-total)<1e-8, 'creative total does not match weighted scores');
+    else need(c.total===null && Number.isFinite(c.visualSubtotal) && Math.abs(c.visualSubtotal-total)<1e-8,
+      'unlistened audio requires a visual subtotal out of 92, not a full score');
     need(typeof c.notes === 'string' && c.notes.trim().length > 0, 'missing creative observations');
   }
 }
@@ -54,7 +62,7 @@ function portableName(name) {
     !/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(name);
 }
 function artifact(root, dir, name) {
-  need(typeof name === 'string' && name === path.basename(name) && !/[\\/]/.test(name) && name !== '.' && name !== '..', 'unsafe artifact name');
+  need(portableName(name), 'unsafe artifact name');
   const file = path.join(root, dir, name);
   need(fs.existsSync(file) && fs.lstatSync(file).isFile() && fs.statSync(file).size > 0, 'missing/empty ' + dir + '/' + name);
   return file;
@@ -107,6 +115,14 @@ function validateReleaseEvidence(root, entries, source) {
   need(Array.isArray(audit.modules) && audit.modules.length > 0 &&
     Array.isArray(audit.oversized) && Array.isArray(audit.unreachableFromKnownRoots),
     'invalid component inventory');
+  const auditLog=fs.readFileSync(artifact(root,'test_results','dependency-audit.log'),'utf8');
+  const first=auditLog.indexOf('{'),last=auditLog.lastIndexOf('}');
+  need(first>=0 && last>=first,'missing dependency audit JSON');
+  const vulnerabilities=JSON.parse(auditLog.slice(first,last+1)).metadata?.vulnerabilities;
+  const severities=['info','low','moderate','high','critical'];
+  need(vulnerabilities && severities.every(key=>Number.isInteger(vulnerabilities[key]) && vulnerabilities[key]>=0) &&
+    vulnerabilities.total===severities.reduce((sum,key)=>sum+vulnerabilities[key],0) &&
+    vulnerabilities.high===0 && vulnerabilities.critical===0,'dependency audit reports high/critical or invalid metadata');
   validateBaseline(root,entries,source,V5_REVISION,'v5','flagship-comparisons.json','baseline-comparison.json');
   validateBaseline(root,entries,source,V61_REVISION,'v61','recent-comparisons.json','recent-baseline-comparison.json');
   const required = ['component-audit.json', 'component-classification.md', 'runtime-coverage.md', 'studio-chromium.md', 'creative-review.md', 'engineering-report.md', 'pr.diff'];
