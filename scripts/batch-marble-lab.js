@@ -6,7 +6,7 @@ const path=require('node:path');
 const {loadEnv}=require('../core/utilities/env');
 const {GeminiClient}=require('../core/ai-director/gemini-client');
 const {CreativeMemory,marbleIdentity}=require('../core/ai-director/creative-memory');
-const {budgetedClient}=require('../core/ai-director/creative-director');
+const {budgetedClient,dailyBudget}=require('../core/ai-director/creative-director');
 const {randomUUID,randomInt}=require('node:crypto');
 const {sourceIdentity,hashJSON}=require('../games/marble-lab/production/render-evidence');
 const {qualifyCandidates}=require('../games/marble-lab/production/candidate-selector');
@@ -48,7 +48,7 @@ function applyDirection(rows,value){
 }
 async function planDirections(o,client,memory){
   const base=directions(o.count,memory);
-  if(!o.ai||!client?.available)return {rows:base,source:'procedural',usage:null};
+  if(!o.ai||!client?.available||(memory&&memory.apiRemaining(dailyBudget())===0))return {rows:base,source:'procedural',usage:null};
   try{
     const result=await client.generateJsonWithRetry(
       'Act as a playful physics Shorts creative director. Use a varied order of these existing formats. Return each index exactly once. Choose a hook style from '+HOOKS.join(', ')+
