@@ -227,3 +227,19 @@ test('portable evidence names exclude paths and Windows device names',()=>{
     assert.equal(portableName(name),false);
   assert.equal(portableName('valid-file_01.json'),true);
 });
+
+test('gate congestion compression protects real events, score changes and ending',()=>{
+  const {gatePacingZones}=require('../core/production/editorial-engine');
+  const trace=Array.from({length:9},(_,i)=>({time:8+i*.5,active:22,stalled:14,
+    teams:[{id:'left',score:i>=6?5:4},{id:'right',score:3}]}));
+  const events=[{type:'near_miss',time:8.5},{type:'gate',time:10.5},{type:'finish',time:12}];
+  const zones=gatePacingZones(trace,events);
+  assert.ok(zones.length>0);
+  for(const z of zones){
+    assert.equal(z.recommendedSpeed,1.4);
+    assert.ok(z.endTime<=10.75);
+    for(const e of events)assert.ok(z.endTime<=e.time-.2+1e-6||z.startTime>=e.time+.3-1e-6);
+  }
+  assert.deepEqual(gatePacingZones(trace.map(s=>({...s,stalled:3})),events),[]);
+  assert.deepEqual(gatePacingZones([],events),[]);
+});
