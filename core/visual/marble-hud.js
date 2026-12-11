@@ -11,6 +11,30 @@
   const NAMES = { multiplication_vs_speed: ['CLONES','SPEED'], giant_vs_swarm: ['GIANT','SWARM'],
     gravity_vs_chaos: ['NORMAL','CHAOS'], comeback_machine: ['UNDERDOG','FAVORITE'],
     split_vs_shield: ['SPLIT','SHIELD'] };
+  // Layout depends on the loaded font and target canvas, never on animation age.
+  // Bound per-context metadata (not bitmap surfaces); old contexts remain collectible.
+  const LAYOUT_LIMIT=256, layouts=new WeakMap();
+  function cachedLayout(ctx,key,build){
+    const fonts=typeof document!=='undefined'?document.fonts:null;
+    let cache=layouts.get(ctx);
+    if(!cache){cache={entries:new Map(),hits:0,misses:0,fontState:fonts?.status};layouts.set(ctx,cache);}
+    if(cache.fontState!==fonts?.status){cache.entries.clear();cache.fontState=fonts?.status;}
+    if(fonts?.status==='loading'){cache.misses++;return build();}
+    const found=cache.entries.get(key);
+    if(found){cache.hits++;return found;}
+    cache.misses++;const value=build();
+    if(cache.entries.size>=LAYOUT_LIMIT)cache.entries.delete(cache.entries.keys().next().value);
+    cache.entries.set(key,value);return value;
+  }
+  function layoutStats(ctx){
+    const cache=layouts.get(ctx);
+    return {entries:cache?.entries.size||0,hits:cache?.hits||0,misses:cache?.misses||0,limit:LAYOUT_LIMIT};
+  }
+  function clearLayouts(ctx){layouts.delete(ctx);}
+  const fontString=n=>'900 '+n+'px "Inter", "Segoe UI", Arial, sans-serif';
+  const EVENT_MOTIONS=Object.freeze({comeback_trigger:'unlock',barrier_break:'impact',tile_break:'impact',
+    tile_boost:'speed',multiplication:'clone',gravity_shift:'flip',elimination:'impact',lead:'lead',
+    shield_block:'shield',gate:'release',course_stage:'stage',near_miss:'release'});
   function shortScore(n) {
     return Number.isFinite(n) ? (Number.isInteger(n) ? String(n) : n.toFixed(1)) : '–';
   }
@@ -48,48 +72,49 @@
       const age = now - e.time;
       if (age > 1.15) break;
       if (age < 0) continue;
-      const table = {
-        comeback_trigger: ['FACTORY UNLOCKED!', 10], barrier_break: ['BLOCK SMASHED!', 8],
-        tile_break: [state.mode === 'last_marble_standing' ? 'BUMPER SHATTERED!' : 'TILE SHATTERED!', 7], tile_boost: ['BOOST!', 3],
-        multiplication: ['+' + (e.data?.delta || 1) + ((e.data?.delta || 1) === 1 ? ' CLONE' : ' CLONES'), 4],
-        gravity_shift: [e.data?.gy < 0 ? 'GRAVITY FLIPS!' : 'GRAVITY SHIFTS', 6],
-        elimination: ['OUT!', 2], lead: ['LEAD CHANGE!', 5]
-      };
-      if (state.mode === 'comeback_machine' && e.type === 'comeback_trigger' &&
-          Number.isInteger(e.data?.reinforcements) && e.data.reinforcements > 0)
-        table.comeback_trigger = ['+' + e.data.reinforcements + ' BALLS!', 10];
-      if (state.mode === 'split_vs_shield' && e.type === 'shield_block')
-        table.shield_block = ['SHIELD BLOCK!', 6];
-      if (state.mode === 'impossible_gate' && e.type === 'gate' &&
-          typeof e.data?.gateId === 'string' && e.data.gateId.startsWith('narrow_gate_') &&
-          Number.isFinite(e.data.newWidth)) table.gate = ['GATE CLEARED!', 5];
-      if (state.mode === 'impossible_gate' && e.type === 'gate' && e.data?.gateId === 'finish_gate')
-        table.gate = ['MADE IT THROUGH!', 8];
-      if (e.type === 'course_stage') table.course_stage = [e.data?.label || 'NEXT CHAMBER', 6];
-      if (state.mode === 'impossible_gate' && e.type === 'near_miss' &&
-          typeof e.data?.gateId === 'string' && e.data.gateId.startsWith('narrow_gate_') &&
-          Number.isFinite(e.data.clearance) && e.data.clearance >= 0 && e.data.clearance < 8) {
-        table.near_miss = ['BARELY THROUGH!', 7];
+      let entry;
+      // Allocate only the matching caption, not an entire lookup table for every bounce.
+      switch(e.type){
+        case 'comeback_trigger': entry=[state.mode==='comeback_machine'&&Number.isInteger(e.data?.reinforcements)&&e.data.reinforcements>0
+          ? '+'+e.data.reinforcements+' BALLS!':'FACTORY UNLOCKED!',10];break;
+        case 'barrier_break': entry=['BLOCK SMASHED!',8];break;
+        case 'tile_break': entry=[state.mode==='last_marble_standing'?'BUMPER SHATTERED!':'TILE SHATTERED!',7];break;
+        case 'tile_boost': entry=['BOOST!',3];break;
+        case 'multiplication': {const delta=e.data?.delta||1;entry=['+'+delta+(delta===1?' CLONE':' CLONES'),4];break;}
+        case 'gravity_shift':entry=[e.data?.gy<0?'GRAVITY FLIPS!':'GRAVITY SHIFTS',6];break;
+        case 'elimination':entry=['OUT!',2];break;
+        case 'lead':if(e.data?.leadChanges>0)entry=['LEAD CHANGE!',5];break;
+        case 'shield_block':if(state.mode==='split_vs_shield')entry=['SHIELD BLOCK!',6];break;
+        case 'gate':
+          if(state.mode==='impossible_gate'){
+            if(e.data?.gateId==='finish_gate')entry=['MADE IT THROUGH!',8];
+            else if(typeof e.data?.gateId==='string'&&e.data.gateId.startsWith('narrow_gate_')&&Number.isFinite(e.data.newWidth))entry=['GATE CLEARED!',5];
+          }break;
+        case 'course_stage':entry=[e.data?.label||'NEXT CHAMBER',6];break;
+        case 'near_miss':
+          if(state.mode==='impossible_gate'&&typeof e.data?.gateId==='string'&&e.data.gateId.startsWith('narrow_gate_')&&
+            Number.isFinite(e.data.clearance)&&e.data.clearance>=0&&e.data.clearance<8)entry=['BARELY THROUGH!',7];
+          break;
       }
-      const entry = table[e.type];
-      if (!entry || (e.type === 'lead' && !(e.data?.leadChanges > 0))) continue;
+      if(!entry)continue;
       const priority = entry[1] - age * 2;
-      if (!best || priority > best.priority) best = { text: entry[0], priority, eventId: e.id, age,
+      if (!best || priority > best.priority) best = { text: entry[0], priority, eventId: e.id, age, motion:EVENT_MOTIONS[e.type]||'normal',
         color: state.teams?.find(t => t.id === e.teamId)?.color || '#e5e7eb' };
     }
     return best;
   }
-  function text(ctx, value, x, y, width, size, color, align = 'center', uiScale = 1) {
+  function text(ctx, value, x, y, width, size, color, align = 'center', uiScale = 1, drawScale=1) {
     const valueString = String(value);
     ctx.textAlign = align; ctx.textBaseline = 'middle';
     ctx.fillStyle = color;
-    const minFont = Math.max(9, Math.round(22 * uiScale));
-    let font = Math.max(minFont, Math.round(size * uiScale));
-    do { ctx.font = '900 ' + font + 'px "Inter", "Segoe UI", Arial, sans-serif';
-      if (ctx.measureText(valueString).width <= width || font <= minFont) break;
-      font -= 2;
-    } while (font > minFont);
-    ctx.fillText(valueString, x, y, width);
+    const layout=cachedLayout(ctx,JSON.stringify(['line',valueString,width,size,uiScale]),()=>{
+      const minFont=Math.max(9,Math.round(22*uiScale));
+      let font=Math.max(minFont,Math.round(size*uiScale));
+      do{ctx.font=fontString(font);if(ctx.measureText(valueString).width<=width||font<=minFont)break;font-=2;}while(font>minFont);
+      return {font:fontString(font)};
+    });
+    ctx.font=layout.font;
+    ctx.fillText(valueString, x, y, width/Math.max(1,drawScale));
   }
   function drawMobileMarbleHUD(ctx, state, w, h, videoTime, theme, opts = {}) {
     if (!state.teams?.length) return;
@@ -142,62 +167,109 @@
   // Typography lives in the existing HUDRenderer, not an independent overlay.
   // Motion changes scale/position/opacity only: the displayed values are
   // authoritative at every frame, not interpolated fake score counters.
-  function kineticPose(age, duration = 1) {
-    const t = clamp(age,0,duration);
-    const enter = clamp(t/0.18,0,1);
-    const ease = 1-Math.pow(1-enter,3);
-    return { alpha:0.72+0.28*ease, scale:0.93+0.07*ease,
-      offset:10*(1-ease) };
+  function kineticPose(age,duration=1,kind='normal'){
+    const t=clamp(Number.isFinite(age)?age:duration,0,duration);
+    const enter=clamp(t/(kind==='winner'||kind==='opening'?.30:.20),0,1);
+    const ease=1-Math.pow(1-enter,3);
+    const pulse=t<.42?Math.sin(Math.PI*clamp(t/.42,0,1))*(1-enter*.65):0;
+    const impact=['impact','unlock','clone','winner','opening'].includes(kind);
+    const pose={alpha:.82+.18*ease,scale:.90+.10*ease+(impact?.09*pulse:0),
+      offset:(kind==='flip'?-6:8)*(1-ease)};
+    // Keep the existing public normal-pose contract for compatibility.
+    if(kind!=='normal'){
+      pose.rotation=kind==='flip'?-.045*(1-ease):0;
+      pose.skew=kind==='speed'?.10*(1-ease):0;
+    }
+    return pose;
   }
-  function scorePopPose(age) {
-    const t = clamp(age, 0, 1);
-    if (t >= 0.32) return { alpha: 1, scale: 1, offset: 0 };
-    const decay = Math.exp(-t * 11);
-    return { alpha: 1, scale: 1 + 0.065 * decay, offset: -1 * decay };
+  function scorePopPose(age){
+    const t=clamp(Number.isFinite(age)?age:1,0,1);
+    if(t>=.28)return {alpha:1,scale:1,offset:0};
+    const decay=Math.exp(-t*13);
+    return {alpha:1,scale:1+.10*decay,offset:-2*decay};
   }
-  function kineticScoreText(ctx, value, x, y, width, size, color, age, align = 'center', uiScale = 1) {
-    const pose = scorePopPose(age);
-    ctx.save(); ctx.globalAlpha = pose.alpha;
-    ctx.translate(x, y + pose.offset * uiScale); ctx.scale(pose.scale, pose.scale);
-    text(ctx, value, 0, 0, width, size, color, align, uiScale); ctx.restore();
+  function kineticScoreText(ctx,value,x,y,width,size,color,age,align='center',uiScale=1){
+    const pose=scorePopPose(age);
+    if(pose.scale===1)return text(ctx,value,x,y,width,size,color,align,uiScale);
+    ctx.save();ctx.translate(x,y+pose.offset*uiScale);ctx.scale(pose.scale,pose.scale);
+    text(ctx,value,0,0,width,size,color,align,uiScale,pose.scale);ctx.restore();
   }
-  function kineticText(ctx,value,x,y,width,size,color,age,uiScale=1) {
-    const pose=kineticPose(age);
-    ctx.save(); ctx.globalAlpha=pose.alpha;
+  function kineticText(ctx,value,x,y,width,size,color,age,uiScale=1,kind='normal'){
+    const pose=kineticPose(age,1,kind);
+    if(pose.scale===1&&!pose.rotation&&!pose.skew)return text(ctx,value,x,y,width,size,color,'center',uiScale);
+    ctx.save();ctx.globalAlpha=pose.alpha;
     ctx.translate(x,y+pose.offset*uiScale);ctx.scale(pose.scale,pose.scale);
-    text(ctx,value,0,0,width,size,color,'center',uiScale);ctx.restore();
+    if(pose.rotation&&typeof ctx.rotate==='function')ctx.rotate(pose.rotation);
+    if(pose.skew&&typeof ctx.transform==='function')ctx.transform(1,0,-pose.skew,1,0,0);
+    text(ctx,value,0,0,width,size,color,'center',uiScale,pose.scale);ctx.restore();
   }
-  function kineticWords(ctx,value,x,y,width,size,color,age,accent,uiScale=1) {
-    const words=String(value).trim().split(/\s+/);
-    if(words.length<2)return kineticText(ctx,value,x,y,width,size,color,age,uiScale);
-    // Fit the complete phrase first; each word stays readable from frame one.
-    // Slight stagger and contrast establish visual rhythm without hiding text.
-    ctx.save();
-    const minFont=Math.max(9,Math.round(22*uiScale));
-    let font=Math.max(minFont,Math.round(size*uiScale));
-    const fontString=n=>'900 '+n+'px "Inter", "Segoe UI", Arial, sans-serif';
-    let widths,gap,total;
-    do{
-      ctx.font=fontString(font);widths=words.map(word=>ctx.measureText(word).width);
-      gap=Math.max(4,font*0.22);total=widths.reduce((a,b)=>a+b,0)+gap*(words.length-1);
-      if(total<=width||font<=minFont)break;font-=2;
-    }while(font>minFont);
-    // Keep unusually long hooks inside the safe text width even at minimum font size.
-    const fit=Math.min(1,width/Math.max(1,total));
-    widths=widths.map(n=>n*fit);gap*=fit;total*=fit;
-    let px=x-total/2;
-    const vsIndex=words.findIndex(w=>w.toLowerCase()==='vs');
-    words.forEach((word,i)=>{
-      const pose=kineticPose(Math.max(0,age-Math.min(i,4)*0.035));
+  // Short, bounded accents. No per-frame random, blur, bitmap layers or full-screen flashes.
+  // All strokes stay on the caption baseline, inside the allocated title width.
+  function motionAccent(ctx,x,y,width,size,color,age,kind,uiScale){
+    if(!['opening','winner','unlock','clone','speed','impact','shield','release','lead','stage'].includes(kind)||age<0||age>=.42)return;
+    const t=clamp(age/.42,0,1),fade=(1-t)*(1-t);
+    const half=Math.min(width*.46,Math.max(18,size*uiScale*3.2));
+    const baseline=y+size*uiScale*.38;
+    ctx.save();ctx.strokeStyle=color;ctx.globalAlpha=.65*fade;
+    ctx.lineWidth=Math.max(1,2*uiScale);ctx.lineCap='round';ctx.lineJoin='round';
+    ctx.beginPath();
+    if(kind==='speed'||kind==='lead'||kind==='stage'){
+      for(let i=0;i<3;i++){
+        const len=half*(.16+i*.08),offset=half*(.52+t*.36);
+        ctx.moveTo(x-offset,baseline-i*3*uiScale);ctx.lineTo(x-offset+len,baseline-i*3*uiScale);
+        ctx.moveTo(x+offset-len,baseline-i*3*uiScale);ctx.lineTo(x+offset,baseline-i*3*uiScale);
+      }
+    }else if(kind==='impact'){
+      for(let i=0;i<5;i++){const dx=(i-2)*half*.32,dy=(i%2?1:-1)*3*uiScale;
+        ctx.moveTo(x+dx,baseline);ctx.lineTo(x+dx*(1+t*.22),baseline+dy*(1+t));}
+    }else if(kind==='shield'||kind==='release'){
+      const extent=half*(.28+.62*t);
+      for(const side of [-1,1]){
+        ctx.moveTo(x+side*extent,baseline-7*uiScale);ctx.lineTo(x+side*(extent+5*uiScale),baseline-3*uiScale);
+        ctx.lineTo(x+side*extent,baseline+1*uiScale);}
+    }else{
+      const extent=half*(.35+.65*t);
+      for(const side of [-1,1]){
+        ctx.moveTo(x+side*extent*.25,baseline);
+        ctx.lineTo(x+side*extent*.48,baseline);
+        ctx.lineTo(x+side*extent*.58,baseline-4*uiScale*(1-t));
+        ctx.lineTo(x+side*extent*.74,baseline+2*uiScale*(1-t));
+        ctx.lineTo(x+side*extent,baseline);
+      }
+    }
+    ctx.stroke();ctx.restore();
+  }
+  function kineticWords(ctx,value,x,y,width,size,color,age,accent,uiScale=1,kind='normal'){
+    const phrase=String(value).trim();
+    const layout=cachedLayout(ctx,JSON.stringify(['words',phrase,width,size,uiScale]),()=>{
+      const words=phrase.split(/\s+/),minFont=Math.max(9,Math.round(22*uiScale));
+      let font=Math.max(minFont,Math.round(size*uiScale)),widths,gap,total;
+      do{
+        ctx.font=fontString(font);widths=words.map(word=>ctx.measureText(word).width);
+        gap=Math.max(4,font*.22);total=widths.reduce((a,b)=>a+b,0)+gap*(words.length-1);
+        if(total<=width||font<=minFont)break;font-=2;
+      }while(font>minFont);
+      const fit=Math.min(1,width/Math.max(1,total));
+      return {words,font:fontString(font),widths:widths.map(n=>n*fit),gap:gap*fit,total:total*fit,
+        vsIndex:words.findIndex(w=>w.toLowerCase()==='vs')};
+    });
+    const {words,font,widths,gap,total,vsIndex}=layout;
+    motionAccent(ctx,x,y,width,size,Array.isArray(accent)?color:accent||color,age,kind,uiScale);
+    if(words.length<2)return kineticText(ctx,phrase,x,y,width,size,color,age,uiScale,kind);
+    ctx.save();let px=x-total/2;
+    for(let i=0;i<words.length;i++){
+      const word=words[i],pose=kineticPose(Math.max(0,age-Math.min(i,4)*.045),1,kind);
       ctx.save();ctx.globalAlpha=pose.alpha;
       ctx.translate(px+widths[i]/2,y+pose.offset*uiScale);
       ctx.scale(pose.scale,pose.scale);
-      ctx.font=fontString(font);ctx.textAlign='center';ctx.textBaseline='middle';
+      if(pose.rotation&&typeof ctx.rotate==='function')ctx.rotate(pose.rotation);
+      if(pose.skew&&typeof ctx.transform==='function')ctx.transform(1,0,-pose.skew,1,0,0);
+      ctx.font=font;ctx.textAlign='center';ctx.textBaseline='middle';
       const wordAccent=Array.isArray(accent)?(vsIndex>=0&&i!==vsIndex?accent[i<vsIndex?0:1]:null):accent;
       ctx.fillStyle=wordAccent&&(Array.isArray(accent)||/\d/.test(word)||word==='WINNER')?wordAccent:color;
-      ctx.fillText(word,0,0,widths[i]+2);ctx.restore();
+      ctx.fillText(word,0,0,(widths[i]+2)/Math.max(1,pose.scale));ctx.restore();
       px+=widths[i]+gap;
-    });
+    }
     ctx.restore();
   }
 
@@ -216,8 +288,8 @@
     const topText=done?headline:opening?(numericHook?hook:countText):TITLES[state.mode]||headline;
     ctx.save();
     if(opening||done)kineticWords(ctx,topText,center,h*0.052,v.width,done?86:90,primary,
-      done?Math.max(0,videoTime-finishVideo):openingAge,done?winner?.color:[left.color,right.color],uiScale);
-    else text(ctx,topText,center,h*0.052,v.width,54,primary,'center',uiScale);
+      done?Math.max(0,videoTime-finishVideo):openingAge,done?winner?.color:[left.color,right.color],uiScale,done?'winner':'opening');
+    else kineticWords(ctx,topText,center,h*0.052,v.width,54,primary,Math.max(0,videoTime-1.35),null,uiScale,'stage');
     // Flat editorial score strip. No second title card or duplicated pill.
     const y=h*0.083, rowH=h*0.052;
     const cw=(v.width-22*uiScale)/2;
@@ -225,7 +297,8 @@
       const x=v.x+i*(cw+22*uiScale);
       const val=teamScore(state,team);
       ctx.fillStyle=team.color;ctx.fillRect(x,y+rowH-3*uiScale,cw,Math.max(2,3*uiScale));
-      text(ctx,name(team,i),x+cw/2,y+14*uiScale,cw-12*uiScale,36,team.color,'center',uiScale);
+      const identityAge=opening?openingAge:done?Math.max(0,videoTime-finishVideo):1;
+      kineticText(ctx,name(team,i),x+cw/2,y+14*uiScale,cw-12*uiScale,36,team.color,identityAge,uiScale);
       if (opening) {
         // Start with the actual score, never repeat starting populations.
         // Survival score equals population, so only show the identity then.
@@ -241,17 +314,17 @@
     const rule=done?'FINAL RESULT':opening
       ? (hasCourse?courseRule:state.mode==='comeback_machine'?comebackRule(state):rulesText(state))
       : scoreUnit(state)+' · '+Math.ceil(Math.max(0,state.durationSeconds-state.simTime))+'s';
-    text(ctx,rule,center,h*0.151,v.width,36,primary,'center',uiScale);
+    kineticText(ctx,rule,center,h*0.151,v.width,36,primary,opening?openingAge:done?Math.max(0,videoTime-finishVideo):1,uiScale);
     if (done) text(ctx,scoreUnit(state),center,h*0.174,v.width,31,muted,'center',uiScale);
     else if (opening && !numericHook) text(ctx,hook,center,h*0.174,v.width,31,primary,'center',uiScale);
-    else if (moment) kineticWords(ctx,moment.text,center,h*0.174,v.width,32,moment.color,moment.age,null,uiScale);
+    else if (moment) kineticWords(ctx,moment.text,center,h*0.172,v.width,moment.priority>=6?36:32,moment.color,moment.age,null,uiScale,moment.motion||'normal');
     else if (hasCourse && !done) {
       const stage=state.arena.course.stages.find(s=>s.id===opts.layout?.stageId);
-      if(stage)kineticWords(ctx,stage.label,center,h*0.174,v.width,30,primary,opts.stageAge??1,left.color,uiScale);
+      if(stage)kineticWords(ctx,stage.label,center,h*0.174,v.width,30,primary,opts.stageAge??1,left.color,uiScale,'stage');
     }
     // Show population separately from completed runs; never conflate them.
     if(!hasCourse&&!opening&&!done&&state.winCondition==='most_laps'&&['multiplication_vs_speed','comeback_machine'].includes(state.mode)) {
-      teams.slice(0,2).forEach((team,i)=>text(ctx,team.activeCount+' BALLS IN PLAY',v.x+cw/2+i*(cw+22*uiScale),h*0.855,cw-10*uiScale,26,team.color,'center',uiScale));
+      teams.slice(0,2).forEach((team,i)=>kineticScoreText(ctx,team.activeCount+' BALLS IN PLAY',v.x+cw/2+i*(cw+22*uiScale),h*0.855,cw-10*uiScale,26,team.color,opts.populationMotion?.[team.id]??1,'center',uiScale));
     }
     // Course visibility ledger, outside gameplay viewport. Restrained: only show
     // offscreen arrows when competitors are actually above/below the crop.
@@ -271,5 +344,5 @@
     ctx.restore();
   }
 
-  return { drawMobileMarbleHUD, currentMoment, teamScore, scoreUnit, comebackRule, kineticPose, kineticWords };
+  return { drawMobileMarbleHUD, currentMoment, teamScore, scoreUnit, comebackRule, kineticPose, kineticWords, scorePopPose, layoutStats, clearLayouts };
 });

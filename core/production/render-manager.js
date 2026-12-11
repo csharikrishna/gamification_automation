@@ -74,6 +74,31 @@ async function closeRenderBrowser(browser) {
   }
 }
 
+// One boot contract for both video pipelines. Keep renderer setup independent of UI.
+async function prepareRenderPage(browser,{port,width=1080,height=1920,logConsole=false}){
+  const page=await browser.newPage(),errors=[];
+  const remember=message=>{if(errors.length<8)errors.push(String(message).slice(0,300));};
+  page.on('pageerror',error=>remember(error.message));
+  page.on('requestfailed',req=>remember('Request failed: '+req.url()));
+  page.on('response',res=>{if(res.status()>=400)remember('HTTP '+res.status()+': '+res.url());});
+  if(logConsole)page.on('console',msg=>console.log('BROWSER CONSOLE:',msg.text()));
+  const assertHealthy=()=>{if(errors.length)throw new Error('Production browser errors: '+errors.join('; '));};
+  try{
+    await page.setViewport({width,height,deviceScaleFactor:1});
+    await page.setCacheEnabled(false);
+    const response=await page.goto('http://127.0.0.1:'+port+'/render.html',{waitUntil:'domcontentloaded'});
+    if(!response?.ok())throw new Error('Production render page failed to load');
+    await page.evaluate(async()=>{
+      if(document.fonts?.load){
+        await Promise.all(['400','700','800','900'].map(wt=>document.fonts.load(wt+' 48px Inter','AZaz09×+·—')));
+        await document.fonts.ready;
+      }
+    });
+    assertHealthy();
+    return {page,assertHealthy};
+  }catch(error){await page.close().catch(()=>{});throw error;}
+}
+
 let _nvencAvailable = null;
 let _nvencReason = '';
 
@@ -267,6 +292,7 @@ async function renderVideo(options = {}) {
   }
   const rootDir = path.resolve(__dirname, '../../');
 
+  const sampler=require('./resource-profiler').startResourceSampler();
   try {
     const transport = createFrameTransport(ffmpegVideoProc.stdin,totalFrames);
     server=createStudioServer(rootDir,{frame:(req,res)=>transport.frame(req,res),finish:(req,res)=>transport.finish(req,res)});
@@ -274,34 +300,24 @@ async function renderVideo(options = {}) {
     endPipelineInit();
 
     const endBrowserInit = startStage('browser_init');
-    const chromePath = findChrome();
     const startTime = Date.now();
 
     if (!browser) {
-      browser = await createRenderBrowser(chromePath, { handleSignals });
+      browser = await createRenderBrowser(null, { handleSignals });
     }
 
-    page = await browser.newPage();
-    page.on('console', msg => console.log('BROWSER CONSOLE:', msg.text()));
-    page.on('pageerror', err => console.error('BROWSER PAGE ERROR:', err.message));
-    await page.setViewport({ width: 1080, height: 1920, deviceScaleFactor: 1 });
-    await page.setCacheEnabled(false);
-    await page.goto(`http://127.0.0.1:${serverPort}/index.html`, { waitUntil: 'domcontentloaded' });
+    const prepared=await prepareRenderPage(browser,{port:serverPort,logConsole:true});
+    page=prepared.page;
     endBrowserInit();
 
     const endFrameStream = startStage('frame_stream');
     // Run deterministic frame generation in browser via GameManager with bounded backpressure streaming
     const finishData=await page.evaluate(async (simConfig, jpegQuality, clipStartSec, clipDurationSec, renderTheme) => {
-      // Bundled Inter must be ready before frame 1, or early frames fall back to a system font
-      if (document.fonts && document.fonts.load) {
-        await Promise.all(['400', '700', '800', '900'].map(wt => document.fonts.load(`${wt} 48px Inter`, 'AZaz09×+·—')));
-        await document.fonts.ready;
-      }
       const canvas = document.createElement('canvas');
       canvas.width = 1080;
       canvas.height = 1920;
       const ctx = canvas.getContext('2d');
-      document.body.appendChild(canvas);
+      // Off-DOM canvas; the production page has no interactive Studio loop.
 
       const simConfigWithTheme = { ...simConfig, theme: renderTheme || simConfig.theme || 'dark_arcade' };
       const game = GameManager.createGame(simConfigWithTheme);
@@ -315,23 +331,31 @@ async function renderVideo(options = {}) {
       const endFrame = startFrame + Math.ceil(clipDurationSec * fps);
 
       let pendingUpload = null;
+      const work={simulationMs:0,drawMs:0,jpegMs:0,backpressureMs:0,jpegBytes:0,maxJpegBytes:0};
 
       for (let f = 0; f < endFrame; f++) {
+        let measuredAt=performance.now();
         if (typeof game.update === 'function') game.update(dt);
         else if (typeof game.step === 'function') game.step(dt);
+        work.simulationMs+=performance.now()-measuredAt;
         if (f >= startFrame) {
+          measuredAt=performance.now();
           game.render(ctx, { theme: simConfigWithTheme.theme });
 
+          work.drawMs+=performance.now()-measuredAt;measuredAt=performance.now();
           const blob = await new Promise(resolve => {
             canvas.toBlob(resolve, 'image/jpeg', jpegQuality || 0.82);
           });
 
+          if(!blob)throw new Error('Canvas JPEG encoding failed');
+          work.jpegMs+=performance.now()-measuredAt;work.jpegBytes+=blob.size;work.maxJpegBytes=Math.max(work.maxJpegBytes,blob.size);
+          measuredAt=performance.now();
           // Enforce bounded backpressure: await previous frame upload before proceeding
           if (pendingUpload) {
             await pendingUpload;
           }
 
-          if (!blob) throw new Error('Canvas JPEG encoding failed');
+          work.backpressureMs+=performance.now()-measuredAt;
           pendingUpload = fetch('/frame', { method: 'POST', headers:{'X-Frame-Index':String(f-startFrame)}, body: blob })
             .then(res=>{if(!res.ok)throw new Error('Frame upload failed: '+res.status);});
           pendingUpload.catch(()=>{});
@@ -345,15 +369,19 @@ async function renderVideo(options = {}) {
       const response=await fetch('/finish',{method:'POST',body:'{}'});
       if(!response.ok)throw new Error('Finish upload failed: '+response.status);
       return {
+        work,
         events: (typeof game.getEvents === 'function' ? game.getEvents() : (game.events || (game.engine && game.engine.events) || [])),
         winner: (typeof game.getResult === 'function' ? game.getResult()?.winner : game.winner) || null
       };
     }, config, options.quality || 0.82, clipStartTime, clipDuration, options.theme || config.theme || 'dark_arcade');
 
+    prepared.assertHealthy();
     const frameTransport=transport.stats();
     if(frameTransport.failed||!frameTransport.finished||frameTransport.acceptedCount!==totalFrames)throw new Error('Incomplete frame sequence');
     const receivedFrames=frameTransport.acceptedCount;
     await ffmpegVideoClosed;
+    const browserMetrics=await page.metrics().catch(()=>null);
+    await page.close();page=null;
     endFrameStream();
 
     const renderTimeSec = ((Date.now() - startTime) / 1000).toFixed(1);
@@ -439,6 +467,9 @@ async function renderVideo(options = {}) {
         totalFrames,
         receivedFrames,
         frameTransport,
+        browserWork:finishData.work,transportWork:transport.metrics(),browserJsHeapUsedBytes:browserMetrics?.JSHeapUsedSize??null,
+        browserJsHeapTotalBytes:browserMetrics?.JSHeapTotalSize??null,
+        nodeResourceUsage:process.resourceUsage(),resourceProfile:await sampler.stop(),
         audioDirection,
         stages,
         encoder: useNvenc ? 'h264_nvenc' : 'libx264',
@@ -447,6 +478,7 @@ async function renderVideo(options = {}) {
       }
     };
   } finally {
+    await sampler.stop();
     // A render that failed mid-stream leaves ffmpeg waiting on stdin forever: stop it
     if (ffmpegVideoProc.exitCode === null && ffmpegVideoProc.signalCode === null) {
       try { ffmpegVideoProc.stdin.destroy(); } catch (e) {}
@@ -472,6 +504,7 @@ async function renderVideo(options = {}) {
 module.exports = {
   renderVideo,
   createRenderBrowser,
+  prepareRenderPage,
   closeRenderBrowser,
   detectNvenc
 };

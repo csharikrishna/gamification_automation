@@ -5,12 +5,24 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (dependencies) {
   'use strict';
   const { clamp, hexToRgba, drawRoundedRect, MODE_ENVIRONMENTS } = dependencies;
+  const backgroundCache=new WeakMap();
   function _drawBackground(renderer, ctx, w, h, tok) {
       ctx.save();
-      const grad = ctx.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, tok.bgTop);
-      grad.addColorStop(1, tok.bgBottom);
-      ctx.fillStyle = grad;
+      // CanvasGradient is reusable; cache only one size/theme per context.
+      // No 1080x1920 bitmap allocation and no extra GPU readback.
+      const key=JSON.stringify([w,h,tok.bgTop,tok.bgBottom,tok.vignette]);
+      let cached=backgroundCache.get(ctx);
+      if(!cached||cached.key!==key){
+        const grad=ctx.createLinearGradient(0,0,0,h);
+        grad.addColorStop(0,tok.bgTop);grad.addColorStop(1,tok.bgBottom);
+        let vig=null;
+        if(typeof ctx.createRadialGradient==='function'){
+          vig=ctx.createRadialGradient(w*.5,h*.5,w*.28,w*.5,h*.5,h*.72);
+          vig.addColorStop(0,'rgba(0, 0, 0, 0)');vig.addColorStop(1,tok.vignette);
+        }
+        cached={key,grad,vig};backgroundCache.set(ctx,cached);
+      }
+      ctx.fillStyle = cached.grad;
       ctx.fillRect(0, 0, w, h);
 
       // Subtle architectural grid for spatial scale without visual clutter
@@ -29,11 +41,8 @@
       ctx.stroke();
 
       // Gentle radial vignette to separate background from foreground playfield
-      if (typeof ctx.createRadialGradient === 'function') {
-        const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, w * 0.28, w * 0.5, h * 0.5, h * 0.72);
-        vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
-        vig.addColorStop(1, tok.vignette);
-        ctx.fillStyle = vig;
+      if (cached.vig) {
+        ctx.fillStyle = cached.vig;
         ctx.fillRect(0, 0, w, h);
       }
       ctx.restore();

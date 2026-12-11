@@ -224,7 +224,24 @@
     let label = gate.kind === 'speed' ? 'TURBO' : 'CLONE';
     if (active && gate.machine.lastAction === 'clone') label = '+' + gate.machine.amount;
     if (active && gate.machine.lastAction === 'boost') label = 'BOOST';
-    ctx.fillText(label, gate.x, gate.y - 12, gate.width - 24);
+    // Real sensor age drives a brief energy sweep and a readable label pop.
+    // No invented activations, extra particles, or per-frame blur.
+    if(active){
+      const energy=1-age/.28,scale=1+.12*energy;
+      const half=Math.max(0,Math.min((gate.width-24)*.44,55));
+      ctx.save();
+      ctx.strokeStyle=color;ctx.globalAlpha=.75*energy;ctx.lineWidth=2;
+      ctx.beginPath();
+      for(const side of [-1,1]){
+        ctx.moveTo(gate.x+side*half*.30,gate.y-9);
+        ctx.lineTo(gate.x+side*half*.55,gate.y-9);
+        ctx.lineTo(gate.x+side*half*.65,gate.y-13);
+        ctx.lineTo(gate.x+side*half,gate.y-9);
+      }
+      ctx.stroke();ctx.restore();
+      ctx.save();ctx.translate(gate.x,gate.y-12-2*energy);ctx.scale(scale,scale);
+      ctx.fillText(label,0,0,Math.max(1,gate.width-24)/scale);ctx.restore();
+    }else ctx.fillText(label,gate.x,gate.y-12,gate.width-24);
     ctx.restore();
     return true;
   }

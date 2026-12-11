@@ -16,6 +16,21 @@ function publicFiles(root) {
   }
   return files;
 }
+// Build the production shell from the same synchronized script manifest as Studio.
+// Do not initialize a second interactive simulation, audio context or animation loop.
+function renderDocument(html,allowed){
+  const scripts=[];
+  for(const match of html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>\s*<\/script>/gi)){
+    const name=match[1];
+    if(name==='studio/studio.js')continue;
+    if(!allowed.has(name))throw new Error('Unregistered production script: '+name);
+    scripts.push('<script src="'+name+'"></script>');
+  }
+  if(!scripts.length)throw new Error('Missing production scripts');
+  const css=allowed.has('studio/studio.css')?'<link rel="stylesheet" href="studio/studio.css">':'';
+  return '<!doctype html><html lang="en"><head><meta charset="UTF-8">'+css+
+    '</head><body>'+scripts.join('\n')+'</body></html>';
+}
 function requestPath(url) {
   if(typeof url!=='string'||!url.startsWith('/')||url.startsWith('//')) throw new Error('Invalid request target');
   const name=decodeURIComponent(url.split('?')[0].slice(1));
@@ -29,6 +44,8 @@ function localHost(host, port) {
 function createStudioServer(rootDir, routes={}) {
   const root=fs.realpathSync(rootDir);
   const allowed=publicFiles(root);
+  const production=typeof routes.frame==='function'&&typeof routes.finish==='function';
+  const shell=production?Buffer.from(renderDocument(fs.readFileSync(path.join(root,'index.html'),'utf8'),allowed)):null;
   return http.createServer((req,res)=>{
     const send=(status,body='')=>{res.writeHead(status,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(body);};
     if(!localHost(req.headers.host,req.socket.localPort)) return send(403,'Forbidden host');
@@ -44,6 +61,10 @@ function createStudioServer(rootDir, routes={}) {
     }
     if(req.method!=='GET' && req.method!=='HEAD') return send(405,'Method not allowed');
     if(name==='favicon.ico') return send(204);
+    if(name==='render.html'&&shell){
+      res.writeHead(200,{'Content-Type':MIME['.html'],'Content-Length':shell.length,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
+      res.end(req.method==='HEAD'?undefined:shell);return;
+    }
     if(!allowed.has(name)) return send(404,'Not found');
     const file=path.resolve(root,name);
     let stat;
@@ -69,4 +90,4 @@ function listenLocal(server,port=0){
     server.listen(port,'127.0.0.1',()=>{server.removeListener('error',onError);resolve({server,port:server.address().port});});
   });
 }
-module.exports={createStudioServer,listenLocal,publicFiles,requestPath,localHost};
+module.exports={createStudioServer,listenLocal,publicFiles,requestPath,localHost,renderDocument};
