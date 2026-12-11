@@ -30,32 +30,39 @@ loadEnv();
 const { GameRegistry } = require('../core/engine/registry');
 const { IdeaHistory } = require('../core/ai-director/idea-history');
 const { GeminiClient } = require('../core/ai-director/gemini-client');
+const { MediaValidator }=require('../core/production/media-validator');
 const { renderVideo, createRenderBrowser, closeRenderBrowser } = require('../core/production/render-manager');
 const { GoogleDriveUploader } = require('../core/publishing/google-drive');
 const { buildPostKit, postKitText } = require('../core/publishing/post-kit');
-const { BatchIndex } = require('../core/publishing/batch-index');
+const { BatchIndex, validateBatchName } = require('../core/publishing/batch-index');
 const policyMod = require('../core/ai-director/content-policy');
 
 function parseArgs(argv) {
   const o = { count: Infinity, upload: process.env.UPLOAD !== 'off', game: process.env.GAME || 'multi_race', theme: null, out: process.env.OUTPUT_DIR || 'output/production', keep: parseInt(process.env.KEEP_LOCAL, 10) || 30, pause: 0, planOnly: 0, batch: process.env.BATCH || null, planAhead: process.env.PLAN_AHEAD !== 'off' };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], v = argv[i + 1];
-    if (a === '--count') { o.count = parseInt(v, 10); i++; }
+    if (a === '--count') { o.count = Number(v); i++; }
     else if (a === '--no-upload') o.upload = false;
     else if (a === '--no-plan-ahead') o.planAhead = false;
     else if (a === '--game') { o.game = v; i++; }
     else if (a === '--theme') { o.theme = v; i++; }
     else if (a === '--out') { o.out = v; i++; }
-    else if (a === '--keep') { o.keep = parseInt(v, 10); i++; }
+    else if (a === '--keep') { o.keep = Number(v); i++; }
     else if (a === '--pause') { o.pause = parseFloat(v); i++; }
-    else if (a === '--plan-only') { o.planOnly = parseInt(v, 10) || 1; i++; }
+    else if (a === '--plan-only') { o.planOnly = Number(v); i++; }
     else if (a === '--batch') { o.batch = v; i++; }
+    else throw new Error('Unknown option '+a);
   }
+  if(o.batch!==null)validateBatchName(o.batch);
+  if((o.count!==Infinity&&(!Number.isInteger(o.count)||o.count<1))||!Number.isInteger(o.keep)||o.keep<0||!Number.isFinite(o.pause)||o.pause<0||!Number.isInteger(o.planOnly)||o.planOnly<0||!o.game||!o.out)throw new Error('Invalid worker options');
   return o;
 }
 
 const opts = parseArgs(process.argv.slice(2));
-if (opts.batch && !Number.isFinite(opts.count)) opts.count = parseInt(process.env.BATCH_SIZE, 10) || 60;
+if (opts.batch && !Number.isFinite(opts.count)) {
+  opts.count=Number(process.env.BATCH_SIZE||60);
+  if(!Number.isInteger(opts.count)||opts.count<1)throw new Error('Invalid BATCH_SIZE');
+}
 // A batch keeps all its videos together in output/production/<batch>/ (never pruned)
 const OUT = path.resolve(opts.out, opts.batch || '');
 fs.mkdirSync(OUT, { recursive: true });
@@ -85,23 +92,17 @@ function saveState(s) {
 
 function run(cmd, args) {
   return new Promise((resolve) => {
-    execFile(cmd, args, { maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => resolve({ err, stdout: stdout || '', stderr: stderr || '' }));
+    execFile(cmd, args, { maxBuffer: 8 * 1024 * 1024,timeout:300000 }, (err, stdout, stderr) => resolve({ err, stdout: stdout || '', stderr: stderr || '' }));
   });
 }
 
 // Full decode (catches corrupt frames) + container checks: duration, video and audio streams, size
-async function qualityCheck(file, expectedSeconds) {
-  const decode = await run('ffmpeg', ['-v', 'error', '-i', file, '-f', 'null', '-']);
-  if (decode.err || decode.stderr.trim()) throw new Error(`decode errors: ${(decode.stderr || decode.err.message).slice(0, 300)}`);
-  const info = (await run('ffmpeg', ['-hide_banner', '-i', file])).stderr;
-  const m = info.match(/Duration: (\d+):(\d+):(\d+\.\d+)/);
-  const seconds = m ? (+m[1]) * 3600 + (+m[2]) * 60 + parseFloat(m[3]) : 0;
-  if (Math.abs(seconds - expectedSeconds) > 0.6) throw new Error(`duration ${seconds.toFixed(2)}s, expected ${expectedSeconds}s`);
-  if (!/Video: h264.*1080x1920/.test(info)) throw new Error('video stream is not 1080x1920 h264');
-  if (!/Audio: aac/.test(info)) throw new Error('audio stream missing');
-  const sizeMb = fs.statSync(file).size / 1048576;
-  if (sizeMb < 1) throw new Error(`video suspiciously small (${sizeMb.toFixed(2)} MB)`);
-  return { seconds, sizeMb };
+async function qualityCheck(file,expectedSeconds,expectedFrames){
+  const v=await MediaValidator.validateVideoFile(file,{minSizeBytes:1048576,targetDuration:expectedSeconds,
+    durationTolerance:.6,minFrames:expectedFrames,resolution:'1080x1920',fps:60,videoCodec:'h264',audioCodec:'aac',
+    requireAudio:true,requireLoudness:true,requireTruePeak:true,rejectBlackFrames:true});
+  if(v.exactFrameCount!==expectedFrames)throw new Error('Unexpected decoded frame count');
+  return {seconds:v.durationSeconds,sizeMb:v.fileSizeMb};
 }
 
 function prune(keep) {
@@ -223,7 +224,9 @@ async function makeOne(state, job, drive, batch) {
     await dropBrowser();
     throw err;
   }
-  const qc = await qualityCheck(mp4, plan.config.durationSeconds);
+  let qc;
+  try{qc=await qualityCheck(mp4,plan.config.durationSeconds,rr.telemetry.totalFrames);}
+  catch(error){try{fs.unlinkSync(mp4);}catch{}throw error;}
   // The video must show the race that was planned (guards against simulation drift between Node and Chrome)
   const shown = rr.result && rr.result.winner && (typeof rr.result.winner === 'object' ? rr.result.winner.name : rr.result.winner);
   if (shown !== r.winner.name) {
@@ -277,7 +280,7 @@ async function makeOne(state, job, drive, batch) {
   state.made++;
   saveState(state);
   if (batch) await updateBatchIndex(batch, { id, files, drive: driveIds, kit }, drive);
-  else prune(opts.keep);
+  else if(drive)prune(opts.keep); // Never delete the only local copy.
   return { id, plan };
 }
 
@@ -347,7 +350,8 @@ async function main() {
       try { saveState(state); } catch (e) { /* ignore */ }
       log(`ERROR (${consecutiveFailures} in a row): ${err.message}`);
       heartbeat('error', { error: err.message.slice(0, 200) });
-      if (err.fatal) { log('Fatal error — needs attention (e.g. Drive token revoked). Exiting.'); process.exit(3); }
+      if (err.fatal || (Number.isFinite(target)&&consecutiveFailures>=3)) { log('Batch stopped after fatal or repeated failure; inspect preserved local files.');process.exitCode=3;break; }
+      if (opts.planOnly && consecutiveFailures>=3)throw new Error('Three consecutive planning failures');
       if (opts.planOnly) continue;
       const wait = Math.min(600, 15 * 2 ** Math.min(consecutiveFailures - 1, 6));
       log(`Retrying in ${wait}s`);
