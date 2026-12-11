@@ -14,7 +14,6 @@ const FAMILIES=[
   {category:'silly machines',left:['POCKET ROBOT','TINY MAGNET','LITTLE PISTON','MINI ROCKET','SMALL SPRING','LONE GEAR'],right:['ROBOT ARMY','METAL SWARM','PISTON CREW','ROCKET FLEET','SPRING MOB','GEAR SQUAD']},
   {category:'elemental nonsense',left:['TINY SPARK','LONE DROP','BABY CLOUD','MINI COMET','POCKET SUN','SMALL GEM'],right:['WATER ARMY','SNOW SWARM','DUST CLOUD','STAR FLEET','MOON PACK','ROCK MOB']}
 ];
-const HOOKS=['CAN {a} BEAT {b}?','{a} VS {b}: PICK ONE','{a} AGAINST {b}','{a} VS {b}: WHO WINS?'];
 const pick=(r,a)=>a[Math.floor(r()*a.length)];
 const dailyBudget=()=>{const n=Number(process.env.GEMINI_DAILY_REQUESTS??6);if(!Number.isInteger(n)||n<0||n>1000)throw new Error('Invalid GEMINI_DAILY_REQUESTS');return n;};
 function gatesFor(start,style,rng){
@@ -42,7 +41,7 @@ function localIdea(seed,preferredCategory){
   if(rng()<.7)left.name=race.teamName(pick(rng,modifiers)+' '+left.name.replace(/^(TINY|MINI|LONE|BABY|POCKET|SMALL) /,''));
   if(rng()<.7)right.name=race.teamName(pick(rng,modifiers)+' '+right.name.replace(/ (ARMY|MOB|SWARM|FLEET|PACK|SQUAD|GANG|CLOUD|CREW)$/,''));
   return {left,right,category:family.category,audience:'global',realPeople:false,
-    title:pick(rng,HOOKS).replace('{a}',a).replace('{b}',b),source:'procedural'};
+    title:a+' VS '+b,source:'procedural'};
 }
 function strictIdea(raw,source){
   if(!raw||typeof raw!=='object'||!['left','right'].every(side=>{
@@ -89,6 +88,7 @@ class CreativeDirector{
     return this.memory.add({family:'race',source,category:c.category,title:c.title,payload:c,keys});
   }
   importQueue(){
+    if(!this.history.queue().length)return;
     this.history.takeFromQueue(raw=>{
       this.admit(raw,raw?.source==='gemini'?'gemini':'manual');
       return false; // SQLite has durably accepted it (or rejected duplicate/invalid); drain old queue.
@@ -99,7 +99,7 @@ class CreativeDirector{
     if(this.memory.queued('race')>=3)return;
     const recent=this.memory.recent('race',40);
     const counts=this.memory.categoryCounts('race').slice(0,30);
-    if(this.client.available&&dailyBudget()>0){
+    if(this.client.available&&dailyBudget()>0&&this.memory.apiRemaining(dailyBudget())>0){
       try{
         const brief=fs.readFileSync(process.env.IDEA_INSTRUCTIONS_FILE||path.resolve(__dirname,'../../config/idea-instructions.md'),'utf8');
         const prompt=race.buildPrompt({instructions:brief,policy:policyMod.loadPolicy(),colorNames:Object.keys(loadPalettes().colors),recent:[],count:8})+
@@ -113,7 +113,8 @@ class CreativeDirector{
     // Prefer under-represented categories without scanning historical payloads or spending tokens.
     const used=new Map(this.memory.categoryCounts('race').map(x=>[x.category,x.n]));
     for(let i=0;i<160&&this.memory.queued('race')<6;i++){
-      const family=[...FAMILIES].sort((a,b)=>(used.get(a.category)||0)-(used.get(b.category)||0))[0];
+      const ordered=[...FAMILIES].sort((a,b)=>(used.get(a.category)||0)-(used.get(b.category)||0));
+      const family=ordered[Math.floor(i/12)%ordered.length];
       if(this.admit(localIdea((seed+Math.imul(i+1,2654435761))>>>0,family.category),'procedural'))
         used.set(family.category,(used.get(family.category)||0)+1);
     }
