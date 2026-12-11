@@ -36,6 +36,8 @@ const { renderVideo, createRenderBrowser, closeRenderBrowser } = require('../cor
 const { GoogleDriveUploader } = require('../core/publishing/google-drive');
 const { buildPostKit, postKitText } = require('../core/publishing/post-kit');
 const { BatchIndex, validateBatchName } = require('../core/publishing/batch-index');
+const {loadTrendSnapshot}=require('../core/publishing/trend-evidence');
+const {createHash}=require('node:crypto');
 const policyMod = require('../core/ai-director/content-policy');
 
 function parseArgs(argv) {
@@ -108,7 +110,7 @@ async function qualityCheck(file,expectedSeconds,expectedFrames){
     durationTolerance:.6,minFrames:expectedFrames,resolution:'1080x1920',fps:60,videoCodec:'h264',audioCodec:'aac',
     requireAudio:true,requireLoudness:true,requireTruePeak:true,rejectBlackFrames:true});
   if(v.exactFrameCount!==expectedFrames)throw new Error('Unexpected decoded frame count');
-  return {seconds:v.durationSeconds,sizeMb:v.fileSizeMb};
+  return {seconds:v.durationSeconds,sizeMb:v.fileSizeMb,loudnessLufs:v.loudnessLufs,truePeakDbtp:v.truePeakDbtp};
 }
 
 function prune(keep) {
@@ -215,7 +217,7 @@ async function dropBrowser() {
   await closeRenderBrowser(b);
 }
 
-async function makeOne(state, job, drive, batch) {
+async function makeOne(state, job, drive, batch,localIndex) {
   const { id, plan } = job;
   const r = plan.record;
 
@@ -225,7 +227,7 @@ async function makeOne(state, job, drive, batch) {
   const t1 = Date.now();
   let rr;
   try {
-    rr = await renderVideo({ config: plan.config, output: mp4, theme: plan.config.theme, fps: 60, quality: RENDER.jpegQuality || 0.92, crf: RENDER.crf, preset: RENDER.preset, handleSignals: false, browser: await getBrowser() });
+    rr = await renderVideo({ config: plan.config, output: mp4, theme: plan.config.theme, fps: 60, quality: RENDER.jpegQuality || 0.92, crf: RENDER.crf, preset: RENDER.preset, handleSignals: false, browser: await getBrowser(),musicStyle:process.env.PRODUCTION_MUSIC_STYLE||'auto' });
   } catch (err) {
     await dropBrowser();
     throw err;
@@ -242,7 +244,9 @@ async function makeOne(state, job, drive, batch) {
   log(`${id}: rendered in ${((Date.now() - t1) / 1000).toFixed(0)}s (${rr.encoder || 'encoder?'}, ${qc.sizeMb.toFixed(1)} MB, ${qc.seconds.toFixed(1)}s) · rss ${(process.memoryUsage().rss / 1048576).toFixed(0)} MB`);
 
   // 4. Post kit + sidecar for posting automations (no personal data)
-  const kit = buildPostKit({ id, plan, policy: policyMod.loadPolicy() });
+  const trend=await loadTrendSnapshot({dataDir:history.dir}).catch(()=>null);
+  const kit = buildPostKit({ id, plan, policy: policyMod.loadPolicy(),trend,
+    audio:{...(rr.telemetry.audioDirection||{}),integratedLufs:qc.loudnessLufs,truePeakDbtp:qc.truePeakDbtp} });
   const meta = Object.assign({ id, createdAt: new Date().toISOString(), game: r.game, durationSeconds: plan.config.durationSeconds }, plan.meta, {
     caption: kit.instagram.caption,
     post: kit,
@@ -284,11 +288,14 @@ async function makeOne(state, job, drive, batch) {
 
   // 6. History (permanent) + local housekeeping
   const files = { video: path.basename(mp4), metadata: path.basename(jsonPath), text: path.basename(txtPath), cover: fs.existsSync(jpgPath) ? path.basename(jpgPath) : null };
-  history.append(Object.assign({ id, createdAt: meta.createdAt, batch: batch ? batch.name : null, files, drive: driveIds }, r));
+  history.append(Object.assign({ id, createdAt: meta.createdAt, batch: batch ? batch.name : null, files, drive: driveIds, publishing:kit.publishing,audio:kit.audio }, r));
   state.made++;
   saveState(state);
   if (batch) await updateBatchIndex(batch, { id, files, drive: driveIds, kit }, drive);
-  else if(drive)prune(opts.keep); // Never delete the only local copy.
+  else {
+    localIndex.add({id,files,drive:driveIds,kit});localIndex.exportTo(OUT,'production');
+    if(drive)prune(opts.keep); // Never delete the only local copy.
+  }
   return { id, plan };
 }
 
@@ -334,6 +341,7 @@ async function main() {
   const memory=new CreativeMemory(history.dir);
   const state = loadState();
   const batch = opts.batch && !opts.planOnly ? new BatchIndex(opts.batch, { dataDir: history.dir }) : null;
+  const localIndex=!batch&&!opts.planOnly?new BatchIndex('local-'+createHash('sha256').update(OUT).digest('hex').slice(0,20),{dataDir:history.dir}):null;
   // A batch resumes: --count is the batch's total size, and videos already made count toward it
   const target = opts.planOnly || (batch ? Math.max(0, opts.count - batch.count) : opts.count);
   if (batch) log(`Batch ${batch.name}: ${batch.count}/${opts.count} already made, ${target} to go · folder ${OUT}`);
@@ -350,7 +358,7 @@ async function main() {
       current=job;next = null;
       if (opts.planOnly) { finishIdea(job,'preview','plan-only');current=null;made++; continue; }
       if (opts.planAhead && made + 1 < target) next = startPlan([job.plan.record]);
-      await makeOne(state, job, drive, batch);
+      await makeOne(state, job, drive, batch,localIndex);
       finishIdea(job,'completed','verified production');current=null;
       made++;
       consecutiveFailures = 0;
