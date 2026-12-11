@@ -267,6 +267,7 @@ async function renderVideo(options = {}) {
   }
   const rootDir = path.resolve(__dirname, '../../');
 
+  const sampler=require('./resource-profiler').startResourceSampler();
   try {
     const transport = createFrameTransport(ffmpegVideoProc.stdin,totalFrames);
     server=createStudioServer(rootDir,{frame:(req,res)=>transport.frame(req,res),finish:(req,res)=>transport.finish(req,res)});
@@ -451,7 +452,7 @@ async function renderVideo(options = {}) {
         frameTransport,
         browserWork:finishData.work,transportWork:transport.metrics(),browserJsHeapUsedBytes:browserMetrics?.JSHeapUsedSize??null,
         browserJsHeapTotalBytes:browserMetrics?.JSHeapTotalSize??null,
-        nodeResourceUsage:process.resourceUsage(),
+        nodeResourceUsage:process.resourceUsage(),resourceProfile:await sampler.stop(),
         audioDirection,
         stages,
         encoder: useNvenc ? 'h264_nvenc' : 'libx264',
@@ -460,6 +461,7 @@ async function renderVideo(options = {}) {
       }
     };
   } finally {
+    await sampler.stop();
     // A render that failed mid-stream leaves ffmpeg waiting on stdin forever: stop it
     if (ffmpegVideoProc.exitCode === null && ffmpegVideoProc.signalCode === null) {
       try { ffmpegVideoProc.stdin.destroy(); } catch (e) {}
