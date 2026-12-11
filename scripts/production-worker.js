@@ -30,6 +30,7 @@ loadEnv();
 const { GameRegistry } = require('../core/engine/registry');
 const { IdeaHistory } = require('../core/ai-director/idea-history');
 const { GeminiClient } = require('../core/ai-director/gemini-client');
+const { CreativeMemory } = require('../core/ai-director/creative-memory');
 const { MediaValidator }=require('../core/production/media-validator');
 const { renderVideo, createRenderBrowser, closeRenderBrowser } = require('../core/production/render-manager');
 const { GoogleDriveUploader } = require('../core/publishing/google-drive');
@@ -167,13 +168,13 @@ class Planner {
     this.thread.on('exit', (code) => { if (!this.closing) fail(new Error(`planner thread exited (${code})`)); });
     this.ready.catch(() => {});
   }
-  async plan(seed, pendingRecords) {
+  async plan(seed, pendingRecords, jobId) {
     if (this.dead) { this.dead = false; this._start(); }
     await this.ready;
     const seq = ++this.seq;
     return new Promise((resolve, reject) => {
       this.waiters.set(seq, { resolve, reject });
-      this.thread.postMessage({ seq, seed, pendingRecords });
+      this.thread.postMessage({ seq, seed, pendingRecords, jobId });
     });
   }
   close() { this.closing = true; return this.thread.terminate(); }
@@ -187,7 +188,7 @@ async function planVideo(planner, state, gameId, pendingRecords = []) {
 
   // 1. Plan + verify that the exact config replays (in the planner thread)
   if (!pendingRecords.length) heartbeat('plan', { id });
-  const { plan, ms } = await planner.plan(seed, pendingRecords);
+  const { plan, ms } = await planner.plan(seed, pendingRecords,id);
   if (opts.theme) plan.config.theme = plan.record.theme = opts.theme;
   plan.config.id = id;
   for (const n of plan.notes.slice(-3)) log(`${id}: note — ${n}`);
@@ -330,6 +331,7 @@ async function main() {
   const gameId = await planner.ready;
   log(`Worker started · ${manifest.displayName} · ideas: ${gemini.available ? 'Gemini + queue + procedural fallback' : 'queue + procedural (no GEMINI_API_KEY)'} · upload: ${drive ? 'Drive' : 'off'} · plan ahead: ${opts.planAhead ? 'on' : 'off'} · history: ${history.count()} videos in ${history.dir}`);
 
+  const memory=new CreativeMemory(history.dir);
   const state = loadState();
   const batch = opts.batch && !opts.planOnly ? new BatchIndex(opts.batch, { dataDir: history.dir }) : null;
   // A batch resumes: --count is the batch's total size, and videos already made count toward it
@@ -337,20 +339,26 @@ async function main() {
   if (batch) log(`Batch ${batch.name}: ${batch.count}/${opts.count} already made, ${target} to go · folder ${OUT}`);
   let made = 0, consecutiveFailures = 0;
   // The next video's plan, started while the current one renders (a promise, or null)
-  let next = null;
+  let next = null,current=null;
+  const finishIdea=(job,to,reason)=>{
+    if(job?.plan?.ideaId!=null)memory.transition(job.plan.ideaId,'qualified',to,{reason,record:job.plan.record,id:job.id},job.plan.record.watchScore);
+  };
   const startPlan = (pending) => { const p = planVideo(planner, state, gameId, pending); p.catch(() => {}); return p; };
   while (!stopping && made < target) {
     try {
       const job = await (next || startPlan([]));
-      next = null;
-      if (opts.planOnly) { made++; continue; }
+      current=job;next = null;
+      if (opts.planOnly) { finishIdea(job,'preview','plan-only');current=null;made++; continue; }
       if (opts.planAhead && made + 1 < target) next = startPlan([job.plan.record]);
       await makeOne(state, job, drive, batch);
+      finishIdea(job,'completed','verified production');current=null;
       made++;
       consecutiveFailures = 0;
       heartbeat('idle', { made: state.made });
     } catch (err) {
       // A plan made ahead assumed this video would exist; drop it and plan afresh
+      finishIdea(current,'rejected',String(err.message).slice(0,300));current=null;
+      if(next){try{finishIdea(await next,'preview','speculative plan discarded after prior failure');}catch{}}
       next = null;
       consecutiveFailures++;
       state.failures = (state.failures || 0) + 1;
@@ -368,8 +376,10 @@ async function main() {
   }
   log(`Worker stopped · ${made} video(s) this run · ${state.made} total`);
   heartbeat('stopped', { made: state.made });
+  if(next){try{finishIdea(await next,'preview','worker stopped before render');}catch{}}
   await dropBrowser();
   await planner.close();
+  memory.close();
 }
 
 main().catch((e) => { log(`Worker crashed: ${e.stack || e.message}`); process.exit(1); });
