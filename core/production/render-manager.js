@@ -11,6 +11,7 @@ const { spawn, execSync, execFileSync } = require('child_process');
 const puppeteer = require('puppeteer-core');
 const { AudioSynthesizer } = require('../audio/audio-mixer');
 const { PremiumAudio } = require('../audio/premium-mixer');
+const {selectMusicStyle}=require('../audio/music-direction');
 
 // Measured on rendered races: ≈ -14 LUFS integrated, true peak ≤ -1.4 dBTP after AAC. The limiter runs at
 // 192 kHz so inter-sample peaks from click transients are caught before encoding.
@@ -360,9 +361,10 @@ async function renderVideo(options = {}) {
     console.log(`\n✅ Frame rendering complete! Captured ${audioEvts.length} audio events.`);
     console.log(`🏆 Result: ${typeof finishData?.winner === 'object' ? finishData?.winner?.name : finishData?.winner || 'Completed'}`);
 
+    let audioDirection=null;
     if (!options.noAudio && audioEvts.length > 0) {
       const endAudio = startStage('audio_synth');
-      console.log('🎵 Synthesizing procedural 44.1kHz audio track...');
+      console.log('🎵 Synthesizing synchronized procedural audio...');
       const audioEvents = audioEvts.map(e => ({
         ...e,
         time: (e.time !== undefined ? e.time : (e.t !== undefined ? e.t : 0)) - clipStartTime
@@ -372,7 +374,15 @@ async function renderVideo(options = {}) {
       let audioKind = 'classic';
       try { const m = require('../engine/registry').GameRegistry.get(config.gameType); if (m && m.audio === 'premium') audioKind = 'premium'; } catch (e) {}
       const synth = audioKind === 'premium' ? new PremiumAudio(48000) : new AudioSynthesizer(44100);
-      synth.generateWav(audioEvents, clipDuration, tempWavPath, (config.audio && typeof config.audio === 'object') ? config.audio : {});
+      const audioOptions={...(config.audio && typeof config.audio==='object'?config.audio:{})};
+      if(audioKind==='premium'&&options.musicStyle){
+        audioOptions.musicStyle=selectMusicStyle(options.musicStyle,config.gameType,config.seed);
+        audioOptions.musicSeed=config.seed??0;
+        if(audioOptions.music===undefined)audioOptions.music='subtle';
+      }
+      audioDirection={engine:audioKind,style:audioOptions.music===false||audioOptions.music==='off'?'off':audioKind==='premium'?(audioOptions.musicStyle||'classic'):'sfx_only',
+        seed:audioOptions.musicSeed??null,source:'original_procedural',musicPolicy:audioOptions.music===false||audioOptions.music==='off'?'off':audioOptions.music||'legacy'};
+      synth.generateWav(audioEvents,clipDuration,tempWavPath,audioOptions);
       endAudio();
 
       const endMux = startStage('video_mux_and_finalize');
@@ -428,6 +438,7 @@ async function renderVideo(options = {}) {
         totalFrames,
         receivedFrames,
         frameTransport,
+        audioDirection,
         stages,
         encoder: useNvenc ? 'h264_nvenc' : 'libx264',
         totalProductionTimeSec: (Date.now()-productionStarted)/1000,
