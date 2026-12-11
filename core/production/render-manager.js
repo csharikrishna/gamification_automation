@@ -15,7 +15,7 @@ const {selectMusicStyle}=require('../audio/music-direction');
 
 // Measured on rendered races: ≈ -14 LUFS integrated, true peak ≤ -1.4 dBTP after AAC. The limiter runs at
 // 192 kHz so inter-sample peaks from click transients are caught before encoding.
-const AUDIO_MASTER_FILTER = 'acompressor=threshold=0.125:ratio=3:attack=4:release=120:makeup=1,loudnorm=I=-12:TP=-2:LRA=11,volume=1.6dB,aresample=192000,alimiter=limit=0.7:attack=1:release=40:level=false,aresample=48000';
+const AUDIO_MASTER_FILTER = 'acompressor=threshold=0.125:ratio=3:attack=4:release=120:makeup=1,loudnorm=I=-12:TP=-2:LRA=11,volume=1.6dB,aresample=192000,alimiter=limit=0.7:attack=5:release=50:level=false,aresample=48000';
 
 // CHROME_BIN wins when set (containers, servers); then the usual install locations.
 const CHROME_PATHS = [
