@@ -37,6 +37,7 @@ class GeminiClient {
     this.pinned = !!(options.model || process.env.GEMINI_MODEL);
     this.model = options.model || process.env.GEMINI_MODEL || DEFAULT_MODEL;
     this.request = options.request || httpsJson;
+    this.beforeGenerate=options.beforeGenerate;
     this.timeoutMs = options.timeoutMs || 90000;
     this.log = options.log || (() => {});
     this._modelChecked = false;
@@ -109,6 +110,7 @@ class GeminiClient {
     if (/^gemini-3/.test(model) && !this._noThinkingConfig.has(model)) generationConfig.thinkingConfig = { thinkingLevel: 'low' };
     const body = JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig });
     let res;
+    if(this.beforeGenerate)this.beforeGenerate();
     try {
       this._stats.requests++;
       res = await this.request({
@@ -144,7 +146,7 @@ class GeminiClient {
     for (let i = 1; i <= attempts; i++) {
       try { return await this.generateJson(prompt, opts); } catch (err) {
         lastErr = err;
-        if (err.fatal) throw err;
+        if (err.fatal || err.budget) throw err;
         if(err.status===429){
           const raw=err.headers?.['retry-after'];const secs=Number(raw);
           const delay=raw==null?600000:Number.isFinite(secs)?secs*1000:Date.parse(raw)-Date.now();
