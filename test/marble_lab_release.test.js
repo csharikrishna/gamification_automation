@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { CHECKS, FLAGSHIPS, V5_REVISION, sha256, validateReleaseEvidence } = require('../scripts/lib/marble-release-evidence');
+const { CHECKS, FLAGSHIPS, V5_REVISION, CREATIVE_RUBRIC, sha256, validateReleaseEvidence } = require('../scripts/lib/marble-release-evidence');
 const hud = require('../core/visual/marble-hud')((x, lo, hi) => Math.max(lo, Math.min(hi, x)));
 const { CameraDirector } = require('../core/visual/camera-director');
 const { MediaValidator } = require('../core/production/media-validator');
@@ -47,7 +47,9 @@ function fixture(t) {
     write('code_review', file, 'synthetic report');
   run.componentAuditSha256 = write('code_review', 'component-audit.json', { modules: [{file:'core/fixture.js'}], oversized: [], unreachableFromKnownRoots: [] });
   write('test_results', 'native-verification.json', run);
-  return { root, entries, source, write, run, comparisons };
+  const rubric={sourceCommit:source.commit,flagships:entries.map(e=>({mode:e.mode,seed:e.seed,scores:{...CREATIVE_RUBRIC},total:100,notes:'synthetic fixture'}))};
+  write('code_review','creative-rubric.json',rubric);
+  return { root, entries, source, write, run, comparisons, rubric };
 }
 
 test('complete evidence contract remains pending independent review', t => {
@@ -125,4 +127,56 @@ test('low-motion parser retains trailing intervals and contact sheets include th
   assert.equal(frames.at(-1),975);
   assert.equal(new Set(frames).size,9);
   assert.throws(()=>contactSheetFrames(8));
+});
+
+test('creative rubric rejects inflated totals and out-of-range dimensions',t=>{
+  const f=fixture(t);
+  f.rubric.flagships[0].total=85;
+  f.write('code_review','creative-rubric.json',f.rubric);
+  assert.throws(()=>validateReleaseEvidence(f.root,f.entries,f.source),/creative total/);
+  f.rubric.flagships[0].total=101;f.rubric.flagships[0].scores.sound=9;
+  f.write('code_review','creative-rubric.json',f.rubric);
+  assert.throws(()=>validateReleaseEvidence(f.root,f.entries,f.source),/invalid rubric dimension/);
+});
+test('gate caption communicates actual passage, not an invented event',()=>{
+  const state={mode:'impossible_gate',simTime:5,events:[{type:'gate',time:4.9,data:{gateId:'narrow_gate_1',newWidth:80}}]};
+  assert.equal(hud.currentMoment(state).text,'GATE CLEARED!');
+  state.events[0].data={gateId:'finish_gate'};
+  assert.equal(hud.currentMoment(state).text,'MADE IT THROUGH!');
+  state.events[0].data={gateId:'other'};
+  assert.equal(hud.currentMoment(state),null);
+});
+
+test('safe camera interpolation eases both entry and exit',()=>{
+  const state={arena:{leftX:0,rightX:900,topY:0,bottomY:1400},winCondition:'most_laps',simTime:5,
+    balls:[{x:440,y:680,radius:20},{x:480,y:740,radius:20}]};
+  const plain=CameraDirector.marbleLayout(state,1080,1920,{zoom:1});
+  const focus=CameraDirector.marbleLayout(state,1080,1920,{zoom:1.15,reason:'multiplication_impact'});
+  const enter=CameraDirector.smoothMarbleFocus(plain,focus,state,1/60);
+  assert.ok(enter.scale>plain.scale && enter.scale<focus.scale);
+  const exit=CameraDirector.smoothMarbleFocus(focus,plain,state,1/60);
+  assert.ok(exit.scale>plain.scale && exit.scale<focus.scale && exit.focus);
+  const spread={...state,balls:[{x:20,y:20,radius:10},{x:880,y:1380,radius:10}]};
+  const target=CameraDirector.marbleLayout(spread,1080,1920,{zoom:1});
+  const fallback=CameraDirector.smoothMarbleFocus(focus,target,spread,1/60);
+  assert.deepEqual(fallback,target);
+});
+test('opening team colours match the respective side and final hooks fit',()=>{
+  const draws=[];
+  const ctx=new Proxy({fillText(word,x,y,maxWidth){draws.push({word,colour:this.fillStyle,maxWidth});},
+    measureText(word){return{width:String(word).length*18};}},
+    {get(o,k){return k in o?o[k]:(()=>{});}});
+  hud.kineticWords(ctx,'2 vs 37',100,20,150,90,'#fff',0.5,['#00f','#f00'],1);
+  assert.deepEqual(draws.map(x=>x.colour),['#00f','#fff','#f00']);
+  draws.length=0;
+  hud.kineticWords(ctx,'A VERY LONG HEADLINE',50,20,100,90,'#fff',0.5,null,1);
+  assert.ok(draws.reduce((n,x)=>n+x.maxWidth-2,0)<=100);
+});
+test('viewer cues use actual reinforcement count and shield events',()=>{
+  const state={mode:'comeback_machine',simTime:5,events:[{type:'comeback_trigger',time:4.9,data:{reinforcements:7}}]};
+  assert.equal(hud.currentMoment(state).text,'+7 BALLS!');
+  state.events[0].data={reinforcements:0};
+  assert.equal(hud.currentMoment(state).text,'FACTORY UNLOCKED!');
+  state.mode='split_vs_shield';state.events[0].type='shield_block';
+  assert.equal(hud.currentMoment(state).text,'SHIELD BLOCK!');
 });
