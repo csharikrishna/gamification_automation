@@ -685,7 +685,7 @@
     const bounds = boundsOfBalls(balls);
     // Only the sparse survival climax or intense climax moments can push in slightly.
     // Every surviving ball (and a local margin) remains visible.
-    if (state.winCondition === 'last_standing' && bounds && balls.length <= 8 && state.simTime > 3) {
+    if (state.winCondition === 'last_standing' && !state.isFinished && bounds && balls.length <= 8 && state.simTime > 3) {
       const margin = 112;
       const focusFit = Math.min(v.width / (bounds.right - bounds.left + margin * 2),
         v.height / (bounds.bottom - bounds.top + margin * 2));
@@ -709,6 +709,10 @@
       const cx = (bounds.left + bounds.right) / 2, cy = (bounds.top + bounds.bottom) / 2;
       x = v.x + v.width / 2 - (cx - left) * scale;
       y = v.y + v.height / 2 - (cy - top) * scale;
+      // Keep the crop within the arena when it is larger than the viewport;
+      // otherwise center that entire dimension instead of showing empty space.
+      x = aw*scale <= v.width ? centeredX : clamp(x,v.x+v.width-aw*scale,v.x);
+      y = ah*scale <= v.height ? centeredY : clamp(y,v.y+v.height-ah*scale,v.y);
     } else {
       x = clamp(x + finiteMarbleValue(directive.panX, 0) * scale, v.x, v.x + v.width - aw * scale);
       y = clamp(y + finiteMarbleValue(directive.panY, 0) * scale, v.y, v.y + v.height - ah * scale);
@@ -732,7 +736,7 @@
       const y=clamp(current.y+clamp(desired,-maxStep,maxStep),minY,v.y);
       return describeCourseView({ ...target, x, scale, y }, state);
     }
-    if (!current || (!target.focus && !current.focus)) return target;
+    if (!current || state.isFinished || (!target.focus && !current.focus)) return target;
     const a = 1 - Math.exp(-Math.max(0, dt) * 10);
     const scale = current.scale + (target.scale - current.scale) * a;
     const x = current.x + (target.x - current.x) * a;
