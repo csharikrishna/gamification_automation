@@ -50,6 +50,11 @@
         elimination: ['OUT!', 2], lead: ['LEAD CHANGE!', 5]
       };
       if (e.type === 'course_stage') table.course_stage = [e.data?.label || 'NEXT CHAMBER', 6];
+      if (state.mode === 'impossible_gate' && e.type === 'near_miss' &&
+          typeof e.data?.gateId === 'string' && e.data.gateId.startsWith('narrow_gate_') &&
+          Number.isFinite(e.data.clearance) && e.data.clearance >= 0 && e.data.clearance < 8) {
+        table.near_miss = ['BARELY THROUGH!', 7];
+      }
       const entry = table[e.type];
       if (!entry || (e.type === 'lead' && !(e.data?.leadChanges > 0))) continue;
       const priority = entry[1] - age * 2;
