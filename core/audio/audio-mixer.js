@@ -4,13 +4,14 @@
 // master-bus headroom management, and soft-knee peak saturation.
 
 const fs = require('fs');
+const {renderMusicBed,selectMusicStyle}=require('./music-direction');
 
 class AudioSynthesizer {
   constructor(sampleRate = 44100) {
     this.sampleRate = sampleRate;
   }
 
-  generateWav(events, totalDurationSeconds, outputPath) {
+  generateWav(events, totalDurationSeconds, outputPath, opts={}) {
     const totalSamples = Math.ceil(totalDurationSeconds * this.sampleRate);
     const leftChannel = new Float32Array(totalSamples);
     const rightChannel = new Float32Array(totalSamples);
@@ -77,6 +78,16 @@ class AudioSynthesizer {
       }
     }
 
+    // The locked factory keeps its original collision, gate and fanfare SFX.
+    // Only explicit production direction adds an independent ducked music layer.
+    if(opts.musicStyle&&opts.musicStyle!=='classic'&&opts.music!==false&&opts.music!=='off'){
+      const style=selectMusicStyle(opts.musicStyle,'race',opts.musicSeed||0);
+      renderMusicBed({bus:{n:totalSamples,dryL:leftChannel,dryR:rightChannel},sampleRate:this.sampleRate,
+        duck:backgroundDuckingEnvelope,duration:totalDurationSeconds,style,seed:opts.musicSeed||0,
+        tensionAt:events.find(e=>e.type==='tension')?.time,finishAt:events.find(e=>e.type==='finish')?.time,
+        dramaTimes:events.filter(e=>['gate','lead','multiplication','tension','finish'].includes(e.type)).map(e=>e.time),
+        gain:opts.music==='full'?1:.28});
+    }
     // 3. Master Bus Headroom Management & Peak Soft Limiting
     const wavBuffer = this.encodeWAV([leftChannel, rightChannel], this.sampleRate);
     fs.writeFileSync(outputPath, wavBuffer);
