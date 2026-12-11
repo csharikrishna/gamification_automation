@@ -15,6 +15,7 @@
     return Number.isFinite(n) ? (Number.isInteger(n) ? String(n) : n.toFixed(1)) : '–';
   }
   function scoreUnit(state) {
+    if (state.arena?.course && state.winCondition === 'most_laps') return 'COMPLETED RUNS';
     return ({ most_laps: 'LAPS', barrier_damage: 'DAMAGE', last_standing: 'ALIVE',
       first_to_finish: 'FINISHED' })[state.winCondition] || 'POINTS';
   }
@@ -49,6 +50,11 @@
         elimination: ['OUT!', 2], lead: ['LEAD CHANGE!', 5]
       };
       if (e.type === 'course_stage') table.course_stage = [e.data?.label || 'NEXT CHAMBER', 6];
+      if (state.mode === 'impossible_gate' && e.type === 'near_miss' &&
+          typeof e.data?.gateId === 'string' && e.data.gateId.startsWith('narrow_gate_') &&
+          Number.isFinite(e.data.clearance) && e.data.clearance >= 0 && e.data.clearance < 8) {
+        table.near_miss = ['BARELY THROUGH!', 7];
+      }
       const entry = table[e.type];
       if (!entry || (e.type === 'lead' && !(e.data?.leadChanges > 0))) continue;
       const priority = entry[1] - age * 2;
@@ -209,11 +215,11 @@
       }
     });
     const courseRule=(stageCount===3&&state.winCondition==='most_laps')
-      ? 'THREE STAGES · MOST RUNS WINS'
+      ? 'THREE STAGES · MOST COMPLETED RUNS WIN'
       : stageCount+' STAGES · '+rulesText(state);
     const rule=done?'FINAL RESULT':opening
       ? (hasCourse?courseRule:state.mode==='comeback_machine'?'35% BEHIND UNLOCKS CLONES · MOST LAPS':rulesText(state))
-      : (hasCourse?'COMPLETED RUNS':scoreUnit(state))+' · '+Math.ceil(Math.max(0,state.durationSeconds-state.simTime))+'s';
+      : scoreUnit(state)+' · '+Math.ceil(Math.max(0,state.durationSeconds-state.simTime))+'s';
     text(ctx,rule,center,h*0.151,v.width,32,muted,'center',uiScale);
     if (opening && !numericHook) text(ctx,hook,center,h*0.174,v.width,31,primary,'center',uiScale);
     else if (moment) kineticWords(ctx,moment.text,center,h*0.174,v.width,32,moment.color,moment.age,null,uiScale);

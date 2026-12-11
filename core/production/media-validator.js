@@ -61,6 +61,34 @@ class MediaValidator {
     return {verified:true,intervals,pixelThreshold:0.025,pictureThreshold:0.98};
   }
 
+  // Near-static pixels are a creative-review signal, not proof of a frozen simulation.
+  static parseLowMotionIntervals(log, videoDuration) {
+    const intervals = [];
+    let start = null;
+    for (const match of String(log || '').matchAll(/lavfi\.freezedetect\.freeze_(start|end):\s*([-+\d.eE]+)/g)) {
+      const time = Number(match[2]);
+      if (!Number.isFinite(time)) continue;
+      if (match[1] === 'start') start = time;
+      else if (start !== null && time >= start) {
+        intervals.push({ start, end: time, duration: time - start });
+        start = null;
+      }
+    }
+    if (start !== null && Number.isFinite(videoDuration) && videoDuration >= start) {
+      intervals.push({ start, end: videoDuration, duration: videoDuration - start });
+    }
+    return intervals;
+  }
+
+  static scanLowMotion(filePath, videoDuration) {
+    const res = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-loglevel', 'info', '-i', filePath,
+      '-map', '0:v:0', '-an', '-vf', 'freezedetect=n=-50dB:d=0.7', '-f', 'null', '-'],
+      { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, timeout: 180000 });
+    if (res.status !== 0 || res.error) throw new Error('Low-motion scan failed: ' + (res.error?.message || res.stderr || res.status));
+    return { verified: true, intervals: this.parseLowMotionIntervals(res.stderr, videoDuration),
+      noiseDb: -50, minimumSeconds: 0.7, interpretation: 'CREATIVE_REVIEW_SIGNAL' };
+  }
+
   // Inspects FFmpeg container metadata, streams, exact decoded frames, and loudness
   static inspectMedia(filePath) {
     if (!fs.existsSync(filePath)) {
@@ -323,6 +351,7 @@ class MediaValidator {
     }
     const blackFrameScan = expected.rejectBlackFrames ? this.scanBlackFrames(filePath) : null;
     if (blackFrameScan?.intervals.length) throw new Error('Unexpected black frames: '+JSON.stringify(blackFrameScan.intervals));
+    const lowMotionScan = expected.scanLowMotion ? this.scanLowMotion(filePath, info.exactFrameCount / info.fps) : null;
     const sha256 = await this.calculateSha256(filePath);
 
     return {
@@ -348,7 +377,8 @@ class MediaValidator {
       loudnessStatus: info.loudnessStatus,
       sha256,
       bitstreamVerified: true,
-      ...(blackFrameScan ? { blackFrameScan } : {})
+      ...(blackFrameScan ? { blackFrameScan } : {}),
+      ...(lowMotionScan ? { lowMotionScan } : {})
     };
   }
 }

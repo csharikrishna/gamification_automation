@@ -504,7 +504,8 @@ async function runMarbleLabRender(options = {}) {
       minFrames: totalOutputFrames,
       requireLoudness: !opts.noAudio,
       requireTruePeak: !opts.noAudio,
-      rejectBlackFrames: true
+      rejectBlackFrames: true,
+      scanLowMotion: true
     });
 
     if (validation.exactFrameCount !== totalOutputFrames) throw new Error('Unexpected decoded frame count');
