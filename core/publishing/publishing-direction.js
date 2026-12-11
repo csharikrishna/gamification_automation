@@ -27,7 +27,7 @@ function publishingDirection(raw={},mode='race',fallback='pick_side'){
 function directionSchema(){
   return {captionStyle:{type:'STRING',enum:[...STYLES]},hashtags:{type:'ARRAY',items:{type:'STRING',enum:[...TAGS]}}};
 }
-function createCopy({left,right,mode='race',rule,direction={},trend=null}){
+function createCopy({left,right,mode='race',rule,direction={},trend=null,now=Date.now()}){
   const d=publishingDirection(direction,mode);
   const a=String(left.name),b=String(right.name),counts=Number.isInteger(left.count)&&Number.isInteger(right.count);
   const A=counts?left.count+' '+a:a,B=counts?right.count+' '+b:b;
@@ -41,11 +41,13 @@ function createCopy({left,right,mode='race',rule,direction={},trend=null}){
   const question='Which team did you pick: '+a+' or '+b+'?';
   const description=[openers[d.captionStyle],A+' vs '+B+'.',rule,'A simulated marble competition. '+question].filter(Boolean).join(' ');
   const relevant=allowedTags(mode);
-  const observed=(trend?.tags||[]).filter(t=>relevant.includes(t.tag)&&t.videoIds?.length>=2);
-  const tags=[...new Set([...observed.map(t=>t.tag),...d.hashtags,...(MODE_TAGS[mode]||MODE_TAGS.race),'marblerace','physics','satisfying'])].slice(0,5);
+  const date=Date.parse(trend?.observedAt);
+  const fresh=trend?.source==='youtube_data_api_recent_search'&&Number.isFinite(date)&&date<=now&&now-date<86400000;
+  const observed=(fresh&&Array.isArray(trend.tags)?trend.tags:[]).filter(t=>t&&relevant.includes(t.tag)&&Array.isArray(t.videoIds)&&new Set(t.videoIds).size>=2&&t.videoIds.every(id=>/^[A-Za-z0-9_-]{11}$/.test(id)));
+  const tags=[...new Set(['marblerace',...observed.map(t=>t.tag),...d.hashtags,...(MODE_TAGS[mode]||MODE_TAGS.race),'physics','satisfying'])].slice(0,5);
   const selected=observed.filter(t=>tags.includes(t.tag));
   return {youtubeTitle:title,description,hashtags:tags.map(t=>'#'+t),pinnedComment:question,
-    publishing:{captionStyle:d.captionStyle,trendStatus:selected.length?'observed_recent_youtube_search':'evergreen_relevant',
+    publishing:{captionStyle:d.captionStyle,trendStatus:selected.length?'observed_recent_youtube_search':'evergreen_relevant',instagramTrendStatus:'not_verified',
       trendObservedAt:selected.length?trend.observedAt:null,trendRegion:selected.length?trend.region:null,
       trendEvidence:selected.map(t=>({tag:'#'+t.tag,videoIds:t.videoIds})),trendSource:selected.length?trend.source:null}};
 }
