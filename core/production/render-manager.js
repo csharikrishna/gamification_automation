@@ -74,6 +74,31 @@ async function closeRenderBrowser(browser) {
   }
 }
 
+// One boot contract for both video pipelines. Keep renderer setup independent of UI.
+async function prepareRenderPage(browser,{port,width=1080,height=1920,logConsole=false}){
+  const page=await browser.newPage(),errors=[];
+  const remember=message=>{if(errors.length<8)errors.push(String(message).slice(0,300));};
+  page.on('pageerror',error=>remember(error.message));
+  page.on('requestfailed',req=>remember('Request failed: '+req.url()));
+  page.on('response',res=>{if(res.status()>=400)remember('HTTP '+res.status()+': '+res.url());});
+  if(logConsole)page.on('console',msg=>console.log('BROWSER CONSOLE:',msg.text()));
+  const assertHealthy=()=>{if(errors.length)throw new Error('Production browser errors: '+errors.join('; '));};
+  try{
+    await page.setViewport({width,height,deviceScaleFactor:1});
+    await page.setCacheEnabled(false);
+    const response=await page.goto('http://127.0.0.1:'+port+'/render.html',{waitUntil:'domcontentloaded'});
+    if(!response?.ok())throw new Error('Production render page failed to load');
+    await page.evaluate(async()=>{
+      if(document.fonts?.load){
+        await Promise.all(['400','700','800','900'].map(wt=>document.fonts.load(wt+' 48px Inter','AZaz09×+·—')));
+        await document.fonts.ready;
+      }
+    });
+    assertHealthy();
+    return {page,assertHealthy};
+  }catch(error){await page.close().catch(()=>{});throw error;}
+}
+
 let _nvencAvailable = null;
 let _nvencReason = '';
 
@@ -281,22 +306,13 @@ async function renderVideo(options = {}) {
       browser = await createRenderBrowser(null, { handleSignals });
     }
 
-    page = await browser.newPage();
-    page.on('console', msg => console.log('BROWSER CONSOLE:', msg.text()));
-    page.on('pageerror', err => console.error('BROWSER PAGE ERROR:', err.message));
-    await page.setViewport({ width: 1080, height: 1920, deviceScaleFactor: 1 });
-    await page.setCacheEnabled(false);
-    await page.goto(`http://127.0.0.1:${serverPort}/render.html`, { waitUntil: 'domcontentloaded' });
+    const prepared=await prepareRenderPage(browser,{port:serverPort,logConsole:true});
+    page=prepared.page;
     endBrowserInit();
 
     const endFrameStream = startStage('frame_stream');
     // Run deterministic frame generation in browser via GameManager with bounded backpressure streaming
     const finishData=await page.evaluate(async (simConfig, jpegQuality, clipStartSec, clipDurationSec, renderTheme) => {
-      // Bundled Inter must be ready before frame 1, or early frames fall back to a system font
-      if (document.fonts && document.fonts.load) {
-        await Promise.all(['400', '700', '800', '900'].map(wt => document.fonts.load(`${wt} 48px Inter`, 'AZaz09×+·—')));
-        await document.fonts.ready;
-      }
       const canvas = document.createElement('canvas');
       canvas.width = 1080;
       canvas.height = 1920;
@@ -359,6 +375,7 @@ async function renderVideo(options = {}) {
       };
     }, config, options.quality || 0.82, clipStartTime, clipDuration, options.theme || config.theme || 'dark_arcade');
 
+    prepared.assertHealthy();
     const frameTransport=transport.stats();
     if(frameTransport.failed||!frameTransport.finished||frameTransport.acceptedCount!==totalFrames)throw new Error('Incomplete frame sequence');
     const receivedFrames=frameTransport.acceptedCount;
@@ -487,6 +504,7 @@ async function renderVideo(options = {}) {
 module.exports = {
   renderVideo,
   createRenderBrowser,
+  prepareRenderPage,
   closeRenderBrowser,
   detectNvenc
 };
