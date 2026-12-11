@@ -44,7 +44,7 @@
       if (age < 0) continue;
       const table = {
         comeback_trigger: ['FACTORY UNLOCKED!', 10], barrier_break: ['BLOCK SMASHED!', 8],
-        tile_break: ['TILE SHATTERED!', 7], tile_boost: ['BOOST!', 3],
+        tile_break: [state.mode === 'last_marble_standing' ? 'BUMPER SHATTERED!' : 'TILE SHATTERED!', 7], tile_boost: ['BOOST!', 3],
         multiplication: ['+' + (e.data?.delta || 1) + ((e.data?.delta || 1) === 1 ? ' CLONE' : ' CLONES'), 4],
         gravity_shift: [e.data?.gy < 0 ? 'GRAVITY FLIPS!' : 'GRAVITY SHIFTS', 6],
         elimination: ['OUT!', 2], lead: ['LEAD CHANGE!', 5]
@@ -233,7 +233,7 @@
       ? 'THREE STAGES · MOST COMPLETED RUNS WIN'
       : stageCount+' STAGES · '+rulesText(state);
     const rule=done?'FINAL RESULT':opening
-      ? (hasCourse?courseRule:state.mode==='comeback_machine'?'35% BEHIND UNLOCKS CLONES · MOST LAPS':rulesText(state))
+      ? (hasCourse?courseRule:state.mode==='comeback_machine'?'CLONES UNLOCK WHEN BEHIND · MOST LAPS':rulesText(state))
       : scoreUnit(state)+' · '+Math.ceil(Math.max(0,state.durationSeconds-state.simTime))+'s';
     text(ctx,rule,center,h*0.151,v.width,36,primary,'center',uiScale);
     if (done) text(ctx,scoreUnit(state),center,h*0.174,v.width,31,muted,'center',uiScale);

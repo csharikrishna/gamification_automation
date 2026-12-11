@@ -281,9 +281,16 @@
         ctx.fill();
 
         const label = g.label || (g.op ? `${g.op}${g.value ?? ''}` : (typeof g.hp === 'number' ? `HP ${Math.ceil(g.hp)}` : 'GATE'));
+        const maxLabelW = Math.max(20, gw - 64);
+        if (gw >= 110) {
+          const pillW = Math.min(maxLabelW + 18, gw - 44);
+          ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
+          drawRoundedRect(ctx, gx - pillW * 0.5, gy - 16, pillW, 32, 10);
+          ctx.fill();
+        }
         ctx.fillStyle = tok.gateText;
         ctx.font = '800 28px "Inter", "Segoe UI", Arial, sans-serif';
-        ctx.fillText(String(label), gx, gy + 1, Math.max(20, gw - 64));
+        ctx.fillText(String(label), gx, gy + 1, maxLabelW);
       }
 
       ctx.restore();

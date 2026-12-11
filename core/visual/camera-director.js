@@ -690,7 +690,7 @@
       const focusFit = Math.min(v.width / (bounds.right - bounds.left + margin * 2),
         v.height / (bounds.bottom - bounds.top + margin * 2));
       const strength = clamp((9 - balls.length) / 8, 0, 1);
-      scale = Math.max(scale, Math.min(focusFit, fit * (1 + 0.65 * strength)));
+      scale = Math.max(scale, Math.min(focusFit, fit * (1 + 0.18 * strength)));
       focus = scale > fit + 0.001;
     } else if (climaxReason && bounds && !state.isFinished) {
       const margin = 96;
