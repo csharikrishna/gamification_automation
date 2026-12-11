@@ -73,7 +73,8 @@ class GeminiClient {
     if (!this.pinned && newest && newest !== this.model) {
       this.model = newest;
     } else if (!this._names.includes(this.model)) {
-      const chosen = newest || this._names.find(n => /flash/.test(n)) || this._names[0];
+      const chosen = newest;
+      if(!chosen)throw new Error('No compatible stable Flash model available; use local fallback');
       this.log(`Gemini model "${this.model}" not available; using "${chosen}"`);
       this.model = chosen;
     }
