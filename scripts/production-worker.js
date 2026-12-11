@@ -357,7 +357,9 @@ async function main() {
       heartbeat('idle', { made: state.made });
     } catch (err) {
       // A plan made ahead assumed this video would exist; drop it and plan afresh
-      finishIdea(current,'rejected',String(err.message).slice(0,300));current=null;
+      if(current&&history.recent(2).some(r=>r.id===current.id))finishIdea(current,'completed','verified production recorded; downstream bookkeeping failed');
+      else finishIdea(current,'rejected',String(err.message).slice(0,300));
+      current=null;
       if(next){try{finishIdea(await next,'preview','speculative plan discarded after prior failure');}catch{}}
       next = null;
       consecutiveFailures++;
