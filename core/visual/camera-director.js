@@ -732,7 +732,7 @@
       const y=clamp(current.y+clamp(desired,-maxStep,maxStep),minY,v.y);
       return describeCourseView({ ...target, x, scale, y }, state);
     }
-    if (!current || !target.focus || !current.focus) return target;
+    if (!current || (!target.focus && !current.focus)) return target;
     const a = 1 - Math.exp(-Math.max(0, dt) * 10);
     const scale = current.scale + (target.scale - current.scale) * a;
     const x = current.x + (target.x - current.x) * a;
@@ -745,7 +745,8 @@
         x + (b.right - target.left) * scale > v.x + v.width ||
         y + (b.top - target.top) * scale < v.y ||
         y + (b.bottom - target.top) * scale > v.y + v.height) return target;
-    return { ...target, x, y, scale, relativeZoom: target.relativeZoom * scale / target.scale };
+    return { ...target, x, y, scale, focus: target.focus || Math.abs(scale-target.scale)>0.001,
+      relativeZoom: target.relativeZoom * scale / target.scale };
   }
 
   // One projection implementation; compatibility callers delegate here.
