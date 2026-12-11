@@ -103,7 +103,7 @@
     }
     return best;
   }
-  function text(ctx, value, x, y, width, size, color, align = 'center', uiScale = 1) {
+  function text(ctx, value, x, y, width, size, color, align = 'center', uiScale = 1, drawScale=1) {
     const valueString = String(value);
     ctx.textAlign = align; ctx.textBaseline = 'middle';
     ctx.fillStyle = color;
@@ -114,7 +114,7 @@
       return {font:fontString(font)};
     });
     ctx.font=layout.font;
-    ctx.fillText(valueString, x, y, width);
+    ctx.fillText(valueString, x, y, width/Math.max(1,drawScale));
   }
   function drawMobileMarbleHUD(ctx, state, w, h, videoTime, theme, opts = {}) {
     if (!state.teams?.length) return;
@@ -187,14 +187,16 @@
     const pose=scorePopPose(age);
     if(pose.scale===1)return text(ctx,value,x,y,width,size,color,align,uiScale);
     ctx.save();ctx.translate(x,y+pose.offset*uiScale);ctx.scale(pose.scale,pose.scale);
-    text(ctx,value,0,0,width/pose.scale,size,color,align,uiScale);ctx.restore();
+    text(ctx,value,0,0,width,size,color,align,uiScale,pose.scale);ctx.restore();
   }
   function kineticText(ctx,value,x,y,width,size,color,age,uiScale=1,kind='normal'){
     const pose=kineticPose(age,1,kind);
+    if(pose.scale===1&&!pose.rotation&&!pose.skew)return text(ctx,value,x,y,width,size,color,'center',uiScale);
     ctx.save();ctx.globalAlpha=pose.alpha;
     ctx.translate(x,y+pose.offset*uiScale);ctx.scale(pose.scale,pose.scale);
     if(pose.rotation&&typeof ctx.rotate==='function')ctx.rotate(pose.rotation);
-    text(ctx,value,0,0,width/pose.scale,size,color,'center',uiScale);ctx.restore();
+    if(pose.skew&&typeof ctx.transform==='function')ctx.transform(1,0,-pose.skew,1,0,0);
+    text(ctx,value,0,0,width,size,color,'center',uiScale,pose.scale);ctx.restore();
   }
   // Short, bounded accents. No per-frame random, blur, bitmap layers or full-screen flashes.
   // All strokes stay on the caption baseline, inside the allocated title width.
@@ -212,6 +214,14 @@
         ctx.moveTo(x-offset,baseline-i*3*uiScale);ctx.lineTo(x-offset+len,baseline-i*3*uiScale);
         ctx.moveTo(x+offset-len,baseline-i*3*uiScale);ctx.lineTo(x+offset,baseline-i*3*uiScale);
       }
+    }else if(kind==='impact'){
+      for(let i=0;i<5;i++){const dx=(i-2)*half*.32,dy=(i%2?1:-1)*3*uiScale;
+        ctx.moveTo(x+dx,baseline);ctx.lineTo(x+dx*(1+t*.22),baseline+dy*(1+t));}
+    }else if(kind==='shield'||kind==='release'){
+      const extent=half*(.28+.62*t);
+      for(const side of [-1,1]){
+        ctx.moveTo(x+side*extent,baseline-7*uiScale);ctx.lineTo(x+side*(extent+5*uiScale),baseline-3*uiScale);
+        ctx.lineTo(x+side*extent,baseline+1*uiScale);}
     }else{
       const extent=half*(.35+.65*t);
       for(const side of [-1,1]){
@@ -309,7 +319,7 @@
     }
     // Show population separately from completed runs; never conflate them.
     if(!hasCourse&&!opening&&!done&&state.winCondition==='most_laps'&&['multiplication_vs_speed','comeback_machine'].includes(state.mode)) {
-      teams.slice(0,2).forEach((team,i)=>text(ctx,team.activeCount+' BALLS IN PLAY',v.x+cw/2+i*(cw+22*uiScale),h*0.855,cw-10*uiScale,26,team.color,'center',uiScale));
+      teams.slice(0,2).forEach((team,i)=>kineticScoreText(ctx,team.activeCount+' BALLS IN PLAY',v.x+cw/2+i*(cw+22*uiScale),h*0.855,cw-10*uiScale,26,team.color,opts.populationMotion?.[team.id]??1,'center',uiScale));
     }
     // Course visibility ledger, outside gameplay viewport. Restrained: only show
     // offscreen arrows when competitors are actually above/below the crop.
