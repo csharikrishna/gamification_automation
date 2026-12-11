@@ -137,7 +137,8 @@ async function runBatch(o,deps={}){
     const browserApi=deps.browserApi||require('../core/production/render-manager');
     const qualify=deps.qualify||qualifyCandidates;
     memory=new CreativeMemory(deps.dataDir);
-    const refreshTrend=deps.loadTrendSnapshot||loadTrendSnapshot;
+    const trendLoader=deps.loadTrendSnapshot||loadTrendSnapshot;
+    const refreshTrend=async options=>{try{return await trendLoader(options);}catch{return null;}};
     let state;
     if(fs.existsSync(file)){
       state=JSON.parse(fs.readFileSync(file,'utf8'));
