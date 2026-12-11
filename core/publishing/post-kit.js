@@ -63,7 +63,7 @@ function buildPostKit({ id, plan, policy = {}, branding = loadBranding(), trend=
   }
 
   // Instagram: 3–5 focused hashtags read better than a wall; no #shorts
-  const igTags = uniq([...ideaTags.slice(0, generated?5:3), ...(b.always || []).map(tag), ...(b.instagram || []).map(tag)]).slice(0, 5);
+  const igTags = uniq([...ideaTags.slice(0, generated||m.publishing?5:3), ...(b.always || []).map(tag), ...(b.instagram || []).map(tag)]).slice(0, 5);
   const igCaption = [
     clip(story || c.title, 300),
     series,
@@ -109,7 +109,7 @@ function buildPostKit({ id, plan, policy = {}, branding = loadBranding(), trend=
 // Plain-text version of the kit: handy for posting by hand or for automations that read text files
 function postKitText(kit) {
   return [
-    `VIDEO ${kit.id}  (watch score ${kit.watchScore}/100${kit.realPeople ? ', names real people' : ''})`,
+    `VIDEO ${kit.id}  (watch score ${Number.isFinite(kit.watchScore)?kit.watchScore+'/100':'not measured'} (heuristic)${kit.realPeople ? ', names real people' : ''})`,
     '',
     '=== YOUTUBE SHORTS ===',
     `TITLE:\n${kit.youtube.title}`,
@@ -121,7 +121,7 @@ function postKitText(kit) {
     `CAPTION:\n${kit.instagram.caption}`,
     `FIRST COMMENT:\n${kit.instagram.firstComment}`,
     '',
-    `COVER: frame at ${kit.coverFrameSeconds}s (also saved as ${kit.id}.jpg)`,
+    `COVER: frame at ${kit.coverFrameSeconds}s (suggested frame)`,
     `RESULT (spoiler, don't post): ${kit.result.winner} wins`
   ].join('\n\n').replace(/\n{3,}/g, '\n\n') + '\n';
 }
@@ -131,7 +131,7 @@ function buildMarblePostKit({id,evidence,direction,trend=null,metadataSource='pr
   const left={name:teams[0].label||teams[0].id,count:teams[0].initialCount},right={name:teams[1].label||teams[1].id,count:teams[1].initialCount};
   const copy=createCopy({left,right,mode,rule:MODE_RULES[mode],direction,trend});
   const metrics=evidence.qualityReport?.metrics||{};
-  const score=scoreCandidate(evidence.qualityReport);
+  const score=['outputDuration','firstPayoffSeconds','longestGapSeconds','marginRatio'].every(k=>Number.isFinite(metrics[k]))?scoreCandidate(evidence.qualityReport):null;
   const winner=teams.find(t=>t.id===evidence.result.winnerId);
   if(!winner)throw new Error('Publishing metadata requires verified winner');
   const kit=buildPostKit({id,plan:{concept:{title:c.openingHook.headline,meta:copy},record:{game:'marble_lab',left,right,
@@ -140,7 +140,7 @@ function buildMarblePostKit({id,evidence,direction,trend=null,metadataSource='pr
   kit.attention={score,method:'simulation_candidate_heuristic',firstPayoffSeconds:metrics.firstPayoffSeconds??null,
     longestGapSeconds:metrics.longestGapSeconds??null,marginRatio:metrics.marginRatio??null,leadChanges:metrics.leadChanges??null,actualRetention:null};
   kit.coverFrameSeconds=Number.isFinite(evidence.timeline?.coverFrameSeconds)?evidence.timeline.coverFrameSeconds:.6;
-  kit.audio=evidence.audioDirection||{musicPolicy:evidence.musicPolicy||'unknown'};
+  kit.audio={...(evidence.audioDirection||{musicPolicy:evidence.musicPolicy||'unknown'}),integratedLufs:evidence.validation?.loudnessLufs??null,truePeakDbtp:evidence.validation?.truePeakDbtp??null};
   return kit;
 }
 module.exports = { buildPostKit, buildMarblePostKit, postKitText, loadBranding, stripTags };
