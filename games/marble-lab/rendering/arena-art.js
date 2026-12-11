@@ -72,10 +72,10 @@
       if (simState.arenaRevision===4) {
         ctx.save();
         const depth = ctx.createLinearGradient(leftX, topY, rightX, topY);
-        depth.addColorStop(0, 'rgba(2,6,16,0.19)');
+        depth.addColorStop(0, 'rgba(2,6,16,0.28)');
         depth.addColorStop(0.045, 'rgba(2,6,16,0)');
         depth.addColorStop(0.955, 'rgba(2,6,16,0)');
-        depth.addColorStop(1, 'rgba(2,6,16,0.22)');
+        depth.addColorStop(1, 'rgba(2,6,16,0.30)');
         ctx.fillStyle=depth;
         drawRoundedRect(ctx,leftX,topY,aw,ah,24);ctx.fill();ctx.restore();
         drawRoundedRect(ctx,leftX,topY,aw,ah,24);
@@ -103,7 +103,7 @@
         for (let i = 0; i < Math.min(2, teams.length); i++) {
           const lx = i === 0 ? leftX : center;
           const lw = i === 0 ? (center - leftX) : (rightX - center);
-          ctx.fillStyle = hexToRgba(teams[i].color, tok.isDark ? 0.055 : 0.065);
+          ctx.fillStyle = hexToRgba(teams[i].color, simState.arenaRevision===4 ? (tok.isDark ? 0.12 : 0.09) : (tok.isDark ? 0.055 : 0.065));
           ctx.fillRect(lx, topY, lw, ah);
         }
         ctx.restore();
