@@ -63,6 +63,10 @@ class CreativeMemory{
       if(jobKey){const existing=this.db.prepare('SELECT id,status FROM ideas WHERE job_key=?').get(jobKey);if(existing)return historical?existing.id:null;}
       if(!historical&&this.duplicate(family,keys))return null;
       const now=Date.now();
+      if(historical){
+        const invalidate=this.db.prepare("UPDATE ideas SET status='rejected',result=?,updated_at=? WHERE status='queued' AND id IN (SELECT idea_id FROM idea_keys WHERE family=? AND kind=? AND value=?)");
+        for(const [kind,value] of Object.entries(keys))invalidate.run(JSON.stringify({reason:'Already produced in imported history'}),now,family,kind,value);
+      }
       const id=Number(this.db.prepare('INSERT INTO ideas(family,source,category,title,payload,status,job_key,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)')
         .run(family,source,category||'other',title,JSON.stringify(payload),status,jobKey,now,now).lastInsertRowid);
       const insert=this.db.prepare('INSERT OR IGNORE INTO idea_keys(family,kind,value,idea_id) VALUES(?,?,?,?)');
@@ -89,7 +93,7 @@ class CreativeMemory{
   queued(family){return this.db.prepare("SELECT count(*) AS n FROM ideas WHERE family=? AND status='queued'").get(family).n;}
   claim(family,jobKey){
     return this.transaction(()=>{
-      const row=this.db.prepare("SELECT * FROM ideas WHERE family=? AND status='queued' ORDER BY CASE source WHEN 'manual' THEN 0 ELSE 1 END, (SELECT count(*) FROM (SELECT category FROM ideas WHERE family=? AND status IN ('claimed','qualified','completed','preview') ORDER BY updated_at DESC LIMIT 30) recent WHERE recent.category=ideas.category), CASE source WHEN 'gemini' THEN 0 ELSE 1 END,id LIMIT 1").get(family,family);
+      const row=this.db.prepare("SELECT * FROM ideas WHERE family=? AND status='queued' ORDER BY CASE source WHEN 'manual' THEN 0 ELSE 1 END, (SELECT count(*) FROM (SELECT category FROM ideas WHERE family=? AND status IN ('claimed','qualified','completed','preview') ORDER BY updated_at DESC,id DESC LIMIT 30) recent WHERE recent.category=ideas.category), CASE source WHEN 'gemini' THEN 0 ELSE 1 END,id LIMIT 1").get(family,family);
       if(!row)return null;
       this.db.prepare("UPDATE ideas SET status='claimed',job_key=?,updated_at=? WHERE id=?").run(jobKey,Date.now(),row.id);
       return {...row,status:'claimed',payload:JSON.parse(row.payload),job_key:jobKey};
