@@ -121,7 +121,7 @@ class CreativeDirector{
         const schema=JSON.parse(JSON.stringify(race.IDEA_SCHEMA));
         Object.assign(schema.properties.ideas.items.properties,directionSchema());
         schema.properties.ideas.items.required.push('captionStyle');
-        const out=await this.client.generateJsonWithRetry(prompt+'\nChoose a distinct captionStyle from '+STYLES.join(', ')+
+        const out=await this.client.generateJsonWithRetry(prompt+'\nWrite captionHook as a short playful audience question, e.g. Which side are you backing? No numbers, facts, names, claims or spoilers. Choose a distinct captionStyle from '+STYLES.join(', ')+
           ' and only relevant hashtags from '+TAGS.join(', ')+'. Observed relevant tags on recent YouTube search results: '+JSON.stringify(trend?.tags?.map(t=>t.tag)||[])+'. The final text is grounded in the actual race. Do not invent trend claims.',
           {schema,temperature:1.0,maxOutputTokens:8192},2);
         let accepted=0;
