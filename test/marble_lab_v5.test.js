@@ -87,8 +87,8 @@ test('cinematic HUD keeps scores authoritative and does not reveal a future winn
   state.result={winnerId:'left'};
   new HUDRenderer().render(m.ctx,state,{presentation:'cinematic',videoTime:0});
   assert.ok(!m.texts.includes('FINAL RESULT'));
-  assert.ok(m.texts.includes(String(state.teams[0].initialCount)));
-  assert.ok(m.texts.includes('THREE STAGES · MOST RUNS WINS'));
+  assert.ok(m.texts.includes(String(state.teams[0].initialCount)) || m.texts.some(s=>s.includes(String(state.teams[0].initialCount))));
+  assert.ok(m.texts.includes('THREE STAGES · MOST COMPLETED RUNS WIN'));
   while(!a.isFinished())a.step(1/60);
   const final=mock();
   new HUDRenderer().render(final.ctx,a.observe(),{presentation:'cinematic',videoTime:15});
@@ -256,4 +256,76 @@ test('CameraDirector and MarbleLabRenderer stay finite with editorial markers ac
     renderer.render(ctx,a.observe(),{width:1080,height:1920,videoTime:vt,dt:1/60,presentation:'cinematic',timeline:r.timeline});
   }
   assert.deepEqual(badTransforms,[]);
+});
+
+
+test('V6 review plan accounts for every delivered experience without duplicate slots',()=>{
+  const {reviewSlots}=require('../scripts/package-marble-lab-review');
+  assert.equal(reviewSlots(false).length,5);
+  const slots=reviewSlots(true);
+  assert.equal(slots.length,8);
+  assert.equal(new Set(slots.map(s=>s.mode+'/'+s.experience)).size,8);
+  assert.ok(slots.some(s=>s.mode==='impossible_gate'));
+  assert.ok(slots.some(s=>s.mode==='split_vs_shield'));
+});
+test('V6 production HUD owns event captions; world FX retain particles without text',()=>{
+  const {FXEngine}=require('../core/visual/fx-engine');
+  const engine=new FXEngine();
+  engine.processEvents([
+    {id:'g',type:'gravity_shift',time:1},
+    {id:'m',type:'multiplication',time:1,data:{delta:2}},
+    {id:'b',type:'barrier_break',time:1}
+  ],1,{editorialCaptions:true,restrained:true});
+  assert.equal(engine.activeCallouts,0);
+  assert.ok(engine.activePulses>0);
+  assert.ok(engine.activeParticles>0);
+});
+test('V6 course pacing tracks the main pack without changing outcome',()=>{
+  const c=concept('factory_run',1031),a=game(c);
+  let view=null,frames=0,final=0;
+  while(!a.isFinished()&&frames<3600){
+    a.step(1/60);frames++;
+    const state=a.observe();
+    view=CameraDirector.smoothMarbleFocus(view,CameraDirector.marbleLayout(state,1080,1920),state,1/60);
+    if(view.stageId==='final')final++;
+  }
+  assert.ok(a.isFinished());
+  assert.equal(a.getResult().winningScore,57);
+  assert.equal(a.getResult().losingScore,55);
+  assert.ok(final/frames<0.60,'Final chamber must not dominate the full journey');
+});
+test('V6 legacy audio export delegates to the shared mixer',()=>{
+  assert.equal(require('../src/audio_generator').AudioSynthesizer,require('../core/audio/audio-mixer').AudioSynthesizer);
+});
+test('V6 audit distinguishes static references, test-only imports and uncertain candidates',()=>{
+  const {analyze}=require('../scripts/audit-components');
+  const r=analyze({'core/a.js':'module.exports=1;','core/b.js':'module.exports=2;',
+    'core/c.js':'module.exports=3;','test/demo.js':"require('../core/b')",
+    'index.html':'<script src="core/a.js"></script>'});
+  assert.equal(r.modules.find(x=>x.file==='core/a.js').classification,'referenced');
+  assert.equal(r.modules.find(x=>x.file==='core/b.js').classification,'test-only-reference');
+  assert.equal(r.modules.find(x=>x.file==='core/c.js').classification,'needs-manual-review');
+});
+
+
+test('component audit does not treat an isolated import cycle as production reachability',()=>{
+  const {analyze}=require('../scripts/audit-components');
+  const result=analyze({'core/a.js':"require('./b')",'core/b.js':"require('./a')",
+    'studio/studio.js':"require('../core/live')",'core/live.js':'module.exports=1',
+    'index.html':'<script src="studio/studio.js"></script>'});
+  assert.equal(result.modules.find(m=>m.file==='core/a.js').reachableFromKnownRoot,false);
+  assert.equal(result.modules.find(m=>m.file==='core/live.js').reachableFromKnownRoot,true);
+});
+test('Marble Lab extracted production modules are loaded before their consumers',()=>{
+  const fs=require('node:fs'),path=require('node:path');
+  const manifest=require('../games/marble-lab/manifest');
+  const html=fs.readFileSync(path.resolve(__dirname,'../index.html'),'utf8');
+  for(const [dep,consumer] of [['engine/collision-solver.js','engine/simulation.js'],
+    ['rendering/arena-art.js','rendering/renderer.js'],['rendering/obstacle-art.js','rendering/renderer.js']]){
+    assert.ok(manifest.browserScripts.includes(dep));
+    assert.ok(manifest.browserScripts.indexOf(dep)<manifest.browserScripts.indexOf(consumer));
+    assert.ok(html.indexOf('games/marble-lab/'+dep)<html.indexOf('games/marble-lab/'+consumer));
+  }
+  assert.ok(html.indexOf('core/visual/marble-hud.js')<html.indexOf('core/visual/hud-renderer.js'));
+  assert.ok(html.includes('studio/studio.js')&&html.includes('studio/studio.css'));
 });

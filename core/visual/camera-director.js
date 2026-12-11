@@ -608,8 +608,8 @@
   }
 
   const finiteMarbleValue = (v, d) => Number.isFinite(v) ? v : d;
-  // Full-width world crop. Prioritize the advancing pack, not the extreme
-  // fastest outlier. Offscreen competitors remain explicitly represented.
+  // Full-width world crop. Track the advancing main pack (36th percentile
+  // from the front), not early arrivals that strand the view at the finish. Offscreen competitors remain explicitly represented.
   function describeCourseView(layout, state) {
     const {viewport:v,scale,left,top,x,y} = layout;
     const worldTop = top + (v.y-y)/scale;
@@ -630,14 +630,15 @@
   }
   function courseLayout(state,v,left,top,right,bottom,directive={}) {
     const baseScale = v.width/(right-left);
-    const climax = directive && ['barrier_break_emphasis','comeback_emphasis','close_finish_emphasis','climax_slowmo'].includes(directive.reason);
-    const zoomBoost = climax ? 1.045 : 1.0;
+    // Preserve both lanes horizontally; previous 4.5% crop made the
+    // vertical-only offscreen ledger incorrectly claim edge balls were visible.
+    const zoomBoost = 1.0;
     const scale = baseScale * zoomBoost;
     const worldHeight = v.height/scale;
     const balls = (state.balls || []).filter(b=>b.active !== false && !b.eliminated);
     const fronts = (state.teams || []).map(t=>{
       const ys = balls.filter(b=>b.teamId===t.id).map(b=>b.y).sort((a,b)=>b-a);
-      return ys.length ? ys[Math.min(ys.length-1,Math.floor(ys.length*0.18))] : null;
+      return ys.length ? ys[Math.min(ys.length-1,Math.floor(ys.length*0.36))] : null;
     }).filter(Number.isFinite);
     const front = fronts.length ? Math.max(...fronts) : top;
     // A nearby rival pack gets the same frame; otherwise show honest counts
@@ -674,7 +675,11 @@
     const fit = Math.min(v.width / aw, v.height / ah);
     const base = fit * 0.96;
     const balls = (state.balls || []).filter(b => !b.eliminated && b.active !== false);
-    const climaxReason = directive && ['barrier_break_emphasis', 'comeback_emphasis', 'close_finish_emphasis', 'climax_slowmo'].includes(directive.reason);
+    // EditorialEngine uses <event>_impact while the live camera uses <event>_emphasis.
+    // Both paths drive the same projection; do not lose mechanical focus on export.
+    const reason = ({ barrier_break_impact: 'barrier_break_emphasis',
+      comeback_trigger_impact: 'comeback_emphasis', multiplication_impact: 'multiplication_emphasis' })[directive.reason] || directive.reason;
+    const climaxReason = ['barrier_break_emphasis', 'comeback_emphasis', 'multiplication_emphasis', 'close_finish_emphasis', 'climax_slowmo'].includes(reason);
     let scale = Math.min(fit, base * clamp(finiteMarbleValue(directive.zoom, 1), 0.98, 1.18));
     let focus = false;
     const bounds = boundsOfBalls(balls);
@@ -691,7 +696,10 @@
       const margin = 96;
       const focusFit = Math.min(v.width / (bounds.right - bounds.left + margin * 2),
         v.height / (bounds.bottom - bounds.top + margin * 2));
-      scale = Math.max(scale, Math.min(focusFit, fit * 1.07));
+      // Reserve the stronger push-in for real mechanical turning points; all active balls must fit.
+      const maxPush = reason === 'comeback_emphasis' ? 1.16 :
+        reason === 'multiplication_emphasis' ? 1.12 : 1.10;
+      scale = Math.max(scale, Math.min(focusFit, fit * maxPush));
       focus = scale > fit + 0.001;
     }
     let x = v.x + (v.width - aw * scale) / 2;
@@ -719,14 +727,17 @@
       const desired = (target.y - current.y) * a;
       const x = current.x + (target.x - current.x) * a;
       const scale = current.scale + (target.scale - current.scale) * a;
-      return describeCourseView({ ...target, x, scale, y: current.y + clamp(desired, -maxStep, maxStep) }, state);
+      const v=target.viewport;
+      const minY=v.y+v.height-(state.arena.bottomY+14-target.top)*scale;
+      const y=clamp(current.y+clamp(desired,-maxStep,maxStep),minY,v.y);
+      return describeCourseView({ ...target, x, scale, y }, state);
     }
     if (!current || !target.focus || !current.focus) return target;
     const a = 1 - Math.exp(-Math.max(0, dt) * 10);
     const scale = current.scale + (target.scale - current.scale) * a;
     const x = current.x + (target.x - current.x) * a;
     const y = current.y + (target.y - current.y) * a;
-    const b = boundsOfBalls(state.balls || []);
+    const b = boundsOfBalls((state.balls || []).filter(ball => !ball.eliminated && ball.active !== false));
     if (!b) return target;
     const v = target.viewport;
     // Never interpolate into a crop that clips an actual marble.

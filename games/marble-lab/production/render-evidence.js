@@ -18,7 +18,7 @@ function isHexHash(value, length) {
 }
 
 function buildRenderEvidence({ identity, conceptSpec, adapterConfig, normalizedConfig, events, result, timeline,
-    qualityReport, validation, browserProof, fps, frameCount, theme, competitionTrace = [], presentation, musicPolicy, frameTransport }) {
+    qualityReport, validation, browserProof, fps, frameCount, theme, competitionTrace = [], presentation, musicPolicy, frameTransport, performance }) {
   if (!identity || !isHexHash(identity.commit, 40) || !isHexHash(identity.tree, 40) || typeof identity.dirty !== 'boolean') {
     throw new Error('Missing or invalid git source identity');
   }
@@ -119,6 +119,7 @@ function buildRenderEvidence({ identity, conceptSpec, adapterConfig, normalizedC
     normalizedConfig,
     theme,
     ...(presentation !== undefined ? { presentation, musicPolicy, frameTransport, experience: conceptSpec.rules?.courseLayout || 'arena' } : {}),
+    ...(performance ? {performance} : {}),
     fps,
     dt: 1 / fps,
     frameCount,

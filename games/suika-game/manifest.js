@@ -19,6 +19,7 @@
       "export": "SuikaBurstGame"
     },
     "browserScripts": [
+      "rendering/game-art.js",
       "game-adapter.js"
     ],
     "defaultConfig": "configs/suika_melon_sprint.json"

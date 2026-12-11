@@ -362,7 +362,7 @@
     /**
      * Convert SimulationEvent[] up to currentTime into VisualFXDirectives (deduplicated by event.id).
      */
-    processEvents(events, currentTime) {
+    processEvents(events, currentTime, options = {}) {
       if (!Array.isArray(events) || events.length === 0) return;
       const limitTime = typeof currentTime === 'number' ? currentTime : Infinity;
 
@@ -375,20 +375,21 @@
         if (this._seenEventIds.has(key)) continue;
         this._seenEventIds.add(key);
 
-        if (this._seenEventIds.size > 4000) {
-          this._seenEventIds.clear();
-        }
+        // Evict oldest IDs incrementally; clearing the whole set can replay
+        // recent collisions and create a burst of duplicated effects.
+        if (this._seenEventIds.size > 4000) this._seenEventIds.delete(this._seenEventIds.values().next().value);
 
         const x = typeof evt.x === 'number' ? evt.x : 540;
         const y = typeof evt.y === 'number' ? evt.y : 960;
-        const intensity = clamp(typeof evt.intensity === 'number' ? evt.intensity : 0.65, 0.1, 1.0);
+        const intensity = clamp((typeof evt.intensity === 'number' ? evt.intensity : 0.65) * (options.restrained ? 0.75 : 1), 0.1, 1.0);
+        const callout = text => options.editorialCaptions ? undefined : text;
         const color = (evt.data && evt.data.color) || (evt.teamId === 'right' ? '#4ade80' : '#c084fc');
 
         if (evt.type === 'multiplication') {
           const factor = (evt.data && (evt.data.factor || evt.data.multiplier || evt.data.delta)) || 2;
           const label = evt.data && evt.data.label ? evt.data.label : `×${factor}!`;
           this.emit({ type: 'pop_ring', x, y, color, intensity });
-          this.emit({ type: 'burst', x, y, color, intensity, text: label });
+          this.emit({ type: 'burst', x, y, color, intensity, text: callout(label) });
           this.emit({ type: 'flash', x, y, color, intensity: intensity * 0.7 });
         } else if (evt.type === 'course_stage') {
           this.emit({ type: 'gate_pulse', x, y, color: '#38bdf8', intensity: 0.72 });
@@ -400,20 +401,20 @@
         } else if (evt.type === 'power_up' || evt.type === 'powerup') {
           const label = (evt.data && evt.data.label) || 'BOOST!';
           this.emit({ type: 'gate_pulse', x, y, color, intensity: Math.max(0.7, intensity) });
-          this.emit({ type: 'burst', x, y, color, intensity: 0.75, text: label });
+          this.emit({ type: 'burst', x, y, color, intensity: 0.75, text: callout(label) });
           this.emit({ type: 'flash', x, y, color, intensity: 0.65 });
         } else if (evt.type === 'tension' || evt.type === 'anticipation') {
           this.emit({ type: 'anticipation', x, y, color: '#facc15', intensity });
         } else if (evt.type === 'shield_block') {
-          this.emit({ type: 'shield_pulse', x, y, color: '#38bdf8', intensity, text: 'SHIELD!' });
+          this.emit({ type: 'shield_pulse', x, y, color: '#38bdf8', intensity, text: callout('SHIELD!') });
           this.emit({ type: 'sparks', x, y, color: '#7dd3fc', intensity: intensity * 0.75 });
         } else if (evt.type === 'shield_recovery' || evt.type === 'shield_recover') {
           this.emit({ type: 'shield_recovery', x, y, color: '#38bdf8', intensity });
         } else if (evt.type === 'comeback_trigger') {
           this.emit({ type: 'shockwave', x, y, color: '#facc15', intensity: 0.95 });
-          this.emit({ type: 'burst', x, y, color: '#facc15', intensity: 0.85, text: 'COMEBACK!' });
+          this.emit({ type: 'burst', x, y, color: '#facc15', intensity: 0.85, text: callout('COMEBACK!') });
         } else if (evt.type === 'elimination') {
-          this.emit({ type: 'debris', x, y, color: '#fb7185', intensity: 0.85, text: 'OUT!' });
+          this.emit({ type: 'debris', x, y, color: '#fb7185', intensity: 0.85, text: callout('OUT!') });
           this.emit({ type: 'sparks', x, y, color: '#fda4af', intensity: 0.8 });
           this.emit({ type: 'shockwave', x, y, color: '#fb7185', intensity: 0.75 });
           this.emit({ type: 'flash', x, y, color: '#fb7185', intensity: 0.8 });
@@ -421,7 +422,7 @@
           this.emit({ type: 'debris', x, y, color, intensity: intensity * 0.55 });
           this.emit({ type: 'flash', x, y, color, intensity: intensity * 0.45 });
         } else if (evt.type === 'barrier_break') {
-          this.emit({ type: 'debris', x, y, color, intensity: 0.95, text: 'BREAK!' });
+          this.emit({ type: 'debris', x, y, color, intensity: 0.95, text: callout('BREAK!') });
           this.emit({ type: 'sparks', x, y, color, intensity: 0.85 });
           this.emit({ type: 'shockwave', x, y, color, intensity: 0.85 });
           this.emit({ type: 'flash', x, y, color, intensity: 0.75 });
@@ -430,7 +431,7 @@
           this.emit({ type: 'sparks', x, y, color, intensity: 0.55 });
         } else if (evt.type === 'gravity_shift') {
           this.emit({ type: 'shockwave', x: 540, y: 960, color: '#a78bfa', intensity: 0.75 });
-          this.emit({ type: 'floating_text', x: 540, y: 520, color: '#a78bfa', intensity: 0.8, text: 'GRAVITY SHIFT!' });
+          if (!options.editorialCaptions) this.emit({ type: 'floating_text', x: 540, y: 520, color: '#a78bfa', intensity: 0.8, text: 'GRAVITY SHIFT!' });
         } else if (evt.type === 'bounce') {
           this.emit({ type: 'flash', x, y, color, intensity: intensity * 0.35 });
           if (intensity >= 0.45) {
@@ -440,7 +441,7 @@
           this.emit({ type: 'sparks', x, y, color: '#facc15', intensity: 0.5 });
         } else if (evt.type === 'finish') {
           this.emit({ type: 'shockwave', x, y, color: '#ffd700', intensity: 1.0 });
-          this.emit({ type: 'burst', x, y, color: '#ffd700', intensity: 1.0, text: 'FINISH!' });
+          this.emit({ type: 'burst', x, y, color: '#ffd700', intensity: 1.0, text: callout('FINISH!') });
         }
       }
     }

@@ -493,7 +493,7 @@
       if (finish && finishTime !== null && outputDurationSeconds > finishTime) {
         const winner = finish.data?.winner;
         overlays.push({ startTime: finishTime, endTime: outputDurationSeconds,
-          text: winner ? winner + ' WINS' : 'DRAW', position: 'center',
+          text: winner ? winner + ' — WINNER' : 'DRAW', position: 'center',
           kind: 'payoff_loop', requiresFinish: true, sourceEventId: finish.id, priority: 10 });
       }
       return overlays.sort((a, b) => a.startTime - b.startTime);

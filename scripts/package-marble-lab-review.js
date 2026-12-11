@@ -1,13 +1,16 @@
 'use strict';
-// Assemble a portable, verified V3 review directory from actual render evidence.
+// Assemble a portable technical or release review directory from actual render evidence.
 // Usage: node scripts/package-marble-lab-review.js DEST EVIDENCE1 ... EVIDENCE5 [--artifacts-dir DIR] [--strict-v3]
 // Archive the resulting directory using your operating system's ZIP tool.
 const fs = require('fs');
 const path = require('path');
 const { createHash } = require('crypto');
+const { spawnSync } = require('child_process');
 const { hashJSON } = require('../games/marble-lab/production/render-evidence');
+const { validateReleaseEvidence } = require('./lib/marble-release-evidence');
 
 const MODES = ['multiplication_vs_speed', 'giant_vs_swarm', 'gravity_vs_chaos', 'last_marble_standing', 'comeback_machine'];
+const EXPERIENCE_MODES = [...MODES, 'impossible_gate', 'split_vs_shield'];
 const CORE_DIRS = [
   'videos',
   'evidence',
@@ -18,7 +21,8 @@ const CORE_DIRS = [
   'simulation_results',
   'event_logs',
   'material_diagnostics',
-  'camera_diagnostics'
+  'camera_diagnostics',
+  'competition_traces'
 ];
 const SUPPLEMENTAL_DIRS = [
   'individual_contact_sheets',
@@ -37,7 +41,7 @@ function requireCondition(value, message) {
 function validateEvidence(e) {
   requireCondition(e && typeof e === 'object' && !Array.isArray(e), 'Empty or invalid evidence payload');
   requireCondition(e.schemaVersion === 3, 'Unsupported evidence schema');
-  requireCondition(MODES.includes(e.mode), 'Unexpected review mode');
+  requireCondition(EXPERIENCE_MODES.includes(e.mode), 'Unexpected review mode');
   requireCondition(Number.isInteger(e.seed) && e.conceptSpec?.seed === e.seed &&
     e.conceptSpec?.mode === e.mode && e.adapterConfig?.seed === e.seed &&
     e.normalizedConfig?.seed === e.seed, 'Missing or inconsistent exact configuration');
@@ -98,6 +102,7 @@ function copyValidatedFile(srcPath, destPath) {
     requireCondition(parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0, 'Empty JSON artifact: ' + srcPath);
   }
   fs.mkdirSync(path.dirname(destPath), { recursive: true });
+  requireCondition(!fs.existsSync(destPath), 'Duplicate artifact: '+destPath);
   fs.copyFileSync(srcPath, destPath);
 }
 
@@ -120,11 +125,34 @@ function copySupplementalInto(staged, subdir, items) {
       copyValidatedFile(item, path.join(destDir, path.basename(item)));
       count++;
     } else if (item.src) {
-      copyValidatedFile(item.src, path.join(destDir, item.name || path.basename(item.src)));
+      const name=item.name || path.basename(item.src);
+      requireCondition(typeof name==='string' && name===path.basename(name) && !/[\\/]/.test(name) && name!=='.' && name!=='..', 'Unsafe artifact name');
+      copyValidatedFile(item.src, path.join(destDir, name));
       count++;
     }
   }
   return count;
+}
+
+// Nine distinct decoded frames including the opening and exact final frame.
+// Each cell is a 360x640 mobile-resolution view; no unused grid cells.
+function contactSheetFrames(count) {
+  requireCondition(Number.isInteger(count) && count >= 9, 'Contact sheet requires nine decoded frames');
+  return Array.from({length: 9}, (_, i) => Math.round(i * (count - 1) / 8));
+}
+function generateContactSheet(staged, entry) {
+  const frames = contactSheetFrames(entry.frameCount);
+  const name = path.basename(entry.video, '.mp4') + '.jpg';
+  const output = path.join(staged, 'individual_contact_sheets', name);
+  const filter = 'select=' + frames.map(n => 'eq(n\\,' + n + ')').join('+') +
+    ',scale=360:640,tile=3x3';
+  const result = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-nostdin', '-n',
+    '-i', path.join(staged, entry.video), '-an', '-vf', filter, '-frames:v', '1',
+    '-q:v', '2', output], {encoding: 'utf8', timeout: 180000});
+  requireCondition(result.status === 0 && !result.error && fs.existsSync(output) &&
+    fs.statSync(output).size > 0, 'Contact sheet generation failed: ' + (result.error?.message || result.stderr || entry.video));
+  return {video: entry.video, file: 'individual_contact_sheets/' + name, frameIndices: frames,
+    finalFrame: frames.at(-1), cellResolution: '360x640'};
 }
 
 function parseCliArgs(argv) {
@@ -136,14 +164,22 @@ function parseCliArgs(argv) {
     else if (a === '--audio-audit' && argv[i + 1]) options.audioAuditPath = path.resolve(argv[++i]);
     else if (a === '--strict-v3') options.requireCompleteV3 = true;
     else if (a === '--experience-review') { options.experienceReview = true; options.requireCompleteV3 = true; }
+    else if (a === '--release-review') { options.releaseReview = true; options.experienceReview = true; options.requireCompleteV3 = true; }
+    else if (a.startsWith('--')) throw new Error('Unknown or incomplete option: ' + a);
     else positionals.push(a);
   }
   return { destination: positionals[0], inputs: positionals.slice(1), options };
 }
 
+function reviewSlots(experienceReview = false) {
+  const slots = MODES.map(mode => ({ mode, experience: 'arena' }));
+  if (experienceReview) slots.push({mode:'multiplication_vs_speed',experience:'factory_run'},
+    {mode:'impossible_gate',experience:'arena'}, {mode:'split_vs_shield',experience:'arena'});
+  return slots;
+}
 function packageReview(destination, evidencePaths, options = {}) {
-  const slots=MODES.map(mode=>({mode,experience:'arena'}));
-  if(options.experienceReview)slots.push({mode:'multiplication_vs_speed',experience:'factory_run'});
+  if (options.releaseReview) options = { ...options, experienceReview: true, requireCompleteV3: true };
+  const slots=reviewSlots(options.experienceReview);
   requireCondition(Array.isArray(evidencePaths)&&evidencePaths.length===slots.length,'Expected '+slots.length+' evidence files');
   const samples=evidencePaths.map(readSample);
   const ordered=slots.map(slot=>{
@@ -152,6 +188,8 @@ function packageReview(destination, evidencePaths, options = {}) {
     return matches[0];
   });
   if(options.experienceReview) for(const {evidence:e} of ordered){
+    if (options.releaseReview) requireCondition(e.validation.lowMotionScan?.verified === true &&
+      Array.isArray(e.validation.lowMotionScan.intervals), 'Missing encoded low-motion diagnostics');
     requireCondition(e.presentation==='cinematic'&&e.validation.blackFrameScan?.verified&&
       e.validation.blackFrameScan.intervals.length===0&&e.frameTransport?.finished&&
       !e.frameTransport.failed&&e.frameTransport.acceptedCount===e.frameCount,'Missing V5 production proof');
@@ -181,6 +219,7 @@ function packageReview(destination, evidencePaths, options = {}) {
       json('quality_reports/' + name + '.json', e.qualityReport);
       json('media_validation/' + name + '.json', { ...e.validation, filePath: video });
       json('simulation_results/' + name + '.json', { result: e.result, eventHash: e.eventHash });
+      if (Array.isArray(e.competitionTrace) && e.competitionTrace.length) json('competition_traces/' + name + '.json', {traceHash:e.traceHash, samples:e.competitionTrace});
       json('event_logs/' + name + '.json', {
         mode: e.mode,
         seed: e.seed,
@@ -219,12 +258,22 @@ function packageReview(destination, evidencePaths, options = {}) {
         losingScore: e.result.losingScore,
         qualityPassed: true,
         mediaPassed: true,
+        loudnessLufs: e.validation.loudnessLufs,
+        truePeakDbtp: e.validation.truePeakDbtp,
+        blackIntervals: e.validation.blackFrameScan?.intervals?.length ?? null,
+        lowMotionScan: e.validation.lowMotionScan || null,
+        performance: e.performance || null,
         evidence: 'evidence/' + name + '.json'
       });
     });
 
+    const contactSheets = options.releaseReview ? entries.map(e => generateContactSheet(staged, e)) : [];
     const supplementalCounts = {};
     for (const dir of SUPPLEMENTAL_DIRS) {
+      if (options.releaseReview && dir === 'individual_contact_sheets') {
+        supplementalCounts[dir] = contactSheets.length;
+        continue; // Strict review regenerates sheets from the verified videos.
+      }
       let count = 0;
       if (options.artifactsDir) {
         const candidateDir = path.join(options.artifactsDir, dir);
@@ -251,6 +300,11 @@ function packageReview(destination, evidencePaths, options = {}) {
       supplementalCounts.code_review = fs.readdirSync(path.join(staged, 'code_review')).length;
     }
 
+    if (options.experienceReview) {
+      requireCondition(ordered.every(({evidence:e})=>Number.isFinite(e.performance?.totalMs) && e.performance.totalMs>0 && Number.isFinite(e.performance?.renderMs) && e.performance.renderMs>0), 'Missing measured render performance');
+      json('benchmarks/render_measurements.json',entries.map(e=>({mode:e.mode,experience:e.experience,seed:e.seed,...e.performance})));
+      supplementalCounts.benchmarks=fs.readdirSync(path.join(staged,'benchmarks')).length;
+    }
     const hasAudioAudit = fs.existsSync(path.join(staged, 'code_review', 'AUDIO_AUDIT.md'));
     const completeV3 = supplementalCounts.individual_contact_sheets > 0 &&
       supplementalCounts.seed_qualification > 0 &&
@@ -260,27 +314,46 @@ function packageReview(destination, evidencePaths, options = {}) {
 
     if (options.requireCompleteV3) {
       requireCondition(supplementalCounts.individual_contact_sheets >= (options.experienceReview ? slots.length : 1), 'Missing individual_contact_sheets artifacts');
+      if(options.experienceReview) for(const entry of entries){
+        const stem=path.basename(entry.video,'.mp4');
+        requireCondition(fs.readdirSync(path.join(staged,'individual_contact_sheets')).some(n=>path.parse(n).name===stem && /\.(jpg|jpeg|png)$/i.test(n)), 'Missing contact sheet for '+stem);
+      }
       requireCondition(supplementalCounts.seed_qualification > 0, 'Missing seed_qualification artifacts');
       requireCondition(supplementalCounts.benchmarks > 0, 'Missing benchmarks artifacts');
       requireCondition(supplementalCounts.test_results > 0, 'Missing test_results artifacts');
       requireCondition(hasAudioAudit, 'Missing code_review/AUDIO_AUDIT.md');
     }
 
+    const releaseEvidence = options.releaseReview
+      ? validateReleaseEvidence(staged, entries, source)
+      : { status: 'TECHNICAL_REVIEW_ONLY', manualReviewRequired: true };
+    const fileInventory=[];
+    for (const dir of ALL_ARCHIVE_DIRS) for(const name of fs.readdirSync(path.join(staged,dir)).sort()){
+      const file=path.join(staged,dir,name);
+      requireCondition(fs.statSync(file).isFile(),'Unexpected nested artifact');
+      fileInventory.push({path:dir+'/'+name,bytes:fs.statSync(file).size,sha256:createHash('sha256').update(fs.readFileSync(file)).digest('hex')});
+    }
     json('REVIEW_MANIFEST.json', {
       schemaVersion: 3,
-      reviewType: options.experienceReview ? 'V5_EXPERIENCE' : 'V3_TECHNICAL',
+      reviewType: options.releaseReview ? 'V6_RELEASE_REVIEW' : options.experienceReview ? 'V6_EXPERIENCE' : 'V3_TECHNICAL',
+      releaseEvidence,
+      contactSheets,
       source,
       entries,
+      fileInventory,
       directories: ALL_ARCHIVE_DIRS,
       supplementalArtifacts: { ...supplementalCounts, hasAudioAudit },
       visualReview: completeV3 ? 'PENDING_HUMAN_INSPECTION' : 'NOT_CERTIFIED',
-      notes: completeV3
-        ? 'Complete V3 technical & diagnostic archive. Inspect contact sheets and playback before final sign-off.'
-        : 'Technical evidence only. Add contact sheets, seed qualification, benchmarks, test logs, and code_review/AUDIO_AUDIT.md before final ZIP delivery.'
+      notes: options.releaseReview
+        ? 'Release evidence checks passed. Independent audiovisual and semantic review still required; this is not production certification.'
+        : options.experienceReview
+          ? 'V6 technical & diagnostic archive only. Use --release-review for the stricter release evidence contract.'
+          : completeV3 ? 'V3 technical & diagnostic archive. Human review remains required.'
+            : 'Technical evidence only. Supplemental artifacts are incomplete.'
     });
     fs.writeFileSync(
       path.join(staged, 'README.md'),
-      '# Marble Lab V3 Review Archive\n\nVerified V3 render evidence, event logs, material/camera diagnostics, and review artifacts.\n'
+      '# Marble Lab Review Archive\n\nVerified render evidence, event logs, material/camera diagnostics, and review artifacts. Human playback review is still required.\n'
     );
     fs.renameSync(staged, destination);
   } catch (error) {
@@ -293,11 +366,11 @@ function packageReview(destination, evidencePaths, options = {}) {
 if (require.main === module) {
   try {
     const { destination, inputs, options } = parseCliArgs(process.argv.slice(2));
-    if (!destination) throw new Error('Usage: package-marble-lab-review.js DEST EVIDENCE1 ... EVIDENCE5 [--artifacts-dir DIR] [--strict-v3]');
+    if (!destination) throw new Error('Usage: package-marble-lab-review.js DEST EVIDENCE... [--artifacts-dir DIR] [--strict-v3 | --experience-review | --release-review]');
     console.log('Packaged ' + packageReview(destination, inputs, options).length + ' verified samples');
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
   }
 }
-module.exports = { validateEvidence, readSample, packageReview, ALL_ARCHIVE_DIRS };
+module.exports = { validateEvidence, readSample, packageReview, reviewSlots, ALL_ARCHIVE_DIRS, contactSheetFrames };

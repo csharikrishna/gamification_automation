@@ -38,7 +38,7 @@ test('all V4 production modules precede their browser consumers', () => {
   for (const [dependency, consumer] of [
     ['engine/reactive-tiles.js','engine/mechanics.js'],
     ['rendering/machine-renderer.js','rendering/renderer.js'],
-    ['rendering/mobile-experience.js','rendering/renderer.js']
+    ['rendering/materials.js','rendering/renderer.js']
   ]) {
     assert.ok(manifest.browserScripts.includes(dependency));
     assert.ok(manifest.browserScripts.indexOf(dependency) < manifest.browserScripts.indexOf(consumer));
@@ -98,7 +98,7 @@ test('HUD does not show a predicted winner before game.isFinished', () => {
   state.events=[{id:'future',type:'finish',time:10,data:{winner:'LEFT'}}];
   const {ctx,texts}=canvasMock();
   Mobile.drawHUD(ctx,state,1080,1920,0,'dark_arcade');
-  assert.ok(!texts.includes('CLONES WINS'));
+  assert.ok(!texts.includes('CLONES — WINNER'));
   assert.ok(!texts.includes('FINAL RESULT'));
   while(!game.isFinished())game.step(1/60);
   Mobile.drawHUD(ctx,game.observe(),1080,1920,15,'dark_arcade');
@@ -140,11 +140,11 @@ function editorialFixture(withFinish=true){
 test('result caption starts at the actual remapped finish and requires live finish state', () => {
   const {events,timeline}=editorialFixture();
   const result=timeline.captionOverlays.find(o=>o.kind==='payoff_loop');
-  assert.equal(result.text,'CLONES WINS');
+  assert.equal(result.text,'CLONES — WINNER');
   assert.equal(result.startTime,TimelineExporter.simTimeToVideoTime(timeline,9));
   assert.equal(TimelineExporter.selectVisibleCaption(timeline,result.startTime+0.05,{isFinished:false,events}),null);
   assert.equal(TimelineExporter.selectVisibleCaption(timeline,result.startTime+0.05,{isFinished:true,events:events.slice(0,2)}),null);
-  assert.equal(TimelineExporter.selectVisibleCaption(timeline,result.startTime+0.05,{isFinished:true,events}).text,'CLONES WINS');
+  assert.equal(TimelineExporter.selectVisibleCaption(timeline,result.startTime+0.05,{isFinished:true,events}).text,'CLONES — WINNER');
 });
 test('unresolved simulation cannot schedule a result caption, loop or victory cue', () => {
   const {events,narrative,timeline}=editorialFixture(false);
