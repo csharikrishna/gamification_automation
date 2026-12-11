@@ -243,3 +243,9 @@ test('gate congestion compression protects real events, score changes and ending
   assert.deepEqual(gatePacingZones(trace.map(s=>({...s,stalled:3})),events),[]);
   assert.deepEqual(gatePacingZones([],events),[]);
 });
+
+test('frame count requires completed FFmpeg progress and ignores partial output',()=>{
+  assert.equal(MediaValidator.parseProgressFrames('frame=12\nprogress=continue\nframe=976\nprogress=end\n'),976);
+  assert.equal(MediaValidator.parseProgressFrames('frame=12\nprogress=continue\n'),null);
+  assert.equal(MediaValidator.parseProgressFrames('progress=end\n'),null);
+});
