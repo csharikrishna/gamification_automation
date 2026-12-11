@@ -8,6 +8,7 @@ const {GeminiClient}=require('../core/ai-director/gemini-client');
 const {parseArgs,directions,applyDirection,planDirections,runBatch}=require('../scripts/batch-marble-lab');
 const {BatchIndex,validateBatchName,slotTimes}=require('../core/publishing/batch-index');
 const {sha256}=require('../scripts/lib/marble-release-evidence');
+const {hashJSON}=require('../games/marble-lab/production/render-evidence');
 const models={status:200,json:{models:[{name:'models/gemini-2.5-flash',supportedGenerationMethods:['generateContent']}]}};
 test('Gemini uses key header, caps output, ignores thought parts and reports usage',async()=>{
   const g=new GeminiClient({apiKey:'test-secret',request:async(o,b)=>{
@@ -53,14 +54,14 @@ test('local batch qualifies once, reuses browser, resumes by checksum and never 
   let qualified=0,renders=0,launches=0,closes=0;
   const deps={sourceIdentity:()=>source,qualify:async(o)=>{qualified++;return{recommendedSeed:o.seed};},
     browserApi:{createRenderBrowser:async()=>{launches++;return{connected:true};},closeRenderBrowser:async b=>{if(b)closes++;}},
-    renderer:{parseArgs:args=>({mode:args[1],experience:args[3]}),runMarbleLabRender:async o=>{
+    renderer:{parseArgs:args=>({mode:args[1],experience:args[3],hook:args[7]}),runMarbleLabRender:async o=>{
       renders++;fs.mkdirSync(o.out,{recursive:true});
-      const mp4Path=path.join(o.out,'video.mp4'),evidencePath=path.join(o.out,'evidence.json');
+      const mp4Path=path.join(o.out,'video.mp4'),evidencePath=path.join(o.out,'video_evidence.json');
       fs.writeFileSync(mp4Path,'synthetic fixture only');const hash=sha256(mp4Path);
       const validation={valid:true,bitstreamVerified:true,width:1080,height:1920,exactFrameCount:10,blackFrameScan:{verified:true,intervals:[]},
-        hasAudio:true,truePeakDbtp:-2,sha256:hash};
+        hasAudio:true,truePeakDbtp:-2,sha256:hash,filePath:'video.mp4'};
       fs.writeFileSync(evidencePath,JSON.stringify({source,seed:o.seed,mode:o.mode,experience:o.experience,fps:60,frameCount:10,
-        qualityReport:{passed:true},frameTransport:{finished:true,failed:false,acceptedCount:10},validation}));
+        conceptSpec:{seed:o.seed,openingHook:{style:o.hook}},events:[],eventHash:hashJSON([]),browserEventHash:hashJSON([]),competitionTrace:[],traceHash:hashJSON([]),browserTraceHash:hashJSON([]),result:{isFinished:true,winnerId:'left',isDraw:false},qualityReport:{passed:true,issues:[]},frameTransport:{finished:true,failed:false,acceptedCount:10},validation}));
       return{mp4Path,evidencePath,validation};
     }}};
   const o=parseArgs(['--count','2','--out',root,'--plan-only']);
@@ -68,6 +69,9 @@ test('local batch qualifies once, reuses browser, resumes by checksum and never 
   o.planOnly=false;const done=await runBatch(o,deps);assert.ok(done.jobs.every(j=>j.status==='completed'));
   assert.equal(launches,1);assert.equal(closes,1);assert.equal(renders,2);
   await runBatch(o,deps);assert.equal(renders,2);assert.equal(qualified,2);
+  const saved=JSON.parse(fs.readFileSync(path.join(root,'batch.json'),'utf8'));
+  saved.jobs[1].status='qualified';fs.writeFileSync(path.join(root,'batch.json'),JSON.stringify(saved));
+  const recovered=await runBatch(o,deps);assert.equal(recovered.jobs[1].status,'completed');assert.equal(renders,2);
   fs.writeFileSync(path.join(root,done.jobs[0].directory,done.jobs[0].video),'tampered');
   await assert.rejects(runBatch(o,deps),/evidence mismatch/);
 });
