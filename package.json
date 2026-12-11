@@ -45,7 +45,7 @@
     "produce": "node scripts/production-worker.js",
     "produce:local": "node scripts/production-worker.js --no-upload",
     "drive:auth": "node scripts/drive-auth.js",
-    "test:production": "node test/production_automation.test.js && node test/batch_publishing.test.js",
+    "test:production": "node test/production_automation.test.js && node test/batch_publishing.test.js && node --test test/production_closure.test.js",
     "produce:plan": "node scripts/production-worker.js --plan-only 3 --no-upload",
     "docker:build": "docker build -t burstpoint-factory:latest .",
     "docker:up": "docker compose up -d --build",
@@ -68,7 +68,8 @@
     "test:subsystems": "node test/audio_director.test.js && node test/editorial_engine.test.js && node test/visual_camera.test.js && node test/analytics_engine.test.js && node test/narrative_director.test.js && node test/concept_intelligence.test.js && node test/integration_e2e.test.js && node --expose-gc test/performance_benchmark.test.js",
     "verify:marble-lab-release": "node scripts/verify-marble-lab-release.js",
     "compare:marble-lab": "node scripts/compare-marble-lab.js",
-    "audit:dependencies": "npm audit --audit-level=high --json"
+    "audit:dependencies": "npm audit --audit-level=high --json",
+    "batch:marble-lab": "node scripts/batch-marble-lab.js"
   },
   "keywords": [
     "ai-director",
