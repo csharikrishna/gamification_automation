@@ -14,7 +14,7 @@ The flagship game, **[Multiplying Ball Race](games/multiplying-ball-race/README.
 
 Needs Node 22.16+ (latest patched Node 22 recommended), ffmpeg/ffprobe and Chrome/Chromium, or just Docker. Python 3 is used only for portable review ZIP creation.
 
-Final production handover: **[docs/operations/FINAL_PRODUCTION_HANDOVER.md](docs/operations/FINAL_PRODUCTION_HANDOVER.md)**. Persistent creative memory and operating controls: **[docs/operations/CREATIVE_PRODUCTION.md](docs/operations/CREATIVE_PRODUCTION.md)**. The factory remembers prior matchups, titles, and physical growth plans in SQLite and refills automatically; use `npm run ideas:status` to inspect the inventory. The existing unattended factory defaults to Multiplying Ball Race; Marble Lab uses its own strict renderer and local batch command.
+Final production handover: **[docs/operations/FINAL_PRODUCTION_HANDOVER.md](docs/operations/FINAL_PRODUCTION_HANDOVER.md)**. Publishing and adaptive audio: **[docs/operations/PUBLISHING_AND_AUDIO.md](docs/operations/PUBLISHING_AND_AUDIO.md)**. Persistent creative memory and operating controls: **[docs/operations/CREATIVE_PRODUCTION.md](docs/operations/CREATIVE_PRODUCTION.md)**. The factory remembers prior matchups, titles, and physical growth plans in SQLite and refills automatically; use `npm run ideas:status` to inspect the inventory. The existing unattended factory defaults to Multiplying Ball Race; Marble Lab uses its own strict renderer and local batch command.
 
 ```bash
 npm ci
