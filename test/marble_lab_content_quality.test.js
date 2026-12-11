@@ -61,7 +61,7 @@ test('HUD prints matchup and actual result without generic hook cover', () => {
   while (!game.isFinished()) game.step(1 / 60);
   texts.length = 0;
   hud.render(ctx, game.observe());
-  assert.ok(texts.includes(game.getResult().winner + ' WINS'));
+  assert.ok(texts.includes(game.getResult().winner + ' — WINNER'));
   assert.ok(texts.includes('FINAL RESULT'));
 });
 

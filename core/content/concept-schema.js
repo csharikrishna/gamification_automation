@@ -262,8 +262,13 @@
           errors.push(`rules.targetDurationSeconds (${dur}) out of range for ${concept.rules.durationProfile} [${profile.min}..${profile.max}].`);
         }
 
-        if (concept.rules.arenaRevision !== undefined && ![2, 3].includes(concept.rules.arenaRevision)) {
-          errors.push('rules.arenaRevision must be 2 or 3 when supplied.');
+        if (concept.rules.arenaRevision !== undefined && ![2, 3, 4].includes(concept.rules.arenaRevision)) {
+          errors.push('rules.arenaRevision must be 2, 3 or 4 when supplied.');
+        }
+        if (concept.rules.courseLayout !== undefined &&
+            (concept.rules.courseLayout !== 'factory_run' || concept.mode !== 'multiplication_vs_speed' ||
+             concept.rules.arenaRevision !== 4 || concept.rules.winCondition !== 'most_laps')) {
+          errors.push('factory_run requires V4 multiplication_vs_speed with most_laps scoring.');
         }
         if (!VALID_WIN_CONDITIONS.includes(concept.rules.winCondition)) {
           errors.push(`rules.winCondition must be one of: ${VALID_WIN_CONDITIONS.join(', ')}.`);

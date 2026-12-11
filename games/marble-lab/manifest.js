@@ -10,9 +10,14 @@
     order: 20,
     adapter: { file: 'game-adapter.js', export: 'MarbleLabAdapter' },
     browserScripts: [
+      'engine/reactive-tiles.js',
       'engine/mechanics.js',
+      'engine/collision-solver.js',
       'engine/simulation.js',
       'rendering/materials.js',
+      'rendering/machine-renderer.js',
+      'rendering/arena-art.js',
+      'rendering/obstacle-art.js',
       'rendering/renderer.js',
       'game-adapter.js'
     ],

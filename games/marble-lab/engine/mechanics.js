@@ -14,6 +14,9 @@
 })(typeof self !== 'undefined' ? self : this, function (root) {
   'use strict';
 
+  const Reactive = typeof MarbleLabReactiveTiles !== 'undefined' ? MarbleLabReactiveTiles
+    : (typeof require === 'function' ? require('./reactive-tiles.js') : null);
+
   // Cross-runtime deterministic math (only +, -, *, /, Math.sqrt)
   const DetMath = (function () {
     const PI = 3.141592653589793;
@@ -387,10 +390,13 @@
     const mode = config.mode || 'multiplication_vs_speed';
     const def = resolveModeDefinition(mode);
     const rules = config.rules || {};
-    const v3 = rules.arenaRevision === 3;
+    const v4 = rules.arenaRevision === 4;
+    const v3 = rules.arenaRevision === 3 || v4;
+    if (v4 && !Reactive) throw new Error('Reactive tile engine missing');
     const arena = {
       width: 1080,
       height: 1920,
+      revision: rules.arenaRevision || 2,
       topY: 280,
       bottomY: 1740,
       leftX: 60,
@@ -403,11 +409,27 @@
         y: 1010,
         radius: v3 && mode === 'one_life_challenge' ? 820 : (v3 && mode === 'split_vs_shield' ? 780 : 620),
         minRadius: v3 && (mode === 'one_life_challenge' || mode === 'split_vs_shield') ? 260 : 180,
-        shrinkRate: v3 && mode === 'last_marble_standing' ? 12
+        shrinkRate: v4 && (mode === 'split_vs_shield' || mode === 'one_life_challenge') ? 5.5
+          : (v3 && mode === 'last_marble_standing' ? 12
           : (v3 && (mode === 'split_vs_shield' || mode === 'one_life_challenge') ? 9
-          : (mode === 'last_marble_standing' ? 22 : 14))
+          : (mode === 'last_marble_standing' ? 22 : 14)))
       }
     };
+
+    if (rules.courseLayout === 'factory_run') {
+      if (!v4 || mode !== 'multiplication_vs_speed' || !arena.splitLanes || arena.safeZone.active ||
+          rules.winCondition !== 'most_laps') throw new Error('Unsupported factory course configuration');
+      arena.bottomY = 4480;
+      arena.height = 4680;
+      arena.course = {
+        id: 'factory_run',
+        stages: [
+          { id: 'feed', label: 'THE FACTORY', startY: 280, endY: 1510 },
+          { id: 'power', label: 'POWER CHAMBER', startY: 1510, endY: 2940 },
+          { id: 'final', label: 'FINAL DESCENT', startY: 2940, endY: 4480 }
+        ]
+      };
+    }
 
     const rawCompetitors = Array.isArray(config.competitors) && config.competitors.length >= 2
       ? config.competitors
@@ -444,7 +466,8 @@
     const hazards = [];
 
     // Build peg grid / rotating bars / breakable barriers
-    const pegRows = v3 && mode === 'giant_vs_swarm' ? 0 : mode === 'last_marble_standing' ? 4 : 6;
+    const pegRows = v4 || (v3 && mode === 'giant_vs_swarm') ? 0 : mode === 'last_marble_standing' ? 4 : 6;
+    if (v4) obstacles.push(...Reactive.buildLayout(mode, arena, teams));
     const startPegY = arena.topY + 170;
     const rowSpacing = 175;
 
@@ -522,12 +545,12 @@
 
     // Low-gravity survival chamber: moving paddles physically return marbles
     // toward the center before the shrinking ring overtakes them.
-    if (v3 && (mode === 'last_marble_standing' || mode === 'split_vs_shield')) {
+    if (v3 && (mode === 'last_marble_standing' || mode === 'split_vs_shield' || (v4 && mode === 'one_life_challenge'))) {
       for (let side = 0; side < 2; side++) {
         obstacles.push({ id: 'survival_paddle_' + side, kind: 'rotator',
-          x: side === 0 ? 335 : 745, y: 1350, length: mode === 'split_vs_shield' ? 240 : 260, thickness: 24,
+          x: side === 0 ? 335 : 745, y: 1350, length: mode === 'split_vs_shield' || mode === 'one_life_challenge' ? 240 : 260, thickness: 24,
           angle: side === 0 ? -0.35 : 0.35, angularVelocity: side === 0 ? 1.3 : -1.3,
-          restitution: 0.94, lane: 'center' });
+          restitution: 0.94, lane: 'center', pulse: 0, hitCount: 0 });
       }
     }
 
@@ -581,9 +604,9 @@
           kind: 'narrowing',
           x: 540,
           y: gateYs[i],
-          width: 240 - i * 30,
-          minWidth: 36,
-          shrinkPerPass: 18,
+          width: v4 ? 216 - i * 28 : 240 - i * 30,
+          minWidth: v4 ? 38 : 36,
+          shrinkPerPass: v4 ? 12 : 18,
           height: 22,
           passCount: 0,
           lane: 'center',
@@ -591,7 +614,7 @@
         });
       }
     } else if (arena.splitLanes && !(v3 && mode === 'gravity_vs_chaos')) {
-      const gateYs = rules.scoringVersion === 2 && (mode === 'multiplication_vs_speed' || mode === 'comeback_machine') ? [520, 920, 1320] : [640, 1020, 1380];
+      const gateYs = arena.course ? [650, 1810, 3290] : rules.scoringVersion === 2 && (mode === 'multiplication_vs_speed' || mode === 'comeback_machine') ? [520, 920, 1320] : [640, 1020, 1380];
       for (let i = 0; i < gateYs.length; i++) {
         const leftMult = mode === 'multiplication_vs_speed' || (mode === 'comeback_machine' && (!v3 || i === 1));
         gates.push({
@@ -640,9 +663,9 @@
 
     // Hazards for last_marble_standing & one_life_challenge
     if (arena.safeZone.active) {
-      const spikeHeight = v3 && mode === 'one_life_challenge' ? 360 : (v3 && mode === 'split_vs_shield' ? 420 : 760);
-      const sweeperRadius = v3 && (mode === 'one_life_challenge' || mode === 'split_vs_shield') ? 22 : 34;
-      const sweeperVx = v3 && mode === 'one_life_challenge' ? 135 : (v3 && mode === 'split_vs_shield' ? 140 : 220);
+      const spikeHeight = v4 && mode === 'one_life_challenge' ? 240 : (v4 && mode === 'split_vs_shield' ? 260 : (v3 && mode === 'one_life_challenge' ? 360 : (v3 && mode === 'split_vs_shield' ? 420 : 760)));
+      const sweeperRadius = v4 && (mode === 'one_life_challenge' || mode === 'split_vs_shield') ? 18 : (v3 && (mode === 'one_life_challenge' || mode === 'split_vs_shield') ? 22 : 34);
+      const sweeperVx = v4 && (mode === 'one_life_challenge' || mode === 'split_vs_shield') ? 115 : (v3 && mode === 'one_life_challenge' ? 135 : (v3 && mode === 'split_vs_shield' ? 140 : 220));
       hazards.push({
         id: 'hazard_left_spike',
         kind: 'spike_wall',
@@ -675,6 +698,8 @@
       });
     }
 
+    if (v4) for (const gate of gates) Reactive.initializeGate(gate);
+
     // Spawn initial balls for each team without overlapping existing balls or obstacles
     function hasSpawnOverlap(x, y, radius) {
       const balls = pool.active;
@@ -688,6 +713,11 @@
         if (obs.kind === 'peg') {
           const minDist = radius + obs.radius + 4;
           if (DetMath.distSq(x, y, obs.x, obs.y) < minDist * minDist) return true;
+        } else if (v4 && obs.kind === 'rotator') {
+          const c = DetMath.cos(obs.angle), sn = DetMath.sin(obs.angle);
+          const d = DetMath.clamp((x - obs.x) * c + (y - obs.y) * sn, -obs.length / 2, obs.length / 2);
+          const r = radius + obs.thickness / 2 + 4;
+          if (DetMath.distSq(x, y, obs.x + c * d, obs.y + sn * d) < r * r) return true;
         } else if (obs.kind === 'barrier') {
           if (DetMath.abs(x - obs.x) < obs.width * 0.5 + radius + 4 &&
               DetMath.abs(y - obs.y) < obs.height * 0.5 + radius + 4) return true;
@@ -750,6 +780,27 @@
           bestX = DetMath.clamp(bestX, zone.x - dx, zone.x + dx);
         }
 
+        if (v4 && !placed) {
+          // Deterministic fallback search, rather than emitting a marble
+          // overlapping its neighbors or a mechanical body.
+          const step = Math.max(7, team.radius * 1.25);
+          const yStart = arena.safeZone.active ? arena.safeZone.y - arena.safeZone.radius + team.radius + 10
+            : arena.topY + team.radius + 10;
+          const yEnd = arena.safeZone.active ? arena.safeZone.y + arena.safeZone.radius - team.radius - 10
+            : arena.topY + 300;
+          search: for (let cy = Math.max(arena.topY + team.radius + 6, yStart);
+              cy <= Math.min(arena.bottomY - team.radius - 60, yEnd); cy += step) {
+            for (let cx = minX; cx <= maxX + 1e-7; cx += step) {
+              const z = arena.safeZone;
+              if (z.active && Math.hypot(cx - z.x, cy - z.y) + team.radius + 6 > z.radius) continue;
+              if (!hasSpawnOverlap(cx, cy, team.radius)) {
+                bestX = cx; bestY = cy; placed = true; break search;
+              }
+            }
+          }
+          if (!placed) throw new Error('No collision-free spawn for ' + team.id + ' marble ' + i);
+        }
+
         const vx = rng.range(-120, 120) * team.speedMultiplier;
         const vy = rng.range(40, 110) * team.speedMultiplier;
         const matProps = getMaterialProps(team.material);
@@ -771,14 +822,16 @@
           color: team.color,
           speedMultiplier: team.speedMultiplier,
           abilities: team.abilities,
-          hp: team.abilities.includes('one_life') ? 1 : (team.abilities.includes('giant') ? 25 : (v3 && mode === 'split_vs_shield' && team.abilities.includes('split_on_hit') ? 4 : 3)),
-          shield: hasShield ? (v3 && mode === 'split_vs_shield' ? 2 : 3) : 0,
-          maxShield: hasShield ? (v3 && mode === 'split_vs_shield' ? 2 : 3) : 0,
+          hp: team.abilities.includes('one_life') ? 1 : (team.abilities.includes('giant') ? 25 : (v4 && mode === 'split_vs_shield' && team.abilities.includes('split_on_hit') ? 5 : (v3 && mode === 'split_vs_shield' && team.abilities.includes('split_on_hit') ? 4 : 3))),
+          shield: hasShield ? (v4 && mode === 'split_vs_shield' ? 3 : (v3 && mode === 'split_vs_shield' ? 2 : 3)) : 0,
+          maxShield: hasShield ? (v4 && mode === 'split_vs_shield' ? 3 : (v3 && mode === 'split_vs_shield' ? 2 : 3)) : 0,
           spawnTime: 0
         });
         if (ball) {
           team.activeCount++;
           team.totalSpawned++;
+        } else if (v4) {
+          throw new Error('Entity cap cannot accommodate the declared initial matchup');
         }
       }
     }

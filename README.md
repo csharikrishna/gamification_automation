@@ -42,25 +42,32 @@ Full runbook (setup, Drive auth, cloud, failures, growth advice):
 
 ```
 config/                 settings you edit (brief, policy, palettes, branding) — read every video
-games/                  one self-contained folder per game (manifest.js + adapter + engine + rendering)
+games/                  one self-contained folder per game (see games/README.md)
   multiplying-ball-race/   🔒 flagship, locked v1.0.0 — README, CHANGELOG, LOCK.json
-core/                   shared engine code
+  marble-lab/              8-mode V3/V4 physics Shorts engine (see games/marble-lab/README.md)
+core/                   shared engine code (see core/README.md)
   ai-director/             Gemini client, idea history, content policy, variation (winner/look)
-  production/              render manager (headless Chrome → ffmpeg), media checks
-  audio/                   procedural sound mixer and mastering
-  publishing/              Google Drive upload, scheduler
-  contracts/  engine/      GameAdapter contract, game registry
-scripts/                production-worker.js (the factory), game-lock.js, drive-auth.js, healthcheck.js
+  analytics/               telemetry, experiment tracking, YouTube CSV import
+  audio/                   procedural sound mixer, AudioDirector, and mastering
+  content/                 ConceptGenerator, schemas, series catalog
+  contracts/  engine/      GameAdapter contract, GameRegistry
+  narrative/               6-beat NarrativeDirector and BeatDetector
+  production/              render manager (headless Chrome → ffmpeg), EditorialEngine, MediaValidator
+  publishing/              Google Drive upload, scheduler, queue, post-kit
+  simulation/  utilities/  PRNG, deterministic runtime, replay, env, math evaluator
+  visual/                  CameraDirector, FXEngine, HUDRenderer
+scripts/                production-worker.js, render-marble-lab.js, game-lock.js (see scripts/README.md)
   legacy/                  older daily/batch pipelines (npm run daily / batch / generate)
-configs/                scenario files for manual renders and tests (gameType picks the game)
-test/                   test suites and the 12-point render qualification
-docs/                   operations runbook, architecture, future games, history
+configs/                scenario files for manual renders and tests (see configs/README.md)
+test/                   test suites and the 12-point render qualification (see test/README.md)
+docs/                   operations runbook, architecture, evolution reports, history
 index.html              studio page and headless render page (game scripts synced from manifests)
 render.js               render one scenario: node render.js --config configs/<file>.json
-orchestrator/  src/     older pipeline and backward-compatibility shims (used by the studio and tests)
+orchestrator/           multi-game CLI and staged proof pipeline (see orchestrator/README.md)
+src/                    backward-compatibility re-export shims (see src/README.md)
 external/               third-party upstream code used by prototype games
 assets/fonts/           bundled Inter font (OFL) so text renders identically everywhere
-output/                 generated only, git-ignored: production/, samples/, archive/
+output/                 generated only, git-ignored: production/, marble-lab/, review/, samples/
 data/                   factory memory, git-ignored: history.jsonl, idea-queue.jsonl, heartbeat
 ```
 
@@ -71,7 +78,7 @@ data/                   factory memory, git-ignored: history.jsonl, idea-queue.j
 | Game | Folder | Status |
 |---|---|---|
 | Multiplying Ball Race | `games/multiplying-ball-race/` | 🔒 **Locked v1.0.0**, runs the factory |
-| The Marble Lab | `games/marble-lab/` | **BETA**, 8-mode deterministic Shorts lab ([guide](docs/evolution/MARBLE_LAB_GUIDE.md)) |
+| The Marble Lab | `games/marble-lab/` | **Active (V3 + V4)**, 8-mode deterministic Shorts engine ([README](games/marble-lab/README.md), [V4 docs](docs/evolution/MARBLE_LAB_V4_REACTIVE_MACHINES.md)) |
 | Mob Multiplier Rush | `games/mob-multiplier-rush/` | Active (manual renders) |
 | Suika Fruit Merge, Knife Hit | `games/suika-game/`, `games/knife-hit/` | Adapted |
 | Canvas Arcade Tetris | `games/canvas-arcade/` | Shelved |
@@ -85,11 +92,12 @@ data/                   factory memory, git-ignored: history.jsonl, idea-queue.j
 8-mode deterministic physics Shorts pipeline (`ConceptGenerator` → `MarbleLabSimulation` → `NarrativeDirector` → `EditorialEngine` → Headless Chrome + FFmpeg + `AudioDirector` → `MediaValidator`). Full developer & operator reference: **[docs/evolution/MARBLE_LAB_GUIDE.md](docs/evolution/MARBLE_LAB_GUIDE.md)**.
 
 ```bash
+npm run test:marble-lab-v4                                              # Marble Lab V4 reactive machine & presentation tests
 npm run test:marble-lab-v3                                              # Marble Lab V3 integration & evidence gates
 npm run test:marble-lab-quality                                         # Marble Lab quality & contract tests
-npm run qualify:marble-lab -- --mode giant_vs_swarm --seed 2018 --count 20 --profile QUICK
-node scripts/render-marble-lab.js --mode multiplication_vs_speed --seed 1003 --profile QUICK --strict-quality
-npm run package:marble-lab-review -- output/review/v3 <evidence1.json> ... <evidence5.json>
+npm run qualify:marble-lab -- --mode giant_vs_swarm --seed 2000 --count 15 --profile QUICK --arena-revision 4
+node scripts/render-marble-lab.js --mode multiplication_vs_speed --seed 1027 --profile QUICK --arena-revision 4 --strict-quality
+npm run package:marble-lab-review -- output/review/v4 <evidence1.json> ... <evidence5.json>
 ```
 
 ## Commands
@@ -116,3 +124,13 @@ npm run package:marble-lab-review -- output/review/v3 <evidence1.json> ... <evid
 A locked game has a `LOCK.json` with a fingerprint of every file in its folder and the exact results
 of its golden races. `npm run test:all` fails if anything drifts. To change a locked game on purpose,
 see the **Lock** section of [its README](games/multiplying-ball-race/README.md#lock).
+
+
+### Marble Lab V4 reactive machines
+
+Production render/qualification defaults to arena revision 4. See [V4 mechanical arena architecture, gameplay rules and qualification](docs/evolution/MARBLE_LAB_V4_REACTIVE_MACHINES.md). Use `--arena-revision 3` to reproduce V3 behavior.
+
+
+### Marble Lab refinement workflow
+
+Use `npm run qualify:marble-lab -- --mode comeback_machine --seed 5024 --count 15 --profile QUICK`, then `npm run render:marble-lab -- --mode comeback_machine --seed 5024 --profile QUICK --strict-quality` with a qualified seed. `npm run audit:components -- output/component-audit.json` inventories static component references without deleting code. See [V6 refinement audit](docs/evolution/MARBLE_LAB_V6_REFINEMENT.md).

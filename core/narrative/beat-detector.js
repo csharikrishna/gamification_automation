@@ -23,13 +23,16 @@
     'multiplication',
     'elimination',
     'barrier_break',
+    'tile_break',
+    'tile_boost',
     'shield_block',
     'comeback_trigger',
     'gravity_shift',
     'near_miss',
     'lead',
     'tension',
-    'gate'
+    'gate',
+    'course_stage'
   ]);
 
   const HOOK_PRIORITY = {
@@ -48,6 +51,8 @@
     'multiplication',
     'elimination',
     'barrier_break',
+    'tile_break',
+    'tile_boost',
     'shield_block',
     'gate'
   ]);
@@ -58,7 +63,10 @@
     'gravity_shift',
     'elimination',
     'barrier_break',
-    'multiplication'
+    'tile_break',
+    'tile_boost',
+    'multiplication',
+    'course_stage'
   ]);
 
   const TENSION_TYPES = new Set([
@@ -318,7 +326,17 @@
         anchorEventId: escalationEv ? escalationEv.id : null,
         headline: escalationEv && escalationEv.type === 'lead'
           ? 'LEAD CHANGE'
-          : (escalationEv && escalationEv.type === 'comeback_trigger' ? 'COMEBACK SURGE' : null),
+          : (escalationEv && escalationEv.type === 'comeback_trigger'
+            ? 'COMEBACK SURGE'
+            : (escalationEv && escalationEv.type === 'barrier_break'
+              ? 'FORTRESS BREACHED'
+              : (escalationEv && escalationEv.type === 'tile_break'
+                ? 'ARMOR SHATTERED'
+                : (escalationEv && escalationEv.type === 'tile_boost'
+                  ? 'POWER SURGE'
+                  : (escalationEv && escalationEv.type === 'course_stage'
+                    ? (escalationEv.data && escalationEv.data.label ? String(escalationEv.data.label) : 'NEXT STAGE')
+                    : null))))),
         summary: escalationEv
           ? `Escalation driven by ${escalationEv.type} at ${escalationEv.time.toFixed(2)}s.`
           : 'No escalation event recorded in escalation window.',

@@ -30,7 +30,7 @@ async function main(argv = process.argv.slice(2)) {
   const options = parseQualificationArgs(argv);
   const report = await qualifyCandidates(options, runMarbleLabRender);
   fs.mkdirSync(options.out, { recursive: true });
-  const output = path.join(options.out, 'qualification_' + options.seed + '_' + options.count + '.json');
+  const output = path.join(options.out, 'qualification_' + options.mode + '_' + (options.experience || 'arena') + '_' + options.seed + '_' + options.count + '.json');
   fs.writeFileSync(output, JSON.stringify(report, null, 2) + '\n');
   console.log('Qualification: ' + report.passedCount + '/' + report.requested + ' passed');
   console.log('Report: ' + output);

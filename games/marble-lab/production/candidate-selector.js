@@ -39,7 +39,7 @@ function scoreCandidate(report) {
   const closeness = clamp(1 - margin, 0, 1);
   const leadChanges = Number.isFinite(metrics.leadChanges) ? metrics.leadChanges : 0;
   const eventCounts = metrics.eventCounts && typeof metrics.eventCounts === 'object' ? metrics.eventCounts : {};
-  const dramaTypes = ['multiplication', 'barrier_break', 'elimination', 'shield_block', 'gravity_shift', 'comeback_trigger', 'near_miss', 'lead', 'gate'];
+  const dramaTypes = ['multiplication', 'barrier_break', 'tile_break', 'tile_boost', 'elimination', 'shield_block', 'gravity_shift', 'comeback_trigger', 'near_miss', 'lead', 'gate'];
   const distinctDrama = dramaTypes.filter(t => (eventCounts[t] || 0) > 0).length;
   const totalDrama = dramaTypes.reduce((sum, t) => sum + (eventCounts[t] || 0), 0);
   const maxSingleDrama = dramaTypes.reduce((max, t) => Math.max(max, eventCounts[t] || 0), 0);
@@ -48,7 +48,8 @@ function scoreCandidate(report) {
     ? (distinctDrama <= 1 ? 10 : 0) + (dominance > 0.85 ? clamp((dominance - 0.85) / 0.15, 0, 1) * 15 : 0)
     : 0;
   const dramaBonus = clamp(Math.min(10, leadChanges * 5) + Math.min(5, distinctDrama * 1.25), 0, 15);
-  const rawScore = durationFit * 15 + earlyReward * 25 + continuity * 20 + closeness * 25 + dramaBonus - repetitionPenalty;
+  const lateCloseness = Number.isFinite(metrics.competition?.lateCloseFraction) ? metrics.competition.lateCloseFraction : closeness;
+  const rawScore = durationFit * 15 + earlyReward * 25 + continuity * 20 + closeness * 15 + lateCloseness * 10 + dramaBonus - repetitionPenalty;
   return Math.round(clamp(rawScore, 0, 100) * 100) / 100;
 }
 
@@ -113,6 +114,7 @@ async function qualifyCandidates(options, planner) {
   return {
     schemaVersion: 1,
     mode: options.mode,
+    experience: options.experience || 'arena',
     profile,
     fps,
     requested: count,

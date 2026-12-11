@@ -31,6 +31,10 @@
     intro: 'intro_hit',
     bounce: 'click',
     barrier_hit: 'click',
+    tile_impact: 'click',
+    tile_boost: 'powerup',
+    course_stage: 'powerup',
+    tile_break: 'barrier_break',
     gate: 'barrier_break',
     barrier_break: 'barrier_break',
     multiplication: 'powerup',
@@ -49,6 +53,8 @@
     finish: 1.35,
     comeback_trigger: 1.3,
     barrier_break: 1.25,
+    tile_break: 1.2,
+    tile_boost: 0.8,
     elimination: 1.2,
     multiplication: 1.15,
     gate: 1.1,
@@ -146,9 +152,11 @@
 
       const cameraMarkers = this._buildCameraMarkers(sortedEvents, beats, segments);
       const audioCues = this._buildAudioCues(sortedEvents, segments, opts);
-      const captionOverlays = this._buildCaptionOverlays(conceptSpec, beats, segments, actualOutputSeconds, opts);
+      const finishEvent = sortedEvents.find(e => e.type === 'finish');
+      const finishVideoTime = finishEvent ? computeVideoTimeFromSegments(segments, finishEvent.time) : null;
+      const captionOverlays = this._buildCaptionOverlays(conceptSpec, beats, segments, actualOutputSeconds, opts, sortedEvents);
 
-      const loopEnabled = opts.enableLoopTransition !== false;
+      const loopEnabled = opts.enableLoopTransition !== false && finishVideoTime !== null && actualOutputSeconds - finishVideoTime >= 0.85;
       const loopFadeSeconds = loopEnabled
         ? roundTime(clamp(opts.loopFadeSeconds || 0.35, 0.1, Math.min(1.5, actualOutputSeconds * 0.15)))
         : 0;
@@ -168,6 +176,7 @@
         cameraMarkers,
         audioCues,
         captionOverlays,
+        finishVideoTime,
         loopTransition: {
           enabled: loopEnabled,
           type: loopEnabled ? 'fade' : 'none',
@@ -369,7 +378,7 @@
       for (const ev of events) {
         const isMajor =
           ev.type === 'finish' ||
-          ev.type === 'barrier_break' ||
+          ev.type === 'barrier_break' || ev.type === 'tile_break' ||
           ev.type === 'comeback_trigger' ||
           ev.type === 'elimination' ||
           ev.type === 'gate' ||
@@ -456,49 +465,37 @@
       return cues;
     }
 
-    _buildCaptionOverlays(conceptSpec, beats, segments, outputDurationSeconds, opts) {
+    _buildCaptionOverlays(conceptSpec, beats, segments, outputDurationSeconds, opts, events = []) {
       const overlays = [];
       const hook = conceptSpec.openingHook || {};
-
-      if (hook.headline) {
-        overlays.push({
-          startTime: 0,
-          endTime: roundTime(Math.min(2.2, outputDurationSeconds * 0.25)),
-          text: hook.headline,
-          position: 'top',
-          kind: 'hook'
-        });
-      }
+      const finish = events.find(e => e.type === 'finish');
+      const eventMap = new Map(events.map(e => [e.id, e]));
+      const toVideo = time => computeVideoTimeFromSegments(segments, Math.max(0, time));
+      const finishTime = finish ? toVideo(finish.time) : null;
+      if (hook.headline) overlays.push({ startTime: 0, endTime: Math.min(1.35, outputDurationSeconds),
+        text: hook.headline, position: 'top', kind: 'hook', priority: 2 });
 
       for (const b of beats) {
-        if (!b.headline) continue;
-        const startTime = roundTime(computeVideoTimeFromSegments(segments, Math.max(0, b.startTime)));
-        const endTime = roundTime(computeVideoTimeFromSegments(segments, Math.max(b.startTime, b.endTime)));
+        // Opening/establishment is already presented by the HUD. Predictions
+        // and eventual results are not event captions.
+        if (!b.headline || ['stop_scroll', 'establish_challenge', 'payoff_loop'].includes(b.beatType)) continue;
+        const anchor = eventMap.get(b.anchorEventId);
+        if (!anchor || anchor.type === 'finish') continue;
+        const startTime = toVideo(Math.max(b.startTime, anchor.time));
+        const endTime = Math.min(toVideo(Math.max(b.startTime, b.endTime)), startTime + 1.1,
+          finishTime ?? outputDurationSeconds);
         if (endTime - startTime < 0.25) continue;
-        // Avoid duplicating opening hook at t=0
-        if (startTime < 0.2 && hook.headline && b.headline === hook.headline) continue;
-
-        overlays.push({
-          startTime,
-          endTime,
-          text: b.headline,
-          position: b.beatType === 'payoff_loop' ? 'center' : 'top',
-          kind: b.beatType || 'beat'
-        });
+        overlays.push({ startTime, endTime, text: b.headline, position: 'top',
+          kind: b.beatType || 'beat', sourceEventId: anchor.id, priority: 1 });
       }
-
-      if (conceptSpec.payoff && conceptSpec.payoff.replayPrompt && outputDurationSeconds > 3.0) {
-        const end = roundTime(Math.max(0.5, outputDurationSeconds - (opts.enableLoopTransition ? 0.2 : 0)));
-        const start = roundTime(Math.max(0, end - 2.2));
-        overlays.push({
-          startTime: start,
-          endTime: end,
-          text: conceptSpec.payoff.replayPrompt,
-          position: 'bottom',
-          kind: 'replay_prompt'
-        });
+      // Winner text is derived exclusively from the authoritative finish.
+      // Never copy a payoff beat's earlier narrative window or a prediction.
+      if (finish && finishTime !== null && outputDurationSeconds > finishTime) {
+        const winner = finish.data?.winner;
+        overlays.push({ startTime: finishTime, endTime: outputDurationSeconds,
+          text: winner ? winner + ' — WINNER' : 'DRAW', position: 'center',
+          kind: 'payoff_loop', requiresFinish: true, sourceEventId: finish.id, priority: 10 });
       }
-
       return overlays.sort((a, b) => a.startTime - b.startTime);
     }
   }

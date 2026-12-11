@@ -101,8 +101,9 @@ console.log('▶ TEST 2: Speed-ramp timestamp remapping & NarrativePlan integrat
 
   const directives = director.direct(events, narrativePlan, editorialTimeline);
 
-  // Should include injected intro_hit (t=0), tension_riser (t=4.0), payoff (t=11.0) + 5 events = 8 directives
-  assert.strictEqual(directives.length, 8, `Expected 8 directives, got ${directives.length}`);
+  // A narrative beat may anticipate a climax but must never invent a finish.
+  // 5 real events plus intro and tension cues; no synthetic victory sound.
+  assert.strictEqual(directives.length, 7, `Expected 7 directives, got ${directives.length}`);
 
   // Verify monotonic timestamps
   for (let i = 1; i < directives.length; i++) {
@@ -122,7 +123,11 @@ console.log('▶ TEST 2: Speed-ramp timestamp remapping & NarrativePlan integrat
   assert(mult && Math.abs(mult.time - 3.0) < 1e-6, 'Multiplication at sim 4s remapped to 3.0s');
   assert(riser && Math.abs(riser.time - 4.0) < 1e-6, 'Tension beat at sim 6s remapped to 4.0s');
   assert(barrier && Math.abs(barrier.time - 8.0) < 1e-6, 'Barrier break at sim 8s remapped to 8.0s');
-  assert(payoff && Math.abs(payoff.time - 11.0) < 1e-6, 'Payoff beat at sim 9.5s remapped to 11.0s');
+  assert(!payoff, 'No payoff cue without an authoritative finish event');
+  const withFinish = director.direct(events.concat({ id: 'finish', type: 'finish', time: 9.8, intensity: 1, lane: 'right' }), narrativePlan, editorialTimeline);
+  const realPayoff = withFinish.filter(d => d.cue === 'payoff');
+  assert.strictEqual(realPayoff.length, 1);
+  assert(Math.abs(realPayoff[0].time - 11.6) < 1e-6, 'Victory sound must follow the actual finish at 9.8s');
 
   console.log('  ✓ PASSED: Speed-ramp remapping and NarrativePlan beat injection verified.\n');
 }

@@ -40,6 +40,55 @@ class MediaValidator {
     }
   }
 
+  // A decodable stream can contain black frames. The Marble Lab production
+  // contract disallows fades to black, including single-frame interruptions.
+  static parseBlackIntervals(log) {
+    const intervals=[];
+    const re=/black_start:([-+\d.eE]+)\s+black_end:([-+\d.eE]+)\s+black_duration:([-+\d.eE]+)/g;
+    for (const m of String(log||'').matchAll(re)) {
+      const [start,end,duration]=m.slice(1).map(Number);
+      if ([start,end,duration].every(Number.isFinite)) intervals.push({start,end,duration});
+    }
+    return intervals;
+  }
+
+  static scanBlackFrames(filePath) {
+    const res=spawnSync('ffmpeg',['-hide_banner','-nostats','-loglevel','info','-i',filePath,
+      '-map','0:v:0','-an','-vf','blackdetect=d=0:pix_th=0.025:pic_th=0.98','-f','null','-'],
+      {encoding:'utf8',maxBuffer:8*1024*1024,timeout:180000});
+    if(res.status!==0 || res.error) throw new Error('Black-frame scan failed: '+(res.error?.message||res.stderr||res.status));
+    const intervals=this.parseBlackIntervals(res.stderr);
+    return {verified:true,intervals,pixelThreshold:0.025,pictureThreshold:0.98};
+  }
+
+  // Near-static pixels are a creative-review signal, not proof of a frozen simulation.
+  static parseLowMotionIntervals(log, videoDuration) {
+    const intervals = [];
+    let start = null;
+    for (const match of String(log || '').matchAll(/lavfi\.freezedetect\.freeze_(start|end):\s*([-+\d.eE]+)/g)) {
+      const time = Number(match[2]);
+      if (!Number.isFinite(time)) continue;
+      if (match[1] === 'start') start = time;
+      else if (start !== null && time >= start) {
+        intervals.push({ start, end: time, duration: time - start });
+        start = null;
+      }
+    }
+    if (start !== null && Number.isFinite(videoDuration) && videoDuration >= start) {
+      intervals.push({ start, end: videoDuration, duration: videoDuration - start });
+    }
+    return intervals;
+  }
+
+  static scanLowMotion(filePath, videoDuration) {
+    const res = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-loglevel', 'info', '-i', filePath,
+      '-map', '0:v:0', '-an', '-vf', 'freezedetect=n=-50dB:d=0.7', '-f', 'null', '-'],
+      { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, timeout: 180000 });
+    if (res.status !== 0 || res.error) throw new Error('Low-motion scan failed: ' + (res.error?.message || res.stderr || res.status));
+    return { verified: true, intervals: this.parseLowMotionIntervals(res.stderr, videoDuration),
+      noiseDb: -50, minimumSeconds: 0.7, interpretation: 'CREATIVE_REVIEW_SIGNAL' };
+  }
+
   // Inspects FFmpeg container metadata, streams, exact decoded frames, and loudness
   static inspectMedia(filePath) {
     if (!fs.existsSync(filePath)) {
@@ -300,6 +349,9 @@ class MediaValidator {
     if (expected.requireTruePeak && (!Number.isFinite(info.truePeakDbtp) || info.truePeakDbtp > -1)) {
       throw new Error('Media validation failed: missing true peak or peak above -1 dBTP');
     }
+    const blackFrameScan = expected.rejectBlackFrames ? this.scanBlackFrames(filePath) : null;
+    if (blackFrameScan?.intervals.length) throw new Error('Unexpected black frames: '+JSON.stringify(blackFrameScan.intervals));
+    const lowMotionScan = expected.scanLowMotion ? this.scanLowMotion(filePath, info.exactFrameCount / info.fps) : null;
     const sha256 = await this.calculateSha256(filePath);
 
     return {
@@ -324,7 +376,9 @@ class MediaValidator {
       truePeakDbtp: info.truePeakDbtp,
       loudnessStatus: info.loudnessStatus,
       sha256,
-      bitstreamVerified: true
+      bitstreamVerified: true,
+      ...(blackFrameScan ? { blackFrameScan } : {}),
+      ...(lowMotionScan ? { lowMotionScan } : {})
     };
   }
 }

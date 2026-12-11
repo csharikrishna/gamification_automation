@@ -137,6 +137,13 @@
       }
 
       const seriesId = modeSpec.series;
+      const experience = options.experience || 'arena';
+      if (!['arena','factory_run'].includes(experience)) throw new RangeError('Unknown experience');
+      if (experience === 'factory_run' && (modeId !== 'multiplication_vs_speed' || options.arenaRevision !== 4)) {
+        throw new RangeError('factory_run requires V4 multiplication_vs_speed');
+      }
+      const arenaRevision = options.arenaRevision ?? 3;
+      if (![2, 3, 4].includes(arenaRevision)) throw new RangeError('Unknown arena revision');
 
       // 2. Resolve durationProfile & targetDurationSeconds
       const durationProfile = (options.durationProfile || modeSpec.defaultDurationProfile || 'STANDARD').toUpperCase();
@@ -185,6 +192,15 @@
         left.material = 'metal';
         right.material = 'glass';
       }
+      if (arenaRevision === 4) {
+        // Larger actual collision radii for the tiny swarm; retain the
+        // population disadvantage and avoid a purely cosmetic radius change.
+        if (modeId === 'giant_vs_swarm') right.radius = Math.max(9, right.radius);
+      }
+      const baseMinCount = Math.min(left.initialCount, right.initialCount);
+      const finishTarget = arenaRevision === 4 && modeSpec.winCondition === 'first_to_finish'
+        ? Math.max(4, baseMinCount - 1)
+        : Math.max(2, Math.floor(baseMinCount * 0.5));
       const vars = {
         leftLabel: left.label,
         rightLabel: right.label,
@@ -197,13 +213,14 @@
         rightMass: right.mass,
         leftSpeed: left.speedMultiplier,
         rightSpeed: right.speedMultiplier,
-        finishTarget: Math.max(2, Math.floor(Math.min(left.initialCount, right.initialCount) * 0.5)),
+        finishTarget,
         duration: Math.round(targetDurationSeconds),
         gravityMode: modeSpec.gravityMode
       };
 
       // 4. Parameterize premise & curiosityQuestion
-      const premise = interpolate(rng.choice(modeSpec.premiseTemplates), vars);
+      let premise = interpolate(rng.choice(modeSpec.premiseTemplates), vars);
+      if (arenaRevision === 4 && modeId === 'comeback_machine') premise = 'Fall 35% behind after the opening to unlock cloning presses, release up to 10 reinforcements and boost existing marbles.';
       const curiosityQuestion = interpolate(rng.choice(modeSpec.curiosityQuestions), vars);
 
       // 5. Parameterize openingHook (Styles A, B, C)
@@ -213,6 +230,29 @@
 
       const firstFrameAction = interpolate(rng.choice(modeSpec.firstFrameActions), vars);
       const openingHook = ConceptGenerator._buildOpeningHook(hookStyle, modeId, left, right, vars, premise, curiosityQuestion, firstFrameAction, rng);
+      if (arenaRevision === 4) {
+        const counts = left.initialCount + ' vs ' + right.initialCount;
+        const prediction = 'CAN ' + left.initialCount + ' BEAT ' + right.initialCount + '?';
+        const headlines = {
+          multiplication_vs_speed: [counts + ' BALLS', 'CLONE PRESS vs TURBO', prediction],
+          giant_vs_swarm: ['1 GIANT vs ' + right.initialCount + ' TINY', 'SMASH THE FORTRESS', prediction],
+          split_vs_shield: [counts + ' CLASH', 'SPLIT ON HIT vs SHIELDS', 'SHIELD OR SPLIT?'],
+          gravity_vs_chaos: ['NORMAL vs CHAOS GRAVITY', 'GRAVITY SHIFTS LIVE', 'CAN CHAOS BEAT NORMAL?'],
+          last_marble_standing: [counts + ' SURVIVORS', 'SHRINKING ARENA', 'WHO SURVIVES?'],
+          comeback_machine: [counts + ' BALLS', 'LOCKED CLONERS vs SPEED', prediction],
+          impossible_gate: [counts + ' RACERS', '3 SHRINKING GATES', 'FIRST TO ' + vars.finishTarget + '?'],
+          one_life_challenge: [counts + ' · 1 LIFE', 'ONE HIT = OUT', 'WHO SURVIVES?']
+        };
+        const hookIndex = hookStyle === 'simple_competition' ? 0 : hookStyle === 'unexpected_mechanics' ? 1 : 2;
+        if (headlines[modeId]) openingHook.headline = headlines[modeId][hookIndex];
+      }
+
+      if (experience === 'factory_run') {
+        premise = 'Cloning presses compete with turbo motors along a three-stage factory course. Most completed runs before time expires wins.';
+        openingHook.headline = hookStyle === 'direct_prediction' ? 'CAN ' + left.initialCount + ' BEAT ' + right.initialCount + '?' :
+          hookStyle === 'unexpected_mechanics' ? 'CLONES vs TURBO' : left.initialCount + ' vs ' + right.initialCount;
+        openingHook.subline = 'THREE STAGES. MOST RUNS WINS.';
+      }
 
       // 6. Payoff & replay loop
       const payoff = {
@@ -222,7 +262,7 @@
       };
 
       const suffix = options.index !== undefined ? `_${String(options.index).padStart(2, '0')}` : '';
-      const id = `${modeId}_${rawSeed}${suffix}`;
+      const id = `${modeId}_${rawSeed}${arenaRevision === 4 ? '_v4' : ''}${experience === 'factory_run' ? '_factory' : ''}${suffix}`;
 
       const spec = {
         id,
@@ -239,7 +279,8 @@
           targetDurationSeconds,
           winCondition: modeSpec.winCondition,
           scoringVersion: 2,
-          arenaRevision: 3,
+          arenaRevision,
+          ...(experience === 'factory_run' ? { courseLayout: experience } : {}),
           maxEntities: modeSpec.maxEntities,
           gravityMode: modeSpec.gravityMode,
           gateMode: modeSpec.gateMode,

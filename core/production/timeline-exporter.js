@@ -160,6 +160,16 @@
       );
     }
 
+    static selectVisibleCaption(timeline, videoTime, state = {}) {
+      const finished = state.isFinished === true;
+      const overlays = TimelineExporter.getCaptionOverlaysAtVideoTime(timeline, videoTime)
+        .filter(o => o.kind !== 'hook' &&
+          (!(o.requiresFinish || o.kind === 'payoff_loop' || o.kind === 'replay_prompt') || finished) &&
+          (!o.sourceEventId || (state.events || []).some(e => e.id === o.sourceEventId)));
+      if (finished) return overlays.find(o => o.kind === 'payoff_loop') || null;
+      return overlays.sort((a,b) => (b.priority || 0) - (a.priority || 0) || b.startTime - a.startTime)[0] || null;
+    }
+
     static getLoopTransitionState(timeline, videoTime) {
       const lt = timeline && timeline.loopTransition;
       if (!lt || !lt.enabled || !Number.isFinite(lt.fadeSeconds) || lt.fadeSeconds <= 0 || !Number.isFinite(videoTime)) {
@@ -202,6 +212,7 @@
         cameraMarkers: timeline.cameraMarkers || [],
         audioCues: timeline.audioCues || [],
         captionOverlays: timeline.captionOverlays || [],
+        finishVideoTime: timeline.finishVideoTime ?? null,
         loopTransition: timeline.loopTransition || { enabled: false, fadeSeconds: 0 }
       };
 
