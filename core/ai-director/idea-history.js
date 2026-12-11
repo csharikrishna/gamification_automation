@@ -49,7 +49,15 @@ class IdeaHistory {
 
   append(record) {
     const rec = Object.assign({ pairKey: record.left && record.right ? pairKey(record.left.name, record.right.name) : undefined }, record);
-    fs.appendFileSync(this.historyFile, JSON.stringify(rec) + '\n');
+    // Isolate a torn final line before appending so the next valid record is not lost.
+    let separator='';
+    if(fs.existsSync(this.historyFile)){
+      const fd=fs.openSync(this.historyFile,'r');
+      try{const size=fs.fstatSync(fd).size;
+        if(size){const last=Buffer.alloc(1);fs.readSync(fd,last,0,1,size-1);if(last[0]!==10)separator='\n';}}
+      finally{fs.closeSync(fd);}
+    }
+    fs.appendFileSync(this.historyFile, separator + JSON.stringify(rec) + '\n');
     if (this._cache) this._cache.push(rec);
     return rec;
   }
