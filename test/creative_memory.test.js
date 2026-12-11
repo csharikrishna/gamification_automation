@@ -84,3 +84,10 @@ test('Marble Lab seed identity ignores cosmetics and physical identity ignores r
   assert.equal(marbleIdentity({...c,seed:99}).mechanics,keys.mechanics);
   assert.notEqual(marbleIdentity({...c,seed:99}).seed,keys.seed);
 });
+
+test('explicit production model allowlist never falls through to unapproved model',async()=>{
+  let posts=0;const client=new GeminiClient({apiKey:'mock',model:'gemini-2.5-flash',allowedModels:['gemini-2.5-flash'],
+    request:async o=>{if(o.method==='GET')return {status:200,json:{models:[{name:'models/gemini-9-flash',supportedGenerationMethods:['generateContent']}]}};posts++;throw new Error('Unexpected POST');}});
+  await assert.rejects(client.generateJsonWithRetry('test'),/configured Gemini model/);
+  assert.equal(posts,0);
+});
