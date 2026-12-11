@@ -46,3 +46,21 @@ test('path parser rejects malformed and non-local targets',()=>{
     assert.throws(()=>requestPath(name));
   assert.equal(requestPath('/assets/file?x=1'),'assets/file');
 });
+
+test('production shell is served only by a render server and excludes preview code',async t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'studio-render-shell-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  fs.writeFileSync(path.join(root,'index.html'),'<canvas id="simCanvas"></canvas><script src="core/registry.js"></script><script src="studio/studio.js"></script>');
+  const a=await listenLocal(createStudioServer(root));
+  const b=await listenLocal(createStudioServer(root,{frame(){},finish(){}}));
+  try{
+    assert.equal((await fetch('http://127.0.0.1:'+a.port+'/render.html')).status,404);
+    const url='http://127.0.0.1:'+b.port+'/render.html';
+    const res=await fetch(url);assert.equal(res.status,200);
+    const html=await res.text();assert.ok(html.includes('core/registry.js'));
+    assert.ok(!html.includes('simCanvas'));assert.ok(!html.includes('studio/studio.js'));
+    assert.equal((await fetch(url,{method:'HEAD'})).status,200);
+  }finally{
+    for(const {server} of [a,b]){server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));}
+  }
+});
