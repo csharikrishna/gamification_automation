@@ -32,18 +32,23 @@ const COLUMNS = [
 ];
 
 const csvCell = (v) => {
-  const s = v === undefined || v === null ? '' : String(v);
+  let s = v === undefined || v === null ? '' : String(v);
+  // User/AI text must not execute as a spreadsheet formula on opening the index.
+  if(typeof v==='string' && /^[\s]*[=+@-]/.test(s))s="'"+s;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
 function slotTimes(env = process.env) {
-  return String(env.BATCH_POST_TIMES || '12:30,19:30').split(',').map(t => t.trim()).filter(t => /^\d{1,2}:\d{2}$/.test(t));
+  const times=String(env.BATCH_POST_TIMES || '12:30,19:30').split(',').map(t => t.trim());
+  if(!times.every(t=>/^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(t)))throw new Error('Invalid BATCH_POST_TIMES');
+  return times;
 }
 
 // ISO time with offset for slot i of the batch
 function suggestedSlot(batch, i, env = process.env, now = new Date()) {
   const times = slotTimes(env);
-  const tz = /^[+-]\d{2}:\d{2}$/.test(env.BATCH_TZ || '') ? env.BATCH_TZ : '+05:30';
+  const tz=env.BATCH_TZ||'+05:30';
+  if(!/^[+-](?:0\d|1[0-3]):[0-5]\d$|^[+-]14:00$/.test(tz))throw new Error('Invalid BATCH_TZ');
   let start;
   const m = /^(\d{4})-(\d{2})$/.exec(batch);
   if (m) start = { y: +m[1], mo: +m[2], d: 1 };
@@ -54,18 +59,26 @@ function suggestedSlot(batch, i, env = process.env, now = new Date()) {
   return `${day.getUTCFullYear()}-${p(day.getUTCMonth() + 1)}-${p(day.getUTCDate())}T${p(hh)}:${mm}:00${tz}`;
 }
 
+function validateBatchName(name){
+  if(typeof name!=='string'||!/^[A-Za-z0-9._-]{1,40}$/.test(name)||name==='.'||name==='..'||name.endsWith('.')||/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(name)||
+      (/^\d{4}-\d{2}$/.test(name)&&!(+name.slice(5)>=1&&+name.slice(5)<=12)))throw new Error('Invalid batch name');
+  return name;
+}
 class BatchIndex {
   constructor(name, { dataDir }) {
-    if (!/^[A-Za-z0-9._-]{1,40}$/.test(name)) throw new Error(`batch name "${name}" must be letters, digits, . _ - (e.g. 2026-12)`);
+    validateBatchName(name);
     this.name = name;
     this.file = path.join(dataDir, 'batches', `${name}.json`);
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    try { this.data = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch (e) { this.data = { batch: name, createdAt: new Date().toISOString(), drive: {}, entries: [] }; }
+    try { this.data = JSON.parse(fs.readFileSync(this.file, 'utf8')); } catch (e) { if(e.code!=='ENOENT')throw e; this.data = { batch: name, createdAt: new Date().toISOString(), drive: {}, entries: [] }; }
+    if(this.data.batch!==name||!Array.isArray(this.data.entries)||!this.data.drive||new Set(this.data.entries.map(e=>e.id)).size!==this.data.entries.length)throw new Error('Invalid batch index; refusing to reset');
   }
 
   get count() { return this.data.entries.length; }
 
   add({ id, files, drive, kit }) {
+    const existing=this.data.entries.find(e=>e.id===id);
+    if(existing){if(JSON.stringify({files:existing.files,drive:existing.drive,kit:existing.kit})!==JSON.stringify({files,drive,kit}))throw new Error('Conflicting batch entry '+id);return existing.order;}
     const order = this.count + 1;
     this.data.entries.push({ order, id, createdAt: new Date().toISOString(), suggestedPostAt: suggestedSlot(this.name, order - 1), files, drive, kit });
     this.save();
@@ -98,4 +111,4 @@ class BatchIndex {
   }
 }
 
-module.exports = { BatchIndex, suggestedSlot, slotTimes };
+module.exports = { BatchIndex, suggestedSlot, slotTimes, validateBatchName };
