@@ -317,7 +317,7 @@
     kineticText(ctx,rule,center,h*0.151,v.width,36,primary,opening?openingAge:done?Math.max(0,videoTime-finishVideo):1,uiScale);
     if (done) text(ctx,scoreUnit(state),center,h*0.174,v.width,31,muted,'center',uiScale);
     else if (opening && !numericHook) text(ctx,hook,center,h*0.174,v.width,31,primary,'center',uiScale);
-    else if (moment) kineticWords(ctx,moment.text,center,h*0.174,v.width,32,moment.color,moment.age,null,uiScale,moment.motion||'normal');
+    else if (moment) kineticWords(ctx,moment.text,center,h*0.172,v.width,moment.priority>=6?36:32,moment.color,moment.age,null,uiScale,moment.motion||'normal');
     else if (hasCourse && !done) {
       const stage=state.arena.course.stages.find(s=>s.id===opts.layout?.stageId);
       if(stage)kineticWords(ctx,stage.label,center,h*0.174,v.width,30,primary,opts.stageAge??1,left.color,uiScale,'stage');
