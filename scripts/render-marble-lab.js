@@ -316,14 +316,11 @@ async function runMarbleLabRender(options = {}) {
     });
     ffmpegClosed.catch(() => {});
 
-    let resolveFinish = null;
-    const finishPromise = new Promise(r => { resolveFinish = r; });
-
     const rootDir = path.resolve(__dirname, '..');
     const transport = createFrameTransport(ffmpegProc.stdin,totalOutputFrames);
     const srv = await startStaticServer(rootDir,
       (req,res)=>transport.frame(req,res),
-      async (req,res)=>{if(await transport.finish(req,res))resolveFinish();});
+      (req,res)=>transport.finish(req,res));
     server = srv.server;
 
     console.log(`[5/6] Rendering ${totalOutputFrames} frames (${OUTPUT_WIDTH}x${OUTPUT_HEIGHT} @ ${fps}fps) in Headless Chrome...`);
@@ -332,7 +329,7 @@ async function runMarbleLabRender(options = {}) {
     page.on('pageerror', err => console.error('BROWSER PAGE ERROR:', err.message));
     await page.setViewport({ width: OUTPUT_WIDTH, height: OUTPUT_HEIGHT, deviceScaleFactor: 1 });
     await page.setCacheEnabled(false);
-    await page.goto(`http://127.0.0.1:${srv.port}/index.html`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`http://127.0.0.1:${srv.port}/render.html`, { waitUntil: 'domcontentloaded' });
 
     // The official manifest must load materials before the renderer. No
     // late-script fallback is permitted in the production renderer.
@@ -340,6 +337,7 @@ async function runMarbleLabRender(options = {}) {
       !!window.MarbleLabRenderer && !!window.TimelineExporter?.videoTimeToSimTime);
     if (!ready) throw new Error('Browser production dependencies missing: check games:sync');
 
+    const browserReadyAt=performance.now();
     const browserProof = await page.evaluate(async (cfg, tl, frameCount, outFps, jpegQual, renderTheme, outW, outH, tickEps, presentation) => {
       if (document.fonts && document.fonts.load) {
         await Promise.all(['400', '700', '800', '900'].map(wt => document.fonts.load(`${wt} 48px Inter`, 'AZaz09×+·—')));
@@ -353,7 +351,7 @@ async function runMarbleLabRender(options = {}) {
       const checkCanvas = document.createElement('canvas');
       checkCanvas.width=32; checkCanvas.height=56;
       const checkCtx=checkCanvas.getContext('2d',{willReadFrequently:true});
-      document.body.appendChild(canvas);
+      // The video canvas is off-DOM: no compositor/layout work for a hidden preview.
 
       const gameCfg = Object.assign({}, cfg, { theme: renderTheme });
       const game = (typeof GameManager !== 'undefined' && GameManager.createGame)
@@ -373,16 +371,19 @@ async function runMarbleLabRender(options = {}) {
       const baseDt = 1 / outFps;
       let ticks = 0;
       let pendingUpload = null;
+      const work={simulationMs:0,drawMs:0,blankCheckMs:0,jpegMs:0,backpressureMs:0,jpegBytes:0,maxJpegBytes:0};
       for (let f = 0; f < frameCount; f++) {
         const videoTime = f * baseDt;
         // Sample only physics ticks already reached at this presentation time.
         // A score or winner must never appear one frame in the future.
+        let measuredAt=performance.now();
         const targetTicks = Math.floor(videoToSim(videoTime) * outFps + tickEps);
         while (ticks < targetTicks && !game.isFinished()) {
           game.step(baseDt);
           ticks++;
         }
 
+        work.simulationMs+=performance.now()-measuredAt;measuredAt=performance.now();
         // Restore canonical canvas state before each frame, preventing a
         // leaked transform, clip (reset where supported) or alpha from hiding gameplay.
         if (typeof ctx.reset === 'function') ctx.reset();
@@ -397,14 +398,19 @@ async function runMarbleLabRender(options = {}) {
           presentation
         });
 
+        work.drawMs+=performance.now()-measuredAt;measuredAt=performance.now();
         checkCtx.drawImage(canvas,0,0,32,56);
         const pixels=checkCtx.getImageData(0,0,32,56).data;
         let lit=0;
         for(let i=0;i<pixels.length;i+=4)if(Math.max(pixels[i],pixels[i+1],pixels[i+2])>16)lit++;
         if(lit<32*56*0.02)throw new Error('Blank canvas frame '+f);
+        work.blankCheckMs+=performance.now()-measuredAt;measuredAt=performance.now();
         const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', jpegQual));
         if (!blob) throw new Error('Canvas frame encoding failed');
+        work.jpegMs+=performance.now()-measuredAt;work.jpegBytes+=blob.size;work.maxJpegBytes=Math.max(work.maxJpegBytes,blob.size);
+        measuredAt=performance.now();
         if (pendingUpload) await pendingUpload;
+        work.backpressureMs+=performance.now()-measuredAt;
         pendingUpload = fetch('/frame', { method: 'POST', headers: {'X-Frame-Index':String(f)}, body: blob }).then(response => {
           if (!response.ok) throw new Error('Frame upload failed: ' + response.status);
         });
@@ -420,6 +426,7 @@ async function runMarbleLabRender(options = {}) {
         return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
       };
       return {
+        work,
         result: game.getResult(),
         renderer: (typeof game.getRenderDiagnostics === 'function' ? game.getRenderDiagnostics() : null) || game.renderer?.getStats?.() || null,
         cameraDiagnostics: game.renderer?.cameraDirector?.getDiagnostics?.() || null,
@@ -429,8 +436,12 @@ async function runMarbleLabRender(options = {}) {
       };
     }, adapterConfig, timeline, totalOutputFrames, fps, opts.quality, opts.theme, OUTPUT_WIDTH, OUTPUT_HEIGHT, REPLAY_TICK_EPSILON, opts.presentation || 'cinematic');
 
-    await finishPromise;
+    const browserFinishedAt=performance.now();
     await ffmpegClosed;
+    const encodedAt=performance.now();
+    const browserMetrics=await page.metrics().catch(()=>null);
+    // Free the full-size browser canvas before audio synthesis/validation.
+    await page.close();page=null;
     const frameTransport=transport.stats();
     if(frameTransport.failed||!frameTransport.finished||frameTransport.acceptedCount!==totalOutputFrames)throw new Error('Frame transport mismatch');
     const expectedHash = createHash('sha256').update(JSON.stringify(events)).digest('hex');
@@ -456,6 +467,7 @@ async function runMarbleLabRender(options = {}) {
       fs.copyFileSync(tempVideoMp4, atomicFinalPath);
     }
 
+    const muxedAt=performance.now();
     const validation = await MediaValidator.validateVideoFile(atomicFinalPath, {
       resolution: `${OUTPUT_WIDTH}x${OUTPUT_HEIGHT}`,
       fps,
@@ -477,10 +489,15 @@ async function runMarbleLabRender(options = {}) {
     const evidencePath = path.join(opts.out, `${baseName}_evidence.json`);
     const finalIdentity = sourceIdentity(path.resolve(__dirname, '..'));
     if (JSON.stringify(identity) !== JSON.stringify(finalIdentity)) throw new Error('Source changed during render');
-    const performanceReport={totalMs:performance.now()-started,renderMs:performance.now()-renderStarted,
+    const completedAt=performance.now();
+    const performanceReport={totalMs:completedAt-started,renderMs:completedAt-renderStarted,
+      stages:{planningMs:renderStarted-started,browserSetupMs:browserReadyAt-renderStarted,browserWorkMs:browserFinishedAt-browserReadyAt,
+        encoderDrainMs:encodedAt-browserFinishedAt,postEncodeAudioMuxMs:muxedAt-encodedAt,validationAndEvidenceMs:completedAt-muxedAt},
+      browserWork:browserProof.work,browserJsHeapUsedBytes:browserMetrics?.JSHeapUsedSize??null,browserJsHeapTotalBytes:browserMetrics?.JSHeapTotalSize??null,
+      nodeResourceUsage:process.resourceUsage(),
       frames:totalOutputFrames,framesPerSecond:totalOutputFrames/Math.max(0.001,(performance.now()-renderStarted)/1000),
       nodeRssBytes:process.memoryUsage().rss, nodeHeapUsedBytes:process.memoryUsage().heapUsed,
-      encoder:useNvenc?'h264_nvenc':'libx264', scope:'Node process end-of-render memory, not browser peak; renderMs includes encode and validation'};
+      encoder:useNvenc?'h264_nvenc':'libx264', scope:'Browser JS heap snapshot excludes GPU/native buffers; Node RSS/end heap and cumulative process resourceUsage are not system peak; draw timings measure JS submission; stages overlap encoder work'};
     const evidence = buildRenderEvidence({ identity, conceptSpec, adapterConfig, normalizedConfig, events, result, timeline, competitionTrace,
       qualityReport, validation, browserProof, fps, frameCount: totalOutputFrames, theme: opts.theme,
       presentation: opts.presentation || 'cinematic', musicPolicy: opts.music || 'subtle', audioDirection, frameTransport, performance:performanceReport });
