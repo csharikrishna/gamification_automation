@@ -88,3 +88,19 @@ test('resource sampler distinguishes system CPU and unavailable GPU counters',as
   assert.equal(report.gpus[0].maxUsedMiB,1024);
   assert.deepEqual(await sampler.stop(),report);
 });
+
+test('shared page preparation rejects HTTP or browser failures and closes failed pages',async()=>{
+  const {prepareRenderPage}=require('../core/production/render-manager');
+  function fake(ok=true){
+    const handlers={};let closed=0;
+    const page={on(k,fn){handlers[k]=fn;},setViewport:async()=>{},setCacheEnabled:async()=>{},
+      goto:async url=>{assert.ok(url.endsWith('/render.html'));return {ok:()=>ok};},
+      evaluate:async()=>{},close:async()=>{closed++;}};
+    return {browser:{newPage:async()=>page},handlers,get closed(){return closed;}};
+  }
+  const f=fake(),boot=await prepareRenderPage(f.browser,{port:8080});
+  boot.assertHealthy();f.handlers.pageerror(new Error('actual browser error'));
+  assert.throws(()=>boot.assertHealthy(),/actual browser error/);
+  const bad=fake(false);await assert.rejects(prepareRenderPage(bad.browser,{port:8080}),/failed to load/);
+  assert.equal(bad.closed,1);
+});
