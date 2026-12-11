@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {loadEnv}=require('../core/utilities/env');
 const {GeminiClient}=require('../core/ai-director/gemini-client');
-const {sourceIdentity}=require('../games/marble-lab/production/render-evidence');
+const {sourceIdentity,hashJSON}=require('../games/marble-lab/production/render-evidence');
 const {qualifyCandidates}=require('../games/marble-lab/production/candidate-selector');
 const {sha256,portableName}=require('./lib/marble-release-evidence');
 
@@ -62,17 +62,23 @@ function verifyCompleted(root,job,source){
   if(!portableName(job.video)||!portableName(job.evidence)||!Number.isInteger(job.seed)||job.seed<job.firstSeed||job.seed>=job.firstSeed+job.candidates)
     throw new Error('Invalid completed batch entry');
   const folder=path.join(root,job.directory);
-  const evidence=JSON.parse(fs.readFileSync(path.join(folder,job.evidence),'utf8'));
+  const evidencePath=path.join(folder,job.evidence),videoPath=path.join(folder,job.video);
+  if(!fs.lstatSync(evidencePath).isFile()||!fs.lstatSync(videoPath).isFile())throw new Error('Invalid batch artifact type');
+  const evidence=JSON.parse(fs.readFileSync(evidencePath,'utf8'));
   const mode=job.experience==='factory_run'?'multiplication_vs_speed':job.experience;
   if(evidence.source?.commit!==source.commit||evidence.source?.tree!==source.tree||evidence.source?.dirty!==false||
       evidence.seed!==job.seed||evidence.mode!==mode||(evidence.experience||'arena')!==(job.experience==='factory_run'?'factory_run':'arena')||
-      evidence.qualityReport?.passed!==true||evidence.validation?.valid!==true||evidence.validation?.bitstreamVerified!==true||
+      evidence.conceptSpec?.openingHook?.style!==job.hook||evidence.conceptSpec?.seed!==job.seed||
+      !Array.isArray(evidence.events)||hashJSON(evidence.events)!==evidence.eventHash||evidence.eventHash!==evidence.browserEventHash||
+      !Array.isArray(evidence.competitionTrace)||hashJSON(evidence.competitionTrace)!==evidence.traceHash||evidence.traceHash!==evidence.browserTraceHash||
+      !evidence.result?.isFinished||!evidence.result.winnerId||evidence.result.isDraw||
+      evidence.qualityReport?.passed!==true||evidence.qualityReport?.issues?.length!==0||evidence.validation?.valid!==true||evidence.validation?.bitstreamVerified!==true||
       evidence.validation?.width!==1080||evidence.validation?.height!==1920||evidence.fps!==60||
       evidence.validation?.exactFrameCount!==evidence.frameCount||evidence.frameTransport?.finished!==true||evidence.frameTransport?.failed||
       evidence.frameTransport?.acceptedCount!==evidence.frameCount||evidence.validation?.blackFrameScan?.verified!==true||
       evidence.validation.blackFrameScan.intervals.length||!evidence.validation?.hasAudio||
       !Number.isFinite(evidence.validation.truePeakDbtp)||evidence.validation.truePeakDbtp>-1||
-      evidence.validation.sha256!==job.sha256||sha256(path.join(folder,job.video))!==job.sha256)
+      evidence.validation.sha256!==job.sha256||sha256(videoPath)!==job.sha256)
     throw new Error('Completed video evidence mismatch: '+job.directory);
 }
 async function runBatch(o,deps={}){
@@ -123,6 +129,22 @@ async function runBatch(o,deps={}){
       }
       if(o.planOnly||job.status==='rejected')continue;
       if(!Number.isInteger(job.seed)||job.seed<job.firstSeed||job.seed>=job.firstSeed+o.candidates)throw new Error('Invalid qualified seed');
+      // Recover a complete orphaned render if the process stopped before the final manifest write.
+      const attempts=fs.readdirSync(o.out).filter(name=>new RegExp('^'+prefix+'-attempt-[1-9][0-9]*$').test(name));
+      let recovered=false;
+      for(const directory of attempts){
+        try{
+          const folder=path.join(o.out,directory);
+          const sidecars=fs.readdirSync(folder).filter(name=>name.endsWith('_evidence.json'));
+          if(sidecars.length!==1)continue;
+          const evidence=JSON.parse(fs.readFileSync(path.join(folder,sidecars[0]),'utf8'));
+          const candidate={...job,directory,evidence:sidecars[0],video:evidence.validation.filePath,sha256:evidence.validation.sha256};
+          verifyCompleted(o.out,candidate,source);
+          recovered=true;Object.assign(job,candidate,{status:'completed'});delete job.error;
+          break;
+        }catch(error){/* retain the incomplete attempt for diagnosis; use a fresh directory */}
+      }
+      if(recovered){save(file,state);continue;}
       if(!browser||!browser.connected||rendered>=6){
         await browserApi.closeRenderBrowser(browser);browser=await browserApi.createRenderBrowser();rendered=0;
       }
