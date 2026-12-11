@@ -1,0 +1,57 @@
+'use strict';
+// One shared publishing vocabulary. Generated copy is assembled from authoritative counts/rules,
+// not untrusted AI claims. Gemini chooses a creative style and relevant tags, in the same idea call.
+const STYLES=Object.freeze(['underdog','pick_side','curiosity','satisfying','challenge']);
+const COMMON=['marblerace','physics','physicssimulation','satisfying','marbles','simulation'];
+const MODE_TAGS={
+  multiplication_vs_speed:['multiplication','mathchallenge','ballrace','speedchallenge'],
+  factory_run:['marblerun','machines','ballrace','multiplication'],
+  last_marble_standing:['survivalchallenge','lastonestanding','marbles'],
+  one_life_challenge:['survivalchallenge','lastonestanding','marbles'],
+  comeback_machine:['comeback','underdog','multiplication'],
+  giant_vs_swarm:['giantvstiny','physicschallenge','underdog'],
+  gravity_vs_chaos:['gravity','physicschallenge','science'],
+  impossible_gate:['obstaclecourse','challenge','marblerun'],
+  split_vs_shield:['physicschallenge','marbles','challenge'],
+  race:['ballrace','multiplication','mathchallenge','underdog','challenge']
+};
+const TAGS=Object.freeze([...new Set([...COMMON,...Object.values(MODE_TAGS).flat()])]);
+function cleanTag(s){return String(s||'').toLowerCase().replace(/^#/,'').trim();}
+function allowedTags(mode){return [...new Set([...COMMON,...(MODE_TAGS[mode]||MODE_TAGS.race)])];}
+function publishingDirection(raw={},mode='race',fallback='pick_side'){
+  const style=STYLES.includes(raw.captionStyle)?raw.captionStyle:fallback;
+  const allowed=allowedTags(mode);
+  const tags=Array.isArray(raw.hashtags)?[...new Set(raw.hashtags.map(cleanTag).filter(t=>allowed.includes(t)))].slice(0,5):[];
+  return {captionStyle:style,hashtags:tags};
+}
+function directionSchema(){
+  return {captionStyle:{type:'STRING',enum:[...STYLES]},hashtags:{type:'ARRAY',items:{type:'STRING',enum:[...TAGS]}}};
+}
+function createCopy({left,right,mode='race',rule,direction={},trend=null}){
+  const d=publishingDirection(direction,mode);
+  const a=String(left.name),b=String(right.name),counts=Number.isInteger(left.count)&&Number.isInteger(right.count);
+  const A=counts?left.count+' '+a:a,B=counts?right.count+' '+b:b;
+  const smaller=counts&&left.count!==right.count?(left.count<right.count?A:B):null;
+  const larger=smaller===A?B:A;
+  const title=d.captionStyle==='underdog'&&smaller?'Can '+smaller+' beat '+larger+'?':
+    d.captionStyle==='pick_side'?A+' or '+B+'?':A+' vs '+B+' — who wins?';
+  const openers={underdog:smaller?'The numbers look unfair. Can the smaller team pull it off?':'Two teams. One race. Which side wins?',
+    pick_side:'Pick your side before the first move.',curiosity:'Two different strategies. Which one works?',
+    satisfying:'Watch the marbles in motion and pick your favourite.',challenge:'Choose a side before the race gets going.'};
+  const question='Which team did you pick: '+a+' or '+b+'?';
+  const description=[openers[d.captionStyle],A+' vs '+B+'.',rule,'A simulated marble competition. '+question].filter(Boolean).join(' ');
+  const relevant=allowedTags(mode);
+  const observed=(trend?.tags||[]).filter(t=>relevant.includes(t.tag)&&t.videoIds?.length>=2);
+  const tags=[...new Set([...observed.map(t=>t.tag),...d.hashtags,...(MODE_TAGS[mode]||MODE_TAGS.race),'marblerace','physics','satisfying'])].slice(0,5);
+  const selected=observed.filter(t=>tags.includes(t.tag));
+  return {youtubeTitle:title,description,hashtags:tags.map(t=>'#'+t),pinnedComment:question,
+    publishing:{captionStyle:d.captionStyle,trendStatus:selected.length?'observed_recent_youtube_search':'evergreen_relevant',
+      trendObservedAt:selected.length?trend.observedAt:null,trendRegion:selected.length?trend.region:null,
+      trendEvidence:selected.map(t=>({tag:'#'+t.tag,videoIds:t.videoIds})),trendSource:selected.length?trend.source:null}};
+}
+const MODE_RULES={multiplication_vs_speed:'Cloning competes with speed; most laps wins.',factory_run:'Three factory stages; most completed runs wins.',
+  last_marble_standing:'A shrinking arena tests which team survives.',one_life_challenge:'One hit can eliminate a marble. Who survives?',
+  comeback_machine:'A large deficit unlocks the comeback cloning mechanism.',giant_vs_swarm:'A heavy marble competes with a swarm to damage barriers.',
+  gravity_vs_chaos:'Different gravity rules change the race.',impossible_gate:'Three narrowing gates challenge the racers.',
+  split_vs_shield:'Splitting marbles face protective shields.'};
+module.exports={STYLES,TAGS,allowedTags,publishingDirection,directionSchema,createCopy,MODE_RULES};
