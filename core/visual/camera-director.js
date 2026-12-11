@@ -675,7 +675,7 @@
     const fit = Math.min(v.width / aw, v.height / ah);
     const base = fit * 0.96;
     const balls = (state.balls || []).filter(b => !b.eliminated && b.active !== false);
-    const climaxReason = directive && ['barrier_break_emphasis', 'comeback_emphasis', 'close_finish_emphasis', 'climax_slowmo'].includes(directive.reason);
+    const climaxReason = directive && ['barrier_break_emphasis', 'comeback_emphasis', 'multiplication_emphasis', 'close_finish_emphasis', 'climax_slowmo'].includes(directive.reason);
     let scale = Math.min(fit, base * clamp(finiteMarbleValue(directive.zoom, 1), 0.98, 1.18));
     let focus = false;
     const bounds = boundsOfBalls(balls);
@@ -692,7 +692,10 @@
       const margin = 96;
       const focusFit = Math.min(v.width / (bounds.right - bounds.left + margin * 2),
         v.height / (bounds.bottom - bounds.top + margin * 2));
-      scale = Math.max(scale, Math.min(focusFit, fit * 1.07));
+      // Reserve the stronger push-in for real mechanical turning points; all active balls must fit.
+      const maxPush = directive.reason === 'comeback_emphasis' ? 1.16 :
+        directive.reason === 'multiplication_emphasis' ? 1.12 : 1.10;
+      scale = Math.max(scale, Math.min(focusFit, fit * maxPush));
       focus = scale > fit + 0.001;
     }
     let x = v.x + (v.width - aw * scale) / 2;
@@ -730,7 +733,7 @@
     const scale = current.scale + (target.scale - current.scale) * a;
     const x = current.x + (target.x - current.x) * a;
     const y = current.y + (target.y - current.y) * a;
-    const b = boundsOfBalls(state.balls || []);
+    const b = boundsOfBalls((state.balls || []).filter(ball => !ball.eliminated && ball.active !== false));
     if (!b) return target;
     const v = target.viewport;
     // Never interpolate into a crop that clips an actual marble.
