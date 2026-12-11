@@ -64,20 +64,20 @@ class GeminiClient {
       const e = new Error(`Gemini key rejected (${res.status})`); e.fatal = true; throw e;
     }
     if(res.status!==200)throw Object.assign(new Error('Gemini model discovery HTTP '+res.status),{status:res.status,headers:res.headers});
-    this._modelChecked = true;
     this._names = ((res.json && res.json.models) || [])
       .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
       .map(m => m.name.replace(/^models\//, ''));
-    if (!this._names.length) return this.model;
+    if (!this._names.length) {this._modelChecked=true;return this.model;}
     const newest = GeminiClient.rankFlash(this._names)[0];
     if (!this.pinned && newest && newest !== this.model) {
       this.model = newest;
     } else if (!this._names.includes(this.model)) {
       const chosen = newest;
-      if(!chosen)throw new Error('No compatible stable Flash model available; use local fallback');
+      if(!chosen)throw Object.assign(new Error('No compatible stable Flash model available; use local fallback'),{fatal:true});
       this.log(`Gemini model "${this.model}" not available; using "${chosen}"`);
       this.model = chosen;
     }
+    this._modelChecked=true;
     return this.model;
   }
 
