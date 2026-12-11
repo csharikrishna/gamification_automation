@@ -40,6 +40,7 @@ function localIdea(seed,preferredCategory){
   const modifiers=['NEON','GOLD','ICE','RED','BLUE','WILD','FAST','MINI','MEGA','ODD','TINY','GLOW'];
   if(rng()<.7)left.name=race.teamName(pick(rng,modifiers)+' '+left.name.replace(/^(TINY|MINI|LONE|BABY|POCKET|SMALL) /,''));
   if(rng()<.7)right.name=race.teamName(pick(rng,modifiers)+' '+right.name.replace(/ (ARMY|MOB|SWARM|FLEET|PACK|SQUAD|GANG|CLOUD|CREW)$/,''));
+  if(left.name===right.name)right.name=race.teamName('SWARM '+right.name);
   return {left,right,category:family.category,audience:'global',realPeople:false,
     title:a+' VS '+b,source:'procedural'};
 }
