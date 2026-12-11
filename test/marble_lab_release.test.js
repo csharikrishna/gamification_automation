@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { CHECKS, FLAGSHIPS, V5_REVISION, sha256, validateReleaseEvidence } = require('../scripts/lib/marble-release-evidence');
+const { CHECKS, FLAGSHIPS, V5_REVISION, CREATIVE_RUBRIC, sha256, validateReleaseEvidence } = require('../scripts/lib/marble-release-evidence');
 const hud = require('../core/visual/marble-hud')((x, lo, hi) => Math.max(lo, Math.min(hi, x)));
 const { CameraDirector } = require('../core/visual/camera-director');
 const { MediaValidator } = require('../core/production/media-validator');
@@ -47,7 +47,9 @@ function fixture(t) {
     write('code_review', file, 'synthetic report');
   run.componentAuditSha256 = write('code_review', 'component-audit.json', { modules: [{file:'core/fixture.js'}], oversized: [], unreachableFromKnownRoots: [] });
   write('test_results', 'native-verification.json', run);
-  return { root, entries, source, write, run, comparisons };
+  const rubric={sourceCommit:source.commit,flagships:entries.map(e=>({mode:e.mode,seed:e.seed,scores:{...CREATIVE_RUBRIC},total:100,notes:'synthetic fixture'}))};
+  write('code_review','creative-rubric.json',rubric);
+  return { root, entries, source, write, run, comparisons, rubric };
 }
 
 test('complete evidence contract remains pending independent review', t => {
@@ -125,4 +127,22 @@ test('low-motion parser retains trailing intervals and contact sheets include th
   assert.equal(frames.at(-1),975);
   assert.equal(new Set(frames).size,9);
   assert.throws(()=>contactSheetFrames(8));
+});
+
+test('creative rubric rejects inflated totals and out-of-range dimensions',t=>{
+  const f=fixture(t);
+  f.rubric.flagships[0].total=85;
+  f.write('code_review','creative-rubric.json',f.rubric);
+  assert.throws(()=>validateReleaseEvidence(f.root,f.entries,f.source),/creative total/);
+  f.rubric.flagships[0].total=101;f.rubric.flagships[0].scores.sound=9;
+  f.write('code_review','creative-rubric.json',f.rubric);
+  assert.throws(()=>validateReleaseEvidence(f.root,f.entries,f.source),/invalid rubric dimension/);
+});
+test('gate caption communicates actual passage, not an invented event',()=>{
+  const state={mode:'impossible_gate',simTime:5,events:[{type:'gate',time:4.9,data:{gateId:'narrow_gate_1',newWidth:80}}]};
+  assert.equal(hud.currentMoment(state).text,'GATE GETS SMALLER!');
+  state.events[0].data={gateId:'finish_gate'};
+  assert.equal(hud.currentMoment(state).text,'MADE IT THROUGH!');
+  state.events[0].data={gateId:'other'};
+  assert.equal(hud.currentMoment(state),null);
 });
