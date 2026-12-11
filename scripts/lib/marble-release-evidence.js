@@ -6,6 +6,7 @@ const crypto = require('node:crypto');
 
 const CHECKS = [
   ['install', ['ci']],
+  ['dependency-audit', ['audit', '--audit-level=high', '--json']],
   ['registry', ['run', 'games:sync', '--', '--check']],
   ['locked-game', ['run', 'lock:verify']],
   ['core', ['run', 'test:core']],
@@ -16,6 +17,27 @@ const CHECKS = [
   ['component-audit', ['run', 'audit:components', '--']]
 ];
 const FLAGSHIPS = ['multiplication_vs_speed', 'last_marble_standing', 'comeback_machine'];
+const CREATIVE_RUBRIC = Object.freeze({premise:15, gameplay:15, materials:15,
+  typography:12, animation:10, camera:10, mechanics:8, sound:8, payoff:7});
+function validateCreativeReview(review, entries, source) {
+  need(review?.sourceCommit === source.commit && Array.isArray(review.flagships) &&
+    review.flagships.length === FLAGSHIPS.length, 'creative rubric source or flagship count mismatch');
+  for (const mode of FLAGSHIPS) {
+    const matches = review.flagships.filter(x => x.mode === mode);
+    const entry = entries.find(e => e.mode === mode && e.experience === 'arena');
+    need(matches.length === 1 && entry && matches[0].seed === entry.seed, 'creative rubric seed mismatch ' + mode);
+    const c = matches[0];
+    need(c.scores && Object.keys(c.scores).length === Object.keys(CREATIVE_RUBRIC).length, 'incomplete creative rubric');
+    let total = 0;
+    for (const [key,max] of Object.entries(CREATIVE_RUBRIC)) {
+      const score = c.scores[key];
+      need(Number.isFinite(score) && score >= 0 && score <= max, 'invalid rubric dimension ' + key);
+      total += score;
+    }
+    need(Number.isFinite(c.total) && Math.abs(c.total-total)<1e-8, 'creative total does not match weighted scores');
+    need(typeof c.notes === 'string' && c.notes.trim().length > 0, 'missing creative observations');
+  }
+}
 const V5_REVISION = '28ed20160eb922357102ddb4c48f811cf90693cc';
 const need = (value, message) => { if (!value) throw new Error('Release evidence: ' + message); };
 const sha256 = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
@@ -73,7 +95,8 @@ function validateReleaseEvidence(root, entries, source) {
   }
   const required = ['component-audit.json', 'component-classification.md', 'runtime-coverage.md', 'studio-chromium.md', 'creative-review.md', 'engineering-report.md', 'pr.diff'];
   for (const name of required) artifact(root, 'code_review', name);
+  validateCreativeReview(json(root, 'code_review', 'creative-rubric.json'), entries, source);
   // These reports still need independent semantic review. Presence is not proof.
   return { status: 'EVIDENCE_PRESENT_PENDING_INDEPENDENT_REVIEW', nativeChecks: CHECKS.length, flagshipComparisons: FLAGSHIPS.length, manualReviewRequired: true };
 }
-module.exports = { CHECKS, FLAGSHIPS, V5_REVISION, validateReleaseEvidence, sha256 };
+module.exports = { CHECKS, FLAGSHIPS, V5_REVISION, CREATIVE_RUBRIC, validateCreativeReview, validateReleaseEvidence, sha256 };
