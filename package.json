@@ -71,7 +71,8 @@
     "audit:dependencies": "npm audit --audit-level=high --json",
     "batch:marble-lab": "node scripts/batch-marble-lab.js",
     "ideas:status": "node scripts/creative-memory.js",
-    "ideas:backup": "node scripts/creative-memory.js --backup"
+    "ideas:backup": "node scripts/creative-memory.js --backup",
+    "ideas:import-marble": "node scripts/creative-memory.js --import-marble"
   },
   "keywords": [
     "ai-director",
