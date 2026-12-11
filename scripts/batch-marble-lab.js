@@ -115,6 +115,7 @@ async function runBatch(o,deps={}){
       const base=renderArgs(['--mode',mode,'--experience',experience,'--profile','QUICK','--hook-style',job.hook]);
       if(job.status==='pending'){
         const out=path.join(o.out,prefix+'-qualification');
+        fs.mkdirSync(out,{recursive:true});
         const report=await qualify({...base,out,seed:job.firstSeed,count:o.candidates},runMarbleLabRender);
         save(path.join(out,'qualification.json'),report);
         job.seed=report.recommendedSeed;
