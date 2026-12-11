@@ -51,7 +51,7 @@
       };
       if (state.mode === 'impossible_gate' && e.type === 'gate' &&
           typeof e.data?.gateId === 'string' && e.data.gateId.startsWith('narrow_gate_') &&
-          Number.isFinite(e.data.newWidth)) table.gate = ['GATE GETS SMALLER!', 5];
+          Number.isFinite(e.data.newWidth)) table.gate = ['GATE CLEARED!', 5];
       if (state.mode === 'impossible_gate' && e.type === 'gate' && e.data?.gateId === 'finish_gate')
         table.gate = ['MADE IT THROUGH!', 8];
       if (e.type === 'course_stage') table.course_stage = [e.data?.label || 'NEXT CHAMBER', 6];
@@ -172,13 +172,13 @@
       if(total<=width||font<=minFont)break;font-=2;
     }while(font>minFont);
     let px=x-total/2;
+    const vsIndex=words.findIndex(w=>w.toLowerCase()==='vs');
     words.forEach((word,i)=>{
       const pose=kineticPose(Math.max(0,age-Math.min(i,4)*0.035));
       ctx.save();ctx.globalAlpha=pose.alpha;
       ctx.translate(px+widths[i]/2,y+pose.offset*uiScale);
       ctx.scale(pose.scale,pose.scale);
       ctx.font=fontString(font);ctx.textAlign='center';ctx.textBaseline='middle';
-      const vsIndex=words.findIndex(w=>w.toLowerCase()==='vs');
       const wordAccent=Array.isArray(accent)?(vsIndex>=0&&i!==vsIndex?accent[i<vsIndex?0:1]:null):accent;
       ctx.fillStyle=wordAccent&&(Array.isArray(accent)||/\d/.test(word)||word==='WINNER')?wordAccent:color;
       ctx.fillText(word,0,0,widths[i]+2);ctx.restore();
