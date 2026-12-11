@@ -7,6 +7,8 @@ const path = require('node:path');
 const { CHECKS, FLAGSHIPS, V5_REVISION, sha256, validateReleaseEvidence } = require('../scripts/lib/marble-release-evidence');
 const hud = require('../core/visual/marble-hud')((x, lo, hi) => Math.max(lo, Math.min(hi, x)));
 const { CameraDirector } = require('../core/visual/camera-director');
+const { MediaValidator } = require('../core/production/media-validator');
+const { contactSheetFrames } = require('../scripts/package-marble-lab-review');
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'marble-release-'));
@@ -25,7 +27,6 @@ function fixture(t) {
   }));
   const run = { schemaVersion: 1, sourceCommit: source.commit, sourceTree: source.tree,
     cleanStart: true, cleanEnd: true, checks };
-  write('test_results', 'native-verification.json', run);
   const entries = FLAGSHIPS.map((mode, i) => ({
     mode, experience: 'arena', seed: i + 1, sha256: 'c'.repeat(64), musicPolicy: 'subtle'
   }));
@@ -43,7 +44,9 @@ function fixture(t) {
     })) });
   for (const file of ['component-audit.json', 'component-classification.md', 'runtime-coverage.md',
     'studio-chromium.md', 'creative-review.md', 'engineering-report.md', 'pr.diff'])
-    write('code_review', file, file.endsWith('.json') ? { fixture: true } : 'synthetic report');
+    write('code_review', file, 'synthetic report');
+  run.componentAuditSha256 = write('code_review', 'component-audit.json', { modules: [{file:'core/fixture.js'}], oversized: [], unreachableFromKnownRoots: [] });
+  write('test_results', 'native-verification.json', run);
   return { root, entries, source, write, run, comparisons };
 }
 
@@ -87,6 +90,8 @@ test('mechanical emphasis can push in only while all active balls fit', () => {
   const focus = CameraDirector.marbleLayout(state, 1080, 1920, { zoom: 1.15, reason: 'multiplication_emphasis' });
   assert.ok(focus.scale > plain.scale);
   assert.equal(focus.focus, true);
+  const editorial = CameraDirector.marbleLayout(state, 1080, 1920, { zoom: 1.15, reason: 'multiplication_impact' });
+  assert.deepEqual(editorial, focus);
   const v = focus.viewport;
   for (const b of state.balls) {
     assert.ok(focus.x + (b.x - b.radius - focus.left) * focus.scale >= v.x);
@@ -97,4 +102,27 @@ test('mechanical emphasis can push in only while all active balls fit', () => {
   state.balls = [{ x: 20, y: 20, radius: 10 }, { x: 880, y: 1380, radius: 10 }];
   const spread = CameraDirector.marbleLayout(state, 1080, 1920, { zoom: 1.15, reason: 'comeback_emphasis' });
   assert.equal(spread.focus, false);
+});
+
+test('native audit cannot be replaced after verification', t => {
+  const f = fixture(t);
+  f.write('code_review', 'component-audit.json', { modules: [{file:'different.js'}], oversized: [], unreachableFromKnownRoots: [] });
+  assert.throws(() => validateReleaseEvidence(f.root, f.entries, f.source), /hash mismatch/);
+});
+test('near miss captions only describe actual narrow gate clearance', () => {
+  const state = {mode:'impossible_gate',simTime:5,events:[{type:'near_miss',time:4.8,data:{gateId:'narrow_gate_0',clearance:4}}]};
+  assert.equal(hud.currentMoment(state).text,'BARELY THROUGH!');
+  state.events[0].data = {reason:'safe_zone_edge'};
+  assert.equal(hud.currentMoment(state),null);
+});
+test('low-motion parser retains trailing intervals and contact sheets include the end', () => {
+  const log = 'lavfi.freezedetect.freeze_start: 7.9\nlavfi.freezedetect.freeze_end: 8.6\nlavfi.freezedetect.freeze_start: 9.2';
+  const intervals = MediaValidator.parseLowMotionIntervals(log,10);
+  assert.equal(intervals.length,2);
+  assert.equal(intervals[1].end,10);
+  const frames=contactSheetFrames(976);
+  assert.equal(frames[0],0);
+  assert.equal(frames.at(-1),975);
+  assert.equal(new Set(frames).size,9);
+  assert.throws(()=>contactSheetFrames(8));
 });
