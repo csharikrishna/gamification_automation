@@ -11,7 +11,7 @@ function publicFiles(root) {
     'assets/fonts/inter-latin-wght-normal.woff2','assets/fonts/inter-latin-ext-wght-normal.woff2']);
   for(const m of html.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)=["']([^"']+)["']/gi)){
     const name=m[1];
-    if(/^(?:core|games|studio)\/[a-zA-Z0-9_./-]+\.(?:js|css)$/.test(name) &&
+    if((name==='src/game_manager.js'||/^(?:core|games|studio)\/[a-zA-Z0-9_./-]+\.(?:js|css)$/.test(name)) &&
       name.split('/').every(part=>part && part!=='.' && part!=='..')) files.add(name);
   }
   return files;
