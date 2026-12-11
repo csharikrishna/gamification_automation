@@ -53,12 +53,7 @@ class MediaValidator {
   }
 
   static scanBlackFrames(filePath) {
-    const res=spawnSync('ffmpeg',['-hide_banner','-nostats','-loglevel','info','-i',filePath,
-      '-map','0:v:0','-an','-vf','blackdetect=d=0:pix_th=0.025:pic_th=0.98','-f','null','-'],
-      {encoding:'utf8',maxBuffer:8*1024*1024,timeout:180000});
-    if(res.status!==0 || res.error) throw new Error('Black-frame scan failed: '+(res.error?.message||res.stderr||res.status));
-    const intervals=this.parseBlackIntervals(res.stderr);
-    return {verified:true,intervals,pixelThreshold:0.025,pictureThreshold:0.98};
+    return this.scanVisualDiagnostics(filePath, { black: true }).blackFrameScan;
   }
 
   // Near-static pixels are a creative-review signal, not proof of a frozen simulation.
@@ -81,12 +76,25 @@ class MediaValidator {
   }
 
   static scanLowMotion(filePath, videoDuration) {
+    return this.scanVisualDiagnostics(filePath, { motion: true, videoDuration }).lowMotionScan;
+  }
+
+  // Both detectors are pass-through filters. Share one decode when both are requested.
+  static scanVisualDiagnostics(filePath, { black = false, motion = false, videoDuration } = {}) {
+    if (!black && !motion) return { blackFrameScan: null, lowMotionScan: null };
+    const filters = [];
+    if (black) filters.push('blackdetect=d=0:pix_th=0.025:pic_th=0.98');
+    if (motion) filters.push('freezedetect=n=-50dB:d=0.7');
     const res = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-loglevel', 'info', '-i', filePath,
-      '-map', '0:v:0', '-an', '-vf', 'freezedetect=n=-50dB:d=0.7', '-f', 'null', '-'],
+      '-map', '0:v:0', '-an', '-vf', filters.join(','), '-f', 'null', '-'],
       { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, timeout: 180000 });
-    if (res.status !== 0 || res.error) throw new Error('Low-motion scan failed: ' + (res.error?.message || res.stderr || res.status));
-    return { verified: true, intervals: this.parseLowMotionIntervals(res.stderr, videoDuration),
-      noiseDb: -50, minimumSeconds: 0.7, interpretation: 'CREATIVE_REVIEW_SIGNAL' };
+    if (res.status !== 0 || res.error) throw new Error('Visual diagnostics scan failed: ' + (res.error?.message || res.stderr || res.status));
+    return {
+      blackFrameScan: black ? { verified: true, intervals: this.parseBlackIntervals(res.stderr),
+        pixelThreshold: 0.025, pictureThreshold: 0.98 } : null,
+      lowMotionScan: motion ? { verified: true, intervals: this.parseLowMotionIntervals(res.stderr, videoDuration),
+        noiseDb: -50, minimumSeconds: 0.7, interpretation: 'CREATIVE_REVIEW_SIGNAL' } : null
+    };
   }
 
   // Inspects FFmpeg container metadata, streams, exact decoded frames, and loudness
@@ -349,9 +357,10 @@ class MediaValidator {
     if (expected.requireTruePeak && (!Number.isFinite(info.truePeakDbtp) || info.truePeakDbtp > -1)) {
       throw new Error('Media validation failed: missing true peak or peak above -1 dBTP');
     }
-    const blackFrameScan = expected.rejectBlackFrames ? this.scanBlackFrames(filePath) : null;
+    const { blackFrameScan, lowMotionScan } = this.scanVisualDiagnostics(filePath, {
+      black: !!expected.rejectBlackFrames, motion: !!expected.scanLowMotion, videoDuration: info.exactFrameCount / info.fps
+    });
     if (blackFrameScan?.intervals.length) throw new Error('Unexpected black frames: '+JSON.stringify(blackFrameScan.intervals));
-    const lowMotionScan = expected.scanLowMotion ? this.scanLowMotion(filePath, info.exactFrameCount / info.fps) : null;
     const sha256 = await this.calculateSha256(filePath);
 
     return {
