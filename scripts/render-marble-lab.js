@@ -17,6 +17,7 @@ const { MediaValidator } = require('../core/production/media-validator');
 const { createFrameTransport } = require('../core/production/frame-transport');
 const {
   createRenderBrowser,
+  prepareRenderPage,
   closeRenderBrowser,
   detectNvenc
 } = require('../core/production/render-manager');
@@ -326,11 +327,8 @@ async function runMarbleLabRender(options = {}) {
 
     console.log(`[5/6] Rendering ${totalOutputFrames} frames (${OUTPUT_WIDTH}x${OUTPUT_HEIGHT} @ ${fps}fps) in Headless Chrome...`);
     if(!browser)browser = await createRenderBrowser();
-    page = await browser.newPage();
-    page.on('pageerror', err => console.error('BROWSER PAGE ERROR:', err.message));
-    await page.setViewport({ width: OUTPUT_WIDTH, height: OUTPUT_HEIGHT, deviceScaleFactor: 1 });
-    await page.setCacheEnabled(false);
-    await page.goto(`http://127.0.0.1:${srv.port}/render.html`, { waitUntil: 'domcontentloaded' });
+    const prepared=await prepareRenderPage(browser,{port:srv.port,width:OUTPUT_WIDTH,height:OUTPUT_HEIGHT});
+    page=prepared.page;
 
     // The official manifest must load materials before the renderer. No
     // late-script fallback is permitted in the production renderer.
@@ -340,11 +338,6 @@ async function runMarbleLabRender(options = {}) {
 
     const browserReadyAt=performance.now();
     const browserProof = await page.evaluate(async (cfg, tl, frameCount, outFps, jpegQual, renderTheme, outW, outH, tickEps, presentation) => {
-      if (document.fonts && document.fonts.load) {
-        await Promise.all(['400', '700', '800', '900'].map(wt => document.fonts.load(`${wt} 48px Inter`, 'AZaz09×+·—')));
-        await document.fonts.ready;
-      }
-
       const canvas = document.createElement('canvas');
       canvas.width = outW;
       canvas.height = outH;
@@ -437,6 +430,7 @@ async function runMarbleLabRender(options = {}) {
       };
     }, adapterConfig, timeline, totalOutputFrames, fps, opts.quality, opts.theme, OUTPUT_WIDTH, OUTPUT_HEIGHT, REPLAY_TICK_EPSILON, opts.presentation || 'cinematic');
 
+    prepared.assertHealthy();
     const browserFinishedAt=performance.now();
     await ffmpegClosed;
     const encodedAt=performance.now();
