@@ -7,6 +7,7 @@ const {mulberry32,loadPalettes}=require('./variation');
 const policyMod=require('./content-policy');
 const race=require('../../games/multiplying-ball-race/production/concept');
 const {publishingDirection,directionSchema,STYLES,TAGS}=require('../publishing/publishing-direction');
+const {loadTrendSnapshot}=require('../publishing/trend-evidence');
 const FAMILIES=[
   {category:'absurd objects',left:['TINY TOASTER','SLEEPY SPOON','ANGRY SOCK','WOBBLY CUP','MINI FAN','LONE BUTTON'],right:['FRIDGE ARMY','FORK MOB','SHOE SWARM','PLATE SQUAD','VACUUM FLEET','ZIPPER GANG']},
   {category:'cartoon creatures',left:['BABY DRAGON','TINY SLIME','LONE CHICK','MINI SHARK','SNAIL KING','POCKET BEAR'],right:['GHOST ARMY','FROG SWARM','DUCK FLEET','CRAB SQUAD','BEE CLOUD','PENGUIN MOB']},
@@ -116,11 +117,12 @@ class CreativeDirector{
         const brief=fs.readFileSync(process.env.IDEA_INSTRUCTIONS_FILE||path.resolve(__dirname,'../../config/idea-instructions.md'),'utf8');
         const prompt=race.buildPrompt({instructions:brief,policy:policyMod.loadPolicy(),colorNames:Object.keys(loadPalettes().colors),recent:[],count:8})+
           '\nCreative direction: invent silly fictional objects, animals, food, impossible-number challenges, and playful rivalries. No real people or named brands in automatic ideas. At least three strong asymmetric challenges (one side 1–3 balls, other 24–100), different mechanics, understandable in one second. Never invent a winner or claim a count outside the limits. Avoid these remembered concepts: '+JSON.stringify(recent)+'\nCategory inventory: '+JSON.stringify(counts)+'\nDo not simply rename the same mechanical race.';
+        const trend=await loadTrendSnapshot({dataDir:this.history.dir}).catch(()=>null);
         const schema=JSON.parse(JSON.stringify(race.IDEA_SCHEMA));
         Object.assign(schema.properties.ideas.items.properties,directionSchema());
         schema.properties.ideas.items.required.push('captionStyle');
         const out=await this.client.generateJsonWithRetry(prompt+'\nChoose a distinct captionStyle from '+STYLES.join(', ')+
-          ' and only relevant hashtags from '+TAGS.join(', ')+'. The final text is grounded in the actual race. Do not invent trend claims.',
+          ' and only relevant hashtags from '+TAGS.join(', ')+'. Observed relevant tags on recent YouTube search results: '+JSON.stringify(trend?.tags?.map(t=>t.tag)||[])+'. The final text is grounded in the actual race. Do not invent trend claims.',
           {schema,temperature:1.0,maxOutputTokens:8192},2);
         let accepted=0;
         for(const raw of (Array.isArray(out?.ideas)?out.ideas.slice(0,8):[]))if(this.admit(raw,'gemini'))accepted++;
