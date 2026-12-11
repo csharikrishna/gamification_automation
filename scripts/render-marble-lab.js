@@ -7,7 +7,6 @@
 
 const fs = require('fs');
 const path = require('path');
-const http = require('http');
 const { spawn, execFileSync } = require('child_process');
 const { createHash } = require('crypto');
 const { evaluateQuality } = require('../games/marble-lab/production/quality');
@@ -30,10 +29,11 @@ const POST_FINISH_HOLD_SECONDS = 0.75;
 const REPLAY_TICK_EPSILON = 1e-8;
 const { buildRenderEvidence, sourceIdentity } = require('../games/marble-lab/production/render-evidence');
 
+const {selectMusicStyle}=require('../core/audio/music-direction');
 const AUDIO_MASTER_FILTER =
   'acompressor=threshold=0.125:ratio=3:attack=4:release=120:makeup=1,' +
   'loudnorm=I=-13.5:TP=-2.5:LRA=11,aresample=192000,' +
-  'alimiter=limit=0.62:attack=1:release=40:level=false,aresample=48000,alimiter=limit=0.65:attack=1:release=40:level=false';
+  'alimiter=limit=0.58:attack=5:release=50:level=false,aresample=48000,alimiter=limit=0.60:attack=5:release=50:level=false';
 
 function parseArgs(argv = process.argv.slice(2)) {
   const opts = {
@@ -50,7 +50,8 @@ function parseArgs(argv = process.argv.slice(2)) {
     arenaRevision: 4,
     experience: 'arena',
     presentation: 'cinematic',
-    music: 'subtle'
+    music: 'subtle',
+    musicStyle: 'auto'
   };
 
   for (let i = 0; i < argv.length; i++) {
@@ -69,6 +70,7 @@ function parseArgs(argv = process.argv.slice(2)) {
     else if (a === '--experience' && argv[i + 1]) opts.experience = argv[++i];
     else if (a === '--presentation' && argv[i + 1]) opts.presentation = argv[++i];
     else if (a === '--music' && argv[i + 1]) opts.music = argv[++i];
+    else if (a === '--music-style' && argv[i + 1]) opts.musicStyle = argv[++i];
     else if (a === '--hook-style' && argv[i + 1]) opts.hookStyle = argv[++i];
     else throw new Error('Unknown option or missing value: '+a);
   }
@@ -156,57 +158,12 @@ function runHeadlessSimulation(MarbleLabAdapter, conceptSpec, fps) {
     competitionTrace: game.engine.getCompetitionTrace?.() || [] };
 }
 
-function startStaticServer(rootDir, onFrame, onFinish) {
-  const server = http.createServer((req, res) => {
-    const url = req.url.split('?')[0];
-    if (req.method === 'POST' && url === '/frame') {
-      onFrame(req, res);
-      return;
-    }
-    if (req.method === 'POST' && url === '/finish') {
-      onFinish(req, res);
-      return;
-    }
-
-    let relPath = decodeURIComponent(url).replace(/^\//, '');
-    if (relPath === 'favicon.ico') {
-      res.writeHead(204);
-      res.end();
-      return;
-    }
-    if (!relPath) relPath = 'index.html';
-    const filePath = path.resolve(rootDir, relPath);
-    const relBoundary = path.relative(rootDir, filePath);
-
-    if (relBoundary.startsWith('..') || path.isAbsolute(relBoundary)) {
-      res.writeHead(403);
-      res.end('Forbidden');
-      return;
-    }
-
-    if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
-      const ext = path.extname(filePath);
-      const mimeTypes = {
-        '.html': 'text/html',
-        '.js': 'application/javascript',
-        '.json': 'application/json',
-        '.css': 'text/css',
-        '.woff2': 'font/woff2'
-      };
-      res.writeHead(200, { 'Content-Type': mimeTypes[ext] || 'text/plain' });
-      fs.createReadStream(filePath).pipe(res);
-    } else {
-      res.writeHead(404);
-      res.end('Not Found');
-    }
-  });
-
-  return new Promise(resolve => {
-    server.listen(0, '127.0.0.1', () => resolve({ server, port: server.address().port }));
-  });
+function startStaticServer(rootDir,onFrame,onFinish) {
+  const { createStudioServer,listenLocal } = require('./lib/studio-http');
+  return listenLocal(createStudioServer(rootDir,{frame:onFrame,finish:onFinish}));
 }
 
-async function synthesizeAudio(events, narrativePlan, timeline, outputDuration, tempWavPath, musicPolicy = 'subtle') {
+async function synthesizeAudio(events, narrativePlan, timeline, outputDuration, tempWavPath, musicPolicy = 'subtle', musicStyle='classic', musicSeed=0) {
   try {
     const mod = require('../core/audio/audio-director');
     const AudioDirector = mod.AudioDirector || mod;
@@ -216,6 +173,7 @@ async function synthesizeAudio(events, narrativePlan, timeline, outputDuration, 
         editorialTimeline: timeline,
         narrativePlan,
         music: musicPolicy,
+        musicStyle,musicSeed,
         musicGain: musicPolicy === 'full' ? 1 : musicPolicy === 'off' ? 0 : 0.28
       });
       if (fs.existsSync(tempWavPath)) return;
@@ -235,6 +193,8 @@ async function runMarbleLabRender(options = {}) {
   if (opts.experience === 'factory_run' && opts.presentation === 'classic') throw new Error('Factory course requires cinematic presentation with the offscreen ledger');
   if (opts.hookStyle && !['simple_competition','unexpected_mechanics','direct_prediction'].includes(opts.hookStyle)) throw new Error('Unknown hook style');
   if (!['off','subtle','full'].includes(opts.music || 'subtle')) throw new Error('Unknown music policy');
+  const musicStyle=selectMusicStyle(opts.musicStyle||'auto',opts.experience==='factory_run'?'factory_run':opts.mode,opts.seed);
+  const audioDirection={style:opts.noAudio||opts.music==='off'?'off':musicStyle,seed:opts.seed,source:'original_procedural',musicPolicy:opts.noAudio?'off':opts.music||'subtle'};
   if (![2, 3, 4].includes(opts.arenaRevision)) throw new Error('Unknown arena revision');
   if (![30, 60].includes(opts.fps)) throw new Error('fps must be 30 or 60');
   if (!Number.isInteger(opts.seed) || opts.seed < 0 || opts.seed > 0xffffffff) throw new Error('seed must be an unsigned 32-bit integer');
@@ -261,12 +221,13 @@ async function runMarbleLabRender(options = {}) {
   const editorial = new EditorialEngine();
   const timeline = editorial.buildTimeline(conceptSpec, events, narrativePlan, {
     totalSimSeconds: simDuration,
+    competitionTrace,
     durationProfile: opts.profile,
     // Both presentation profiles share the same ending for controlled A/B.
     enableLoopTransition: false
   });
 
-  const baseName = `${conceptSpec.id || opts.mode}_seed${opts.seed}_${conceptSpec.openingHook.style}${opts.presentation === 'classic' ? '_classic' : '_cinematic'}_music_${opts.music || 'subtle'}`;
+  const baseName = `${conceptSpec.id || opts.mode}_seed${opts.seed}_${conceptSpec.openingHook.style}${opts.presentation === 'classic' ? '_classic' : '_cinematic'}_music_${opts.music || 'subtle'}${musicStyle==='classic'?'':'_'+musicStyle}`;
   const timelinePath = path.join(opts.out, `${baseName}_timeline.json`);
   TimelineExporter.exportToFile(timeline, timelinePath);
   const outputDuration = TimelineExporter.getOutputDuration(timeline);
@@ -318,7 +279,8 @@ async function runMarbleLabRender(options = {}) {
     : ['-c:v', 'libx264', '-preset', 'medium', '-tune', 'animation', '-crf', '20', '-maxrate', '12M', '-bufsize', '24M', '-profile:v', 'high', '-level', '4.2', '-g', gop];
 
   let ffmpegProc = null;
-  let browser = null;
+  let browser = opts.browser || null;
+  const ownsBrowser=!opts.browser;
   let page = null;
   let server = null;
 
@@ -365,7 +327,7 @@ async function runMarbleLabRender(options = {}) {
     server = srv.server;
 
     console.log(`[5/6] Rendering ${totalOutputFrames} frames (${OUTPUT_WIDTH}x${OUTPUT_HEIGHT} @ ${fps}fps) in Headless Chrome...`);
-    browser = await createRenderBrowser();
+    if(!browser)browser = await createRenderBrowser();
     page = await browser.newPage();
     page.on('pageerror', err => console.error('BROWSER PAGE ERROR:', err.message));
     await page.setViewport({ width: OUTPUT_WIDTH, height: OUTPUT_HEIGHT, deviceScaleFactor: 1 });
@@ -446,6 +408,7 @@ async function runMarbleLabRender(options = {}) {
         pendingUpload = fetch('/frame', { method: 'POST', headers: {'X-Frame-Index':String(f)}, body: blob }).then(response => {
           if (!response.ok) throw new Error('Frame upload failed: ' + response.status);
         });
+        pendingUpload.catch(()=>{});
       }
 
       if (pendingUpload) await pendingUpload;
@@ -485,7 +448,7 @@ async function runMarbleLabRender(options = {}) {
 
     if (!opts.noAudio) {
       console.log(`[6/6] Synthesizing synchronized audio & muxing MP4...`);
-      await synthesizeAudio(events, narrativePlan, timeline, frameDuration, tempWavPath, opts.music || 'subtle');
+      await synthesizeAudio(events, narrativePlan, timeline, frameDuration, tempWavPath, opts.music || 'subtle',musicStyle,opts.seed);
       execFileSync('ffmpeg', ['-y', '-i', tempVideoMp4, '-i', tempWavPath,
         '-c:v', 'copy', '-af', AUDIO_MASTER_FILTER, '-c:a', 'aac', '-b:a', '160k',
         '-movflags', '+faststart', atomicFinalPath], { stdio: 'pipe' });
@@ -520,7 +483,7 @@ async function runMarbleLabRender(options = {}) {
       encoder:useNvenc?'h264_nvenc':'libx264', scope:'Node process end-of-render memory, not browser peak; renderMs includes encode and validation'};
     const evidence = buildRenderEvidence({ identity, conceptSpec, adapterConfig, normalizedConfig, events, result, timeline, competitionTrace,
       qualityReport, validation, browserProof, fps, frameCount: totalOutputFrames, theme: opts.theme,
-      presentation: opts.presentation || 'cinematic', musicPolicy: opts.music || 'subtle', frameTransport, performance:performanceReport });
+      presentation: opts.presentation || 'cinematic', musicPolicy: opts.music || 'subtle', audioDirection, frameTransport, performance:performanceReport });
     fs.renameSync(atomicFinalPath, finalMp4Path);
     fs.writeFileSync(evidencePath, JSON.stringify(evidence, null, 2) + '\n');
     fs.writeFileSync(reportPath, JSON.stringify({
@@ -553,7 +516,7 @@ async function runMarbleLabRender(options = {}) {
       });
     }
     if (page && !page.isClosed()) { try { await page.close(); } catch (e) {} }
-    await closeRenderBrowser(browser);
+    if(ownsBrowser)await closeRenderBrowser(browser);
     if (server) {
       try {
         if (typeof server.closeAllConnections === 'function') server.closeAllConnections();

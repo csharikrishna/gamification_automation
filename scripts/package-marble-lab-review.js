@@ -1,13 +1,12 @@
 'use strict';
 // Assemble a portable technical or release review directory from actual render evidence.
 // Usage: node scripts/package-marble-lab-review.js DEST EVIDENCE1 ... EVIDENCE5 [--artifacts-dir DIR] [--strict-v3]
-// Archive the resulting directory using your operating system's ZIP tool.
+// Archive with python scripts/archive-marble-review.py SOURCE DEST.zip (portable, verified ZIP).
 const fs = require('fs');
 const path = require('path');
-const { createHash } = require('crypto');
 const { spawnSync } = require('child_process');
 const { hashJSON } = require('../games/marble-lab/production/render-evidence');
-const { validateReleaseEvidence } = require('./lib/marble-release-evidence');
+const { validateReleaseEvidence, sha256, portableName } = require('./lib/marble-release-evidence');
 
 const MODES = ['multiplication_vs_speed', 'giant_vs_swarm', 'gravity_vs_chaos', 'last_marble_standing', 'comeback_machine'];
 const EXPERIENCE_MODES = [...MODES, 'impossible_gate', 'split_vs_shield'];
@@ -64,7 +63,7 @@ function validateEvidence(e) {
     Number.isInteger(e.frameCount) && e.frameCount > 0 && v.exactFrameCount === e.frameCount &&
     v.hasAudio && Number.isFinite(v.loudnessLufs) && Number.isFinite(v.truePeakDbtp) &&
     v.truePeakDbtp <= -1 && /^[a-f0-9]{64}$/i.test(v.sha256), 'Missing or failed media validation');
-  requireCondition(typeof v.filePath === 'string' && path.basename(v.filePath) === v.filePath &&
+  requireCondition(portableName(v.filePath) &&
     v.filePath.endsWith('.mp4'), 'Invalid relative video path');
   const p = e.renderer?.production;
   requireCondition(p?.frames === e.frameCount && p.materialDraws > 0 && p.fallbackDraws === 0 &&
@@ -87,14 +86,15 @@ function readSample(evidencePath) {
   requireCondition(raw.trim().length > 0, 'Empty evidence file: ' + evidencePath);
   const e = validateEvidence(JSON.parse(raw));
   const videoPath = path.join(path.dirname(evidencePath), e.validation.filePath);
-  requireCondition(fs.existsSync(videoPath), 'Missing video file: ' + videoPath);
-  const hash = createHash('sha256').update(fs.readFileSync(videoPath)).digest('hex');
+  requireCondition(fs.existsSync(videoPath) && fs.lstatSync(videoPath).isFile(), 'Missing or non-regular video file: ' + videoPath);
+  const hash = sha256(videoPath);
   requireCondition(hash === e.validation.sha256.toLowerCase(), 'Video checksum mismatch: ' + e.mode);
   return { evidence: e, videoPath, hash };
 }
 
 function copyValidatedFile(srcPath, destPath) {
-  requireCondition(fs.existsSync(srcPath) && fs.statSync(srcPath).isFile(), 'Missing artifact file: ' + srcPath);
+  requireCondition(fs.existsSync(srcPath) && fs.lstatSync(srcPath).isFile(), 'Missing artifact file: ' + srcPath);
+  requireCondition(portableName(path.basename(destPath)), 'Nonportable artifact name');
   const stat = fs.statSync(srcPath);
   requireCondition(stat.size > 0, 'Empty artifact file: ' + srcPath);
   if (srcPath.toLowerCase().endsWith('.json')) {
@@ -102,7 +102,7 @@ function copyValidatedFile(srcPath, destPath) {
     requireCondition(parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0, 'Empty JSON artifact: ' + srcPath);
   }
   fs.mkdirSync(path.dirname(destPath), { recursive: true });
-  requireCondition(!fs.existsSync(destPath), 'Duplicate artifact: '+destPath);
+  requireCondition(!fs.readdirSync(path.dirname(destPath)).some(n=>n.toLowerCase()===path.basename(destPath).toLowerCase()), 'Duplicate artifact: '+destPath);
   fs.copyFileSync(srcPath, destPath);
 }
 
@@ -213,6 +213,7 @@ function packageReview(destination, evidencePaths, options = {}) {
       const video = 'videos/' + name + '.mp4';
       const p = e.renderer.production;
       fs.copyFileSync(videoPath, path.join(staged, video));
+      requireCondition(sha256(path.join(staged,video))===hash,'Video changed while packaging');
       json('evidence/' + name + '.json', e);
       json('configs/' + name + '.json', e.normalizedConfig);
       json('timelines/' + name + '.json', e.timeline);
@@ -330,8 +331,8 @@ function packageReview(destination, evidencePaths, options = {}) {
     const fileInventory=[];
     for (const dir of ALL_ARCHIVE_DIRS) for(const name of fs.readdirSync(path.join(staged,dir)).sort()){
       const file=path.join(staged,dir,name);
-      requireCondition(fs.statSync(file).isFile(),'Unexpected nested artifact');
-      fileInventory.push({path:dir+'/'+name,bytes:fs.statSync(file).size,sha256:createHash('sha256').update(fs.readFileSync(file)).digest('hex')});
+      requireCondition(portableName(name) && fs.lstatSync(file).isFile(),'Unexpected or nonportable artifact');
+      fileInventory.push({path:dir+'/'+name,bytes:fs.statSync(file).size,sha256:sha256(file)});
     }
     json('REVIEW_MANIFEST.json', {
       schemaVersion: 3,

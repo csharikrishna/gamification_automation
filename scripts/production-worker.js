@@ -30,36 +30,51 @@ loadEnv();
 const { GameRegistry } = require('../core/engine/registry');
 const { IdeaHistory } = require('../core/ai-director/idea-history');
 const { GeminiClient } = require('../core/ai-director/gemini-client');
+const { CreativeMemory } = require('../core/ai-director/creative-memory');
+const { MediaValidator }=require('../core/production/media-validator');
 const { renderVideo, createRenderBrowser, closeRenderBrowser } = require('../core/production/render-manager');
 const { GoogleDriveUploader } = require('../core/publishing/google-drive');
 const { buildPostKit, postKitText } = require('../core/publishing/post-kit');
-const { BatchIndex } = require('../core/publishing/batch-index');
+const { BatchIndex, validateBatchName } = require('../core/publishing/batch-index');
+const {loadTrendSnapshot}=require('../core/publishing/trend-evidence');
+const {createHash}=require('node:crypto');
 const policyMod = require('../core/ai-director/content-policy');
 
 function parseArgs(argv) {
   const o = { count: Infinity, upload: process.env.UPLOAD !== 'off', game: process.env.GAME || 'multi_race', theme: null, out: process.env.OUTPUT_DIR || 'output/production', keep: parseInt(process.env.KEEP_LOCAL, 10) || 30, pause: 0, planOnly: 0, batch: process.env.BATCH || null, planAhead: process.env.PLAN_AHEAD !== 'off' };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], v = argv[i + 1];
-    if (a === '--count') { o.count = parseInt(v, 10); i++; }
+    if (a === '--count') { o.count = Number(v); i++; }
     else if (a === '--no-upload') o.upload = false;
     else if (a === '--no-plan-ahead') o.planAhead = false;
     else if (a === '--game') { o.game = v; i++; }
     else if (a === '--theme') { o.theme = v; i++; }
     else if (a === '--out') { o.out = v; i++; }
-    else if (a === '--keep') { o.keep = parseInt(v, 10); i++; }
+    else if (a === '--keep') { o.keep = Number(v); i++; }
     else if (a === '--pause') { o.pause = parseFloat(v); i++; }
-    else if (a === '--plan-only') { o.planOnly = parseInt(v, 10) || 1; i++; }
+    else if (a === '--plan-only') { o.planOnly = Number(v); i++; }
     else if (a === '--batch') { o.batch = v; i++; }
+    else throw new Error('Unknown option '+a);
   }
+  if(o.batch!==null)validateBatchName(o.batch);
+  if((o.count!==Infinity&&(!Number.isInteger(o.count)||o.count<1))||!Number.isInteger(o.keep)||o.keep<0||!Number.isFinite(o.pause)||o.pause<0||!Number.isInteger(o.planOnly)||o.planOnly<0||!o.game||!o.out)throw new Error('Invalid worker options');
   return o;
 }
 
 const opts = parseArgs(process.argv.slice(2));
-if (opts.batch && !Number.isFinite(opts.count)) opts.count = parseInt(process.env.BATCH_SIZE, 10) || 60;
+if (opts.batch && !Number.isFinite(opts.count)) {
+  opts.count=Number(process.env.BATCH_SIZE||60);
+  if(!Number.isInteger(opts.count)||opts.count<1)throw new Error('Invalid BATCH_SIZE');
+}
 // A batch keeps all its videos together in output/production/<batch>/ (never pruned)
 const OUT = path.resolve(opts.out, opts.batch || '');
 fs.mkdirSync(OUT, { recursive: true });
 const history = new IdeaHistory();
+// One factory process per history/queue/state directory. Avoid duplicate plans and lost updates.
+const workerLock=path.join(history.dir,'production-worker.lock');
+const workerLockFd=fs.openSync(workerLock,'wx');
+fs.writeSync(workerLockFd,String(process.pid));fs.closeSync(workerLockFd);
+process.once('exit',()=>{try{if(fs.readFileSync(workerLock,'utf8')===String(process.pid))fs.unlinkSync(workerLock);}catch{}});
 const STATE_FILE = path.join(history.dir, 'state.json');
 const HEARTBEAT_FILE = path.join(history.dir, 'heartbeat.json');
 const LOG_FILE = path.join(OUT, 'worker.log');
@@ -75,7 +90,7 @@ function heartbeat(stage, extra = {}) {
 }
 
 function loadState() {
-  try { return JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); } catch (e) { return { counter: history.count(), made: history.count(), failures: 0 }; }
+  try { return JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); } catch (e) { if(e.code!=='ENOENT')throw e; return { counter: history.count(), made: history.count(), failures: 0 }; }
 }
 function saveState(s) {
   const tmp = STATE_FILE + '.tmp';
@@ -85,23 +100,17 @@ function saveState(s) {
 
 function run(cmd, args) {
   return new Promise((resolve) => {
-    execFile(cmd, args, { maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => resolve({ err, stdout: stdout || '', stderr: stderr || '' }));
+    execFile(cmd, args, { maxBuffer: 8 * 1024 * 1024,timeout:300000 }, (err, stdout, stderr) => resolve({ err, stdout: stdout || '', stderr: stderr || '' }));
   });
 }
 
 // Full decode (catches corrupt frames) + container checks: duration, video and audio streams, size
-async function qualityCheck(file, expectedSeconds) {
-  const decode = await run('ffmpeg', ['-v', 'error', '-i', file, '-f', 'null', '-']);
-  if (decode.err || decode.stderr.trim()) throw new Error(`decode errors: ${(decode.stderr || decode.err.message).slice(0, 300)}`);
-  const info = (await run('ffmpeg', ['-hide_banner', '-i', file])).stderr;
-  const m = info.match(/Duration: (\d+):(\d+):(\d+\.\d+)/);
-  const seconds = m ? (+m[1]) * 3600 + (+m[2]) * 60 + parseFloat(m[3]) : 0;
-  if (Math.abs(seconds - expectedSeconds) > 0.6) throw new Error(`duration ${seconds.toFixed(2)}s, expected ${expectedSeconds}s`);
-  if (!/Video: h264.*1080x1920/.test(info)) throw new Error('video stream is not 1080x1920 h264');
-  if (!/Audio: aac/.test(info)) throw new Error('audio stream missing');
-  const sizeMb = fs.statSync(file).size / 1048576;
-  if (sizeMb < 1) throw new Error(`video suspiciously small (${sizeMb.toFixed(2)} MB)`);
-  return { seconds, sizeMb };
+async function qualityCheck(file,expectedSeconds,expectedFrames){
+  const v=await MediaValidator.validateVideoFile(file,{minSizeBytes:1048576,targetDuration:expectedSeconds,
+    durationTolerance:.6,minFrames:expectedFrames,resolution:'1080x1920',fps:60,videoCodec:'h264',audioCodec:'aac',
+    requireAudio:true,requireLoudness:true,requireTruePeak:true,rejectBlackFrames:true});
+  if(v.exactFrameCount!==expectedFrames)throw new Error('Unexpected decoded frame count');
+  return {seconds:v.durationSeconds,sizeMb:v.fileSizeMb,loudnessLufs:v.loudnessLufs,truePeakDbtp:v.truePeakDbtp};
 }
 
 function prune(keep) {
@@ -161,13 +170,13 @@ class Planner {
     this.thread.on('exit', (code) => { if (!this.closing) fail(new Error(`planner thread exited (${code})`)); });
     this.ready.catch(() => {});
   }
-  async plan(seed, pendingRecords) {
+  async plan(seed, pendingRecords, jobId) {
     if (this.dead) { this.dead = false; this._start(); }
     await this.ready;
     const seq = ++this.seq;
     return new Promise((resolve, reject) => {
       this.waiters.set(seq, { resolve, reject });
-      this.thread.postMessage({ seq, seed, pendingRecords });
+      this.thread.postMessage({ seq, seed, pendingRecords, jobId });
     });
   }
   close() { this.closing = true; return this.thread.terminate(); }
@@ -181,7 +190,7 @@ async function planVideo(planner, state, gameId, pendingRecords = []) {
 
   // 1. Plan + verify that the exact config replays (in the planner thread)
   if (!pendingRecords.length) heartbeat('plan', { id });
-  const { plan, ms } = await planner.plan(seed, pendingRecords);
+  const { plan, ms } = await planner.plan(seed, pendingRecords,id);
   if (opts.theme) plan.config.theme = plan.record.theme = opts.theme;
   plan.config.id = id;
   for (const n of plan.notes.slice(-3)) log(`${id}: note — ${n}`);
@@ -208,7 +217,7 @@ async function dropBrowser() {
   await closeRenderBrowser(b);
 }
 
-async function makeOne(state, job, drive, batch) {
+async function makeOne(state, job, drive, batch,localIndex) {
   const { id, plan } = job;
   const r = plan.record;
 
@@ -218,12 +227,14 @@ async function makeOne(state, job, drive, batch) {
   const t1 = Date.now();
   let rr;
   try {
-    rr = await renderVideo({ config: plan.config, output: mp4, theme: plan.config.theme, fps: 60, quality: RENDER.jpegQuality || 0.92, crf: RENDER.crf, preset: RENDER.preset, handleSignals: false, browser: await getBrowser() });
+    rr = await renderVideo({ config: plan.config, output: mp4, theme: plan.config.theme, fps: 60, quality: RENDER.jpegQuality || 0.92, crf: RENDER.crf, preset: RENDER.preset, handleSignals: false, browser: await getBrowser(),musicStyle:process.env.PRODUCTION_MUSIC_STYLE||'auto' });
   } catch (err) {
     await dropBrowser();
     throw err;
   }
-  const qc = await qualityCheck(mp4, plan.config.durationSeconds);
+  let qc;
+  try{qc=await qualityCheck(mp4,plan.config.durationSeconds,rr.telemetry.totalFrames);}
+  catch(error){try{fs.unlinkSync(mp4);}catch{}throw error;}
   // The video must show the race that was planned (guards against simulation drift between Node and Chrome)
   const shown = rr.result && rr.result.winner && (typeof rr.result.winner === 'object' ? rr.result.winner.name : rr.result.winner);
   if (shown !== r.winner.name) {
@@ -233,9 +244,12 @@ async function makeOne(state, job, drive, batch) {
   log(`${id}: rendered in ${((Date.now() - t1) / 1000).toFixed(0)}s (${rr.encoder || 'encoder?'}, ${qc.sizeMb.toFixed(1)} MB, ${qc.seconds.toFixed(1)}s) · rss ${(process.memoryUsage().rss / 1048576).toFixed(0)} MB`);
 
   // 4. Post kit + sidecar for posting automations (no personal data)
-  const kit = buildPostKit({ id, plan, policy: policyMod.loadPolicy() });
-  const meta = Object.assign({ id, createdAt: new Date().toISOString(), game: r.game, durationSeconds: plan.config.durationSeconds }, plan.meta, {
+  const trend=await loadTrendSnapshot({dataDir:history.dir}).catch(()=>null);
+  const kit = buildPostKit({ id, plan, policy: policyMod.loadPolicy(),trend,
+    audio:{...(rr.telemetry.audioDirection||{}),integratedLufs:qc.loudnessLufs,truePeakDbtp:qc.truePeakDbtp} });
+  const meta = Object.assign({ id, createdAt: new Date().toISOString(), game: r.game, durationSeconds: qc.seconds }, plan.meta, {
     caption: kit.instagram.caption,
+    youtubeTitle:kit.youtube.title,description:kit.youtube.description,hashtags:kit.youtube.hashtags,tags:kit.youtube.tags,pinnedComment:kit.youtube.pinnedComment,
     post: kit,
     batch: batch ? batch.name : null,
     result: { winner: r.winner.name, side: r.winner.side, finishTime: r.finishTime, leadChanges: r.leadChanges },
@@ -256,6 +270,7 @@ async function makeOne(state, job, drive, batch) {
   // 5. Upload: metadata first, so it already exists when the video's arrival triggers posting
   let driveIds = null;
   if (drive) {
+    try{
     heartbeat('upload', { id });
     const folderId = batch ? await drive.ensureSubfolder(batch.name) : undefined;
     const j = await drive.uploadFile(jsonPath, { name: `${id}.json`, mimeType: 'application/json', folderId });
@@ -269,15 +284,19 @@ async function makeOne(state, job, drive, batch) {
     });
     driveIds = { videoId: v.id, metadataId: j.id, textId: t.id, coverId: c ? c.id : null };
     log(`${id}: uploaded to Drive (video ${v.id})`);
+    }catch(error){throw Object.assign(new Error('Upload incomplete for '+id+'; local files preserved. Reconcile Drive before restarting.'),{fatal:true,cause:error});}
   }
 
   // 6. History (permanent) + local housekeeping
   const files = { video: path.basename(mp4), metadata: path.basename(jsonPath), text: path.basename(txtPath), cover: fs.existsSync(jpgPath) ? path.basename(jpgPath) : null };
-  history.append(Object.assign({ id, createdAt: meta.createdAt, batch: batch ? batch.name : null, files, drive: driveIds }, r));
+  history.append(Object.assign({ id, createdAt: meta.createdAt, batch: batch ? batch.name : null, files, drive: driveIds, publishing:kit.publishing,audio:kit.audio }, r));
   state.made++;
   saveState(state);
   if (batch) await updateBatchIndex(batch, { id, files, drive: driveIds, kit }, drive);
-  else prune(opts.keep);
+  else {
+    localIndex.add({id,files,drive:driveIds,kit});localIndex.exportTo(OUT,'production');
+    if(drive)prune(opts.keep); // Never delete the only local copy.
+  }
   return { id, plan };
 }
 
@@ -320,34 +339,44 @@ async function main() {
   const gameId = await planner.ready;
   log(`Worker started · ${manifest.displayName} · ideas: ${gemini.available ? 'Gemini + queue + procedural fallback' : 'queue + procedural (no GEMINI_API_KEY)'} · upload: ${drive ? 'Drive' : 'off'} · plan ahead: ${opts.planAhead ? 'on' : 'off'} · history: ${history.count()} videos in ${history.dir}`);
 
+  const memory=new CreativeMemory(history.dir);
   const state = loadState();
   const batch = opts.batch && !opts.planOnly ? new BatchIndex(opts.batch, { dataDir: history.dir }) : null;
+  const localIndex=!batch&&!opts.planOnly?new BatchIndex('local-'+createHash('sha256').update(OUT).digest('hex').slice(0,20),{dataDir:history.dir}):null;
   // A batch resumes: --count is the batch's total size, and videos already made count toward it
   const target = opts.planOnly || (batch ? Math.max(0, opts.count - batch.count) : opts.count);
   if (batch) log(`Batch ${batch.name}: ${batch.count}/${opts.count} already made, ${target} to go · folder ${OUT}`);
   let made = 0, consecutiveFailures = 0;
   // The next video's plan, started while the current one renders (a promise, or null)
-  let next = null;
+  let next = null,current=null;
+  const finishIdea=(job,to,reason)=>{
+    if(job?.plan?.ideaId!=null)memory.transition(job.plan.ideaId,'qualified',to,{reason,record:job.plan.record,id:job.id},job.plan.record.watchScore);
+  };
   const startPlan = (pending) => { const p = planVideo(planner, state, gameId, pending); p.catch(() => {}); return p; };
   while (!stopping && made < target) {
     try {
       const job = await (next || startPlan([]));
-      next = null;
-      if (opts.planOnly) { made++; continue; }
+      current=job;next = null;
+      if (opts.planOnly) { finishIdea(job,'preview','plan-only');current=null;made++; continue; }
       if (opts.planAhead && made + 1 < target) next = startPlan([job.plan.record]);
-      await makeOne(state, job, drive, batch);
+      await makeOne(state, job, drive, batch,localIndex);
+      finishIdea(job,'completed','verified production');current=null;
       made++;
       consecutiveFailures = 0;
       heartbeat('idle', { made: state.made });
     } catch (err) {
       // A plan made ahead assumed this video would exist; drop it and plan afresh
+      if(current&&history.recent(2).some(r=>r.id===current.id))finishIdea(current,'completed','verified production recorded; downstream bookkeeping failed');
+      else finishIdea(current,'rejected',String(err.message).slice(0,300));
+      current=null;
+      if(next){try{finishIdea(await next,'preview','speculative plan discarded after prior failure');}catch{}}
       next = null;
       consecutiveFailures++;
       state.failures = (state.failures || 0) + 1;
       try { saveState(state); } catch (e) { /* ignore */ }
       log(`ERROR (${consecutiveFailures} in a row): ${err.message}`);
       heartbeat('error', { error: err.message.slice(0, 200) });
-      if (err.fatal) { log('Fatal error — needs attention (e.g. Drive token revoked). Exiting.'); process.exit(3); }
+      if (err.fatal || (Number.isFinite(target)&&consecutiveFailures>=3)) { log('Batch stopped after fatal or repeated failure; inspect preserved local files.');process.exitCode=3;break; }
       if (opts.planOnly) continue;
       const wait = Math.min(600, 15 * 2 ** Math.min(consecutiveFailures - 1, 6));
       log(`Retrying in ${wait}s`);
@@ -358,8 +387,10 @@ async function main() {
   }
   log(`Worker stopped · ${made} video(s) this run · ${state.made} total`);
   heartbeat('stopped', { made: state.made });
+  if(next){try{finishIdea(await next,'preview','worker stopped before render');}catch{}}
   await dropBrowser();
   await planner.close();
+  memory.close();
 }
 
 main().catch((e) => { log(`Worker crashed: ${e.stack || e.message}`); process.exit(1); });

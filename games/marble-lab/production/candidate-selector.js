@@ -71,6 +71,8 @@ function candidateRecord(seed, plan) {
     heuristicScore: scoreCandidate(report),
     duration: plan.outputDuration,
     winner: plan.result.winner || null,
+    winnerId: plan.result.winnerId,
+    conceptSpec: plan.conceptSpec,
     metrics: report.metrics,
     issues,
     timelinePath: plan.timelinePath || null,

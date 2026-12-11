@@ -90,6 +90,43 @@
     return resolveTimelineExporter().simTimeToVideoTime({ segments }, simTime);
   }
 
+  // Trace-backed pacing, not a pixel-detector workaround. Only compress a
+  // stable-score, mostly stalled stretch, protecting real action and the result.
+  function gatePacingZones(trace, events) {
+    if (!Array.isArray(trace) || trace.length < 2) return [];
+    const scoreKey=s=>Array.isArray(s.teams)&&s.teams.length>0&&
+      s.teams.every(t=>typeof t.id==='string'&&Number.isFinite(t.score))?
+      JSON.stringify(s.teams.map(t=>[t.id,t.score])):null;
+    const congested=s=>!s.finished && Number.isFinite(s.time) && Number.isFinite(s.active) &&
+      s.active>0 && Number.isFinite(s.stalled) && s.stalled>=s.active*.5 && s.stalled<=s.active;
+    const spans=[];
+    for(let i=1;i<trace.length;i++){
+      const a=trace[i-1],b=trace[i];
+      if(!a||!b||!congested(a)||!congested(b)||a.time<2||b.time<=a.time||
+        b.time-a.time>.75||scoreKey(a)===null||scoreKey(a)!==scoreKey(b)) continue;
+      const last=spans.at(-1);
+      if(last&&Math.abs(last.end-a.time)<1e-6)last.end=b.time;
+      else spans.push({start:a.time,end:b.time});
+    }
+    const protectedEvents=events.filter(e=>Number.isFinite(e.time)&&e.type!=='bounce').map(e=>e.time).sort((a,b)=>a-b);
+    const finish=events.find(e=>e.type==='finish'&&Number.isFinite(e.time));
+    const result=[];
+    function add(start,end){
+      if(end-start>=.4)result.push({startTime:roundTime(start),endTime:roundTime(end),recommendedSpeed:1.4,reason:'TRACE_CONFIRMED_CONGESTION'});
+    }
+    for(const span of spans){
+      let cursor=span.start;
+      const end=Math.min(span.end,finish?finish.time-1.25:span.end);
+      for(const time of protectedEvents){
+        if(time+.3<=cursor)continue;
+        if(time-.2>=end)break;
+        add(cursor,Math.min(end,time-.2));cursor=Math.max(cursor,time+.3);
+      }
+      add(cursor,end);
+    }
+    return result;
+  }
+
   class EditorialEngine {
     constructor(options = {}) {
       this.options = Object.assign({
@@ -137,7 +174,8 @@
         profile.defaultTargetSeconds;
 
       const beats = Array.isArray(narrativePlan.beats) ? narrativePlan.beats : [];
-      const deadZones = Array.isArray(narrativePlan.deadZones) ? narrativePlan.deadZones : [];
+      const congestionZones = conceptSpec.mode==='impossible_gate' ? gatePacingZones(opts.competitionTrace, sortedEvents) : [];
+      const deadZones = [...(Array.isArray(narrativePlan.deadZones) ? narrativePlan.deadZones : []), ...congestionZones];
 
       const climaxWindow = this._findClimaxWindow(sortedEvents, beats, totalSimSeconds, opts);
       let segments = this._buildSegments(totalSimSeconds, beats, deadZones, climaxWindow, opts);
@@ -173,6 +211,7 @@
         coverFrameSeconds,
         coverFrameVideoSeconds,
         segments,
+        ...(congestionZones.length ? { congestionZones } : {}),
         cameraMarkers,
         audioCues,
         captionOverlays,
@@ -500,5 +539,5 @@
     }
   }
 
-  return { EditorialEngine };
+  return { EditorialEngine, gatePacingZones };
 });

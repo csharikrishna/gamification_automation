@@ -1,12 +1,12 @@
 // AI Director Model for Automated Game & Physics Formulation
 // Guides, devises, and configures new daily physics environments, viral hooks, and YouTube Shorts packages.
 
-var _https = null;
+var _GeminiClient = null;
 var _MathEvaluator = typeof MathEvaluator !== 'undefined' ? MathEvaluator : null;
 var _ConfigValidator = typeof ConfigValidator !== 'undefined' ? ConfigValidator : null;
 
 if (typeof require !== 'undefined') {
-  try { _https = require('https'); } catch (e) {}
+  try { _GeminiClient = require('./gemini-client').GeminiClient; } catch (e) {}
   try {
     if (!_MathEvaluator) _MathEvaluator = require('../utilities/math-evaluator').MathEvaluator;
   } catch (e) {
@@ -22,7 +22,8 @@ if (typeof require !== 'undefined') {
 class AIDirector {
   constructor(options = {}) {
     this.apiKey = options.apiKey || (typeof process !== 'undefined' && process.env ? process.env.GEMINI_API_KEY : null);
-    this.model = options.model || (typeof process !== 'undefined' && process.env ? process.env.GEMINI_MODEL : null) || 'gemini-1.5-flash';
+    this.model = options.model || (typeof process !== 'undefined' && process.env ? process.env.GEMINI_MODEL : null) || undefined;
+    this.gemini = _GeminiClient ? new _GeminiClient({apiKey:this.apiKey,model:this.model,timeoutMs:12000}) : null;
   }
 
   // Formulate a brand new daily simulation
@@ -36,7 +37,7 @@ class AIDirector {
     const dateStr = `${year}-${month}-${day}`;
 
     // If Gemini API Key is available, prompt the LLM
-    if (this.apiKey && _https) {
+    if (this.gemini?.available) {
       try {
         const aiPrompt = `You are an expert viral YouTube Shorts and game designer specializing in physics simulations and math showdowns (e.g. n! vs n^n, 2^n vs n^3, plinko, battle royale).
 Design a viral 15-second simulation for ${dateStr}.
@@ -229,50 +230,10 @@ Return ONLY valid JSON matching this schema:
     };
   }
 
-  // LLM API communication via Gemini Flash endpoint
+  // All server-side Gemini requests use the shared client; no key in URLs.
   async callGemini(prompt) {
-    return new Promise((resolve, reject) => {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${this.model}:generateContent?key=${this.apiKey}`;
-      const payload = JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          response_mime_type: 'application/json',
-          temperature: 0.7
-        }
-      });
-
-      const parsedUrl = new URL(url);
-      const req = _https.request({
-        hostname: parsedUrl.hostname,
-        path: parsedUrl.pathname + parsedUrl.search,
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Content-Length': Buffer.byteLength(payload)
-        }
-      }, res => {
-        let body = '';
-        res.on('data', chunk => { body += chunk; });
-        res.on('end', () => {
-          try {
-            const data = JSON.parse(body);
-            const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-            if (text) resolve(JSON.parse(text));
-            else resolve(null);
-          } catch (e) {
-            reject(new Error(`Failed to parse Gemini response: ${e.message}`));
-          }
-        });
-      });
-
-      req.setTimeout(12000, () => {
-        req.destroy(new Error('Gemini API request timed out after 12 seconds'));
-      });
-
-      req.on('error', reject);
-      req.write(payload);
-      req.end();
-    });
+    if(!this.gemini?.available)throw new Error('Gemini unavailable');
+    return this.gemini.generateJsonWithRetry(prompt,{temperature:0.7},2);
   }
 }
 

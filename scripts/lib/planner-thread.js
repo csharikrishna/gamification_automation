@@ -15,6 +15,8 @@ loadEnv();
 
 const { IdeaHistory, pairKey } = require('../../core/ai-director/idea-history');
 const { GeminiClient } = require('../../core/ai-director/gemini-client');
+const { CreativeMemory } = require('../../core/ai-director/creative-memory');
+const { CreativeDirector } = require('../../core/ai-director/creative-director');
 
 const log = (msg) => parentPort.postMessage({ type: 'log', msg });
 
@@ -25,21 +27,41 @@ const view = Object.create(history);
 view.all = () => history.all().concat(pending);
 
 const Producer = require(path.join(workerData.absDir, workerData.file))[workerData.export];
-const producer = new Producer({ history: view, gemini: new GeminiClient({ log }), log });
+const client=new GeminiClient({log});
+const producer = new Producer({ history: view, gemini: client, log });
+const memory=new CreativeMemory(history.dir);
+memory.importHistory(history.all());
+const director=['multi_race','multi_race_premium'].includes(producer.gameId)?new CreativeDirector({memory,producer,history,client,log}):null;
+let activeClaim=null,activeJob=null;
+if(director)producer.nextIdea=async seed=>{
+  const pick=await director.nextIdea(seed,activeJob);
+  activeClaim=pick.ideaId;return pick;
+};
 
 // One plan at a time: the producer is not re-entrant (idea queue, Gemini state)
 let chain = Promise.resolve();
 parentPort.on('message', (m) => { chain = chain.then(() => handle(m)); });
 
-async function handle({ seq, seed, pendingRecords }) {
+async function handle({ seq, seed, pendingRecords, jobId }) {
+  activeClaim=null;activeJob='race:'+jobId;
   try {
     history._cache = null;                     // the main thread appended finished videos to the file
     pending = (pendingRecords || []).map(r => Object.assign({ pairKey: pairKey(r.left.name, r.right.name) }, r));
     const t0 = Date.now();
     const plan = await producer.plan({ seed });
     producer.verify(plan);                     // the exact config must replay to the balanced result
+    if(director){
+      const minimum=Number(process.env.CREATIVE_MIN_WATCH_SCORE??35);
+      if(!Number.isFinite(minimum)||minimum<0||minimum>100)throw Object.assign(new Error('Invalid CREATIVE_MIN_WATCH_SCORE'),{fatal:true});
+      if(!Number.isFinite(plan.record.watchScore)||plan.record.watchScore<minimum)throw new Error('Creative watch-score heuristic below configured minimum ('+minimum+')');
+    }
+    if(activeClaim!==null){
+      plan.ideaId=activeClaim;
+      if(!memory.transition(activeClaim,'claimed','qualified',{record:plan.record,config:plan.config,expected:plan.expected},plan.record.watchScore))throw new Error('Creative idea claim lost');
+    }
     parentPort.postMessage({ type: 'plan', seq, plan, ms: Date.now() - t0 });
   } catch (err) {
+    if(activeClaim!==null)memory.transition(activeClaim,'claimed','rejected',{reason:String(err.message).slice(0,300)});
     parentPort.postMessage({ type: 'error', seq, message: err.message, fatal: !!err.fatal });
   }
 }

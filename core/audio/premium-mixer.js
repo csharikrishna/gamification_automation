@@ -16,6 +16,7 @@
 //   room                    Freeverb-style stereo reverb on a send
 
 const fs = require('fs');
+const {renderMusicBed,selectMusicStyle}=require('./music-direction');
 
 const SR = 48000;
 const TAU = 2 * Math.PI;
@@ -87,7 +88,13 @@ class PremiumAudio {
       }
     });
 
-    if (opts.music !== false) this.musicBed(bus, seconds, duck, tension ? tension.time : seconds * 0.7, finish ? finish.time : seconds - 3);
+    if (opts.music !== false && opts.music !== 'off') {
+      const style=selectMusicStyle(opts.musicStyle||'classic','race',opts.musicSeed||0);
+      const tensionAt=tension?tension.time:seconds*.7,finishAt=finish?finish.time:seconds-3;
+      if(style==='classic')this.musicBed(bus,seconds,duck,tensionAt,finishAt);
+      else renderMusicBed({bus,sampleRate:this.sr,duck,duration:seconds,style,seed:opts.musicSeed||0,tensionAt,finishAt,
+        dramaTimes:sorted.filter(e=>['gate','lead','multiplication','tension','finish'].includes(e.type)).map(e=>e.time),gain:opts.music==='full'?1:.38});
+    }
 
     // Room: Freeverb-style reverb on the send, mixed under the dry signal
     const [wetL, wetR] = this.reverb(sendL, sendR);

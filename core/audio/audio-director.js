@@ -11,11 +11,11 @@
     const { SoundProfiles } = require('./sound-profiles');
     const { PremiumAudio } = require('./premium-mixer');
     const { AudioSynthesizer } = require('./audio-mixer');
-    module.exports = factory(fs, path, SoundProfiles, PremiumAudio, AudioSynthesizer, require('./audio-mastering'));
+    module.exports = factory(fs, path, SoundProfiles, PremiumAudio, AudioSynthesizer, require('./audio-mastering'), require('./music-direction'));
   } else {
     root.AudioDirector = factory(null, null, root.SoundProfiles, null, null, root.createAudioMastering).AudioDirector;
   }
-}(typeof self !== 'undefined' ? self : this, function (fs, path, SoundProfiles, PremiumAudio, AudioSynthesizer, createAudioMastering) {
+}(typeof self !== 'undefined' ? self : this, function (fs, path, SoundProfiles, PremiumAudio, AudioSynthesizer, createAudioMastering, musicDirection) {
   'use strict';
 
   const TAU = 2 * Math.PI;
@@ -483,7 +483,10 @@
       if (musicPolicy.enabled && musicPolicy.gain > 0) {
         const tensionAt = tensionDir ? tensionDir.time : durationSec * 0.65;
         const finishAt = payoffDir ? payoffDir.time : Math.max(0.5, durationSec - 2.5);
-        this._renderDynamicMusicBed(mixer, bus, durationSec, duck, directives, tensionAt, finishAt, musicPolicy.gain);
+        const style=options.musicStyle||'classic';
+        if(style==='classic')this._renderDynamicMusicBed(mixer, bus, durationSec, duck, directives, tensionAt, finishAt, musicPolicy.gain);
+        else musicDirection.renderMusicBed({bus,sampleRate:mixer.sr,duck,duration:durationSec,style,seed:options.musicSeed||0,
+          tensionAt,finishAt,dramaTimes:directives.filter(d=>['tension_riser','barrier_break','elimination','powerup','gravity','payoff'].includes(d.cue)).map(d=>d.time),gain:musicPolicy.gain});
       }
 
       // 5. Room reverb + soft limiting + restrained mastering (~ -13 LUFS target, zero clipping) + edge fades

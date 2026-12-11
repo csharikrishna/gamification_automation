@@ -9,8 +9,8 @@ About 4–5 minutes per video on an 8-core machine, so roughly 12–15 videos an
 channel should post.
 
 1. **Idea.** Taken from the first of these that has one:
-   1. the queue (`data/idea-queue.jsonl`)
-   2. Gemini, which writes 5 ideas per call; the spares are queued for later
+   1. the durable creative queue (manual legacy entries are imported)
+   2. Gemini, which proposes up to 8 ideas per refill; accepted ideas are persisted in SQLite
    3. the procedural number generator
 
    An idea is two teams, any names at all, plus each team's starting marbles (1–100) and 8 gates (`×2`–`×4`, `+1`–`+60`), an on-screen question, and post text (YouTube title, description, hashtags, pinned comment).
@@ -82,6 +82,8 @@ UPLOAD=off docker compose up -d   # trial run: videos stay in the factory-videos
 - On `docker compose down` it finishes the current video first (8-minute grace period).
 - History and the queue live in the `factory-data` volume, so they survive rebuilds.
 - `config/` is mounted read-only, so you can edit the brief, policy or palettes on the host without rebuilding.
+
+For the current production novelty, SQLite backup/import, quota controls and lifecycle, read [CREATIVE_PRODUCTION.md](CREATIVE_PRODUCTION.md). It supersedes the earlier JSONL-only idea queue and model fallback behavior.
 
 ## Monthly batches (60 videos → Drive → your posting automation)
 

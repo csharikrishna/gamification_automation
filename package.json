@@ -4,7 +4,7 @@
   "description": "AI-Guided Physics Simulation & Automated Shorts Production Engine",
   "main": "render.js",
   "scripts": {
-    "start": "node -e \"const http = require('http'); const fs = require('fs'); const path = require('path'); const { exec } = require('child_process'); const root = path.resolve(__dirname); const server = http.createServer((req, res) => { let rel = decodeURIComponent(req.url.split('?')[0]).replace(/^\\//, ''); if (!rel) rel = 'index.html'; let p = path.resolve(root, rel); const relPath = path.relative(root, p); if (relPath.startsWith('..') || path.isAbsolute(relPath)) { res.writeHead(403); res.end('Forbidden'); return; } if (fs.existsSync(p) && fs.statSync(p).isFile()) { const ext = path.extname(p); const types = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css', '.json': 'application/json' }; res.writeHead(200, { 'Content-Type': types[ext] || 'text/plain' }); fs.createReadStream(p).pipe(res); } else { res.writeHead(404); res.end('Not found'); } }); server.listen(8080, '127.0.0.1', () => { console.log('Studio running at http://127.0.0.1:8080'); exec('start http://127.0.0.1:8080'); });\"",
+    "start": "node scripts/serve-studio.js",
     "studio": "npm start",
     "test": "node test/simulation.test.js && node test/scenario_service.test.js",
     "test:scenarios": "node test/scenario_service.test.js",
@@ -45,7 +45,7 @@
     "produce": "node scripts/production-worker.js",
     "produce:local": "node scripts/production-worker.js --no-upload",
     "drive:auth": "node scripts/drive-auth.js",
-    "test:production": "node test/production_automation.test.js && node test/batch_publishing.test.js",
+    "test:production": "node test/production_automation.test.js && node test/batch_publishing.test.js && node --test test/production_closure.test.js && node --test test/creative_memory.test.js && node --test test/publishing_audio.test.js",
     "produce:plan": "node scripts/production-worker.js --plan-only 3 --no-upload",
     "docker:build": "docker build -t burstpoint-factory:latest .",
     "docker:up": "docker compose up -d --build",
@@ -63,12 +63,16 @@
     "test:marble-lab-v5": "node --test test/marble_lab_v5.test.js",
     "render:marble-lab": "node scripts/render-marble-lab.js",
     "audit:components": "node scripts/audit-components.js",
-    "test:core": "npm test && npm run test:adapters && npm run test:production && node test/polish_verification.test.js && npm run test:scheduler && npm run test:publisher && npm run test:vault && npm run test:approval",
+    "test:core": "npm test && npm run test:adapters && npm run test:production && node test/polish_verification.test.js && npm run test:scheduler && npm run test:publisher && npm run test:vault && npm run test:approval && node --test test/studio_http.test.js",
     "test:marble-lab": "npm run test:marble-lab-quality && npm run test:marble-lab-v3 && npm run test:marble-lab-v4 && npm run test:marble-lab-v5 && node test/marble_lab_physics.test.js && node test/v6_deterministic_equivalence.test.js && node --test test/marble_lab_release.test.js",
     "test:subsystems": "node test/audio_director.test.js && node test/editorial_engine.test.js && node test/visual_camera.test.js && node test/analytics_engine.test.js && node test/narrative_director.test.js && node test/concept_intelligence.test.js && node test/integration_e2e.test.js && node --expose-gc test/performance_benchmark.test.js",
     "verify:marble-lab-release": "node scripts/verify-marble-lab-release.js",
     "compare:marble-lab": "node scripts/compare-marble-lab.js",
-    "audit:dependencies": "npm audit --audit-level=high --json"
+    "audit:dependencies": "npm audit --audit-level=high --json",
+    "batch:marble-lab": "node scripts/batch-marble-lab.js",
+    "ideas:status": "node scripts/creative-memory.js",
+    "ideas:backup": "node scripts/creative-memory.js --backup",
+    "ideas:import-marble": "node scripts/creative-memory.js --import-marble"
   },
   "keywords": [
     "ai-director",

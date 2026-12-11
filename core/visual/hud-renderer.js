@@ -713,7 +713,7 @@
         const deficit = lead > 0 ? diff / lead : 0;
         const ratio = clamp(deficit / Math.max(0.01, threshold), 0, 1);
         return {
-          label: `COMEBACK CHARGE: ${Math.round(ratio * 100)}% (AT 35% DEFICIT)`,
+          label: `COMEBACK CHARGE: ${Math.round(ratio * 100)}% (AT ${Number((threshold*100).toFixed(2))}% DEFICIT)`,
           ratio,
           color: underdog.color || tok.accentGold
         };

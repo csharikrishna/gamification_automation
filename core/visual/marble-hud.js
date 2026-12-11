@@ -30,6 +30,12 @@
     if (state.winCondition === 'first_to_finish') return 'FIRST TO ' + state.finishTarget + ' · OR MOST AT TIME LIMIT';
     return 'MOST POINTS WINS';
   }
+  function comebackRule(state) {
+    const threshold = state.concept?.rules?.comebackThreshold;
+    if (state.scoringVersion === 2 && Number.isFinite(threshold) && threshold > 0 && threshold <= 1)
+      return `${Number((threshold*100).toFixed(2))}% BEHIND UNLOCKS CLONES · MOST LAPS`;
+    return 'COMEBACK BOOST · ' + rulesText(state);
+  }
   // One event-driven caption at most. Repetitive contacts and generic gate
   // names never become headline text. No narrative forecast can reveal a winner.
   function currentMoment(state) {
@@ -125,7 +131,7 @@
         cardWidth * 0.44, 24, team.color, 'right', uiScale);
     });
     const remaining = Math.max(0, state.durationSeconds - state.simTime);
-    const rule = done ? 'FINAL RESULT' : (opening && state.mode === 'comeback_machine' ? 'MOST LAPS · 35% GAP UNLOCKS CLONES' : rulesText(state)) + '  ·  ' + Math.ceil(remaining) + 's';
+    const rule = done ? 'FINAL RESULT' : (opening && state.mode === 'comeback_machine' ? comebackRule(state) : rulesText(state)) + '  ·  ' + Math.ceil(remaining) + 's';
     text(ctx, rule, center, h * 0.158, v.width, 33, muted, 'center', uiScale);
     if (!opening && !done) {
       const moment = currentMoment(state);
@@ -233,7 +239,7 @@
       ? 'THREE STAGES · MOST COMPLETED RUNS WIN'
       : stageCount+' STAGES · '+rulesText(state);
     const rule=done?'FINAL RESULT':opening
-      ? (hasCourse?courseRule:state.mode==='comeback_machine'?'CLONES UNLOCK WHEN BEHIND · MOST LAPS':rulesText(state))
+      ? (hasCourse?courseRule:state.mode==='comeback_machine'?comebackRule(state):rulesText(state))
       : scoreUnit(state)+' · '+Math.ceil(Math.max(0,state.durationSeconds-state.simTime))+'s';
     text(ctx,rule,center,h*0.151,v.width,36,primary,'center',uiScale);
     if (done) text(ctx,scoreUnit(state),center,h*0.174,v.width,31,muted,'center',uiScale);
@@ -265,5 +271,5 @@
     ctx.restore();
   }
 
-  return { drawMobileMarbleHUD, currentMoment, teamScore, scoreUnit, kineticPose, kineticWords };
+  return { drawMobileMarbleHUD, currentMoment, teamScore, scoreUnit, comebackRule, kineticPose, kineticWords };
 });

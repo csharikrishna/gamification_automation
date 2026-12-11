@@ -4,16 +4,18 @@
 
 const fs = require('fs');
 const path = require('path');
-const http = require('http');
+const { createStudioServer, listenLocal } = require('../../scripts/lib/studio-http');
+const { createFrameTransport } = require('./frame-transport');
 const crypto = require('crypto');
-const { spawn, execSync } = require('child_process');
+const { spawn, execSync, execFileSync } = require('child_process');
 const puppeteer = require('puppeteer-core');
 const { AudioSynthesizer } = require('../audio/audio-mixer');
 const { PremiumAudio } = require('../audio/premium-mixer');
+const {selectMusicStyle}=require('../audio/music-direction');
 
 // Measured on rendered races: ≈ -14 LUFS integrated, true peak ≤ -1.4 dBTP after AAC. The limiter runs at
 // 192 kHz so inter-sample peaks from click transients are caught before encoding.
-const AUDIO_MASTER_FILTER = 'acompressor=threshold=0.125:ratio=3:attack=4:release=120:makeup=1,loudnorm=I=-12:TP=-2:LRA=11,volume=1.6dB,aresample=192000,alimiter=limit=0.7:attack=1:release=40:level=false,aresample=48000';
+const AUDIO_MASTER_FILTER = 'acompressor=threshold=0.125:ratio=3:attack=4:release=120:makeup=1,loudnorm=I=-12:TP=-2:LRA=11,volume=1.6dB,aresample=192000,alimiter=limit=0.7:attack=5:release=50:level=false,aresample=48000';
 
 // CHROME_BIN wins when set (containers, servers); then the usual install locations.
 const CHROME_PATHS = [
@@ -102,6 +104,7 @@ function detectNvenc() {
 }
 
 async function renderVideo(options = {}) {
+  const productionStarted=Date.now();
   let config = null;
 
   const stages = [];
@@ -117,8 +120,8 @@ async function renderVideo(options = {}) {
 
   const endConfigStage = startStage('config_prep');
 
-  if (typeof options.config === 'object') {
-    config = options.config;
+  if (options.config && typeof options.config === 'object') {
+    config = { ...options.config };
   } else {
     const configPath = path.resolve(options.config);
     if (!fs.existsSync(configPath)) {
@@ -132,6 +135,8 @@ async function renderVideo(options = {}) {
 
   const clipStartTime = options.startTime || 0;
   const clipDuration = options.duration || (config.durationSeconds - clipStartTime);
+  if (!Number.isFinite(clipStartTime) || clipStartTime<0 || !Number.isFinite(clipDuration) || clipDuration<=0 ||
+      !Number.isInteger(config.fps||60) || (config.fps||60)<1 || (config.fps||60)>120) throw new Error('Invalid render timing');
   const totalFrames = Math.ceil(clipDuration * (config.fps || 60));
 
   const jobId = options.jobId || `job_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
@@ -144,6 +149,7 @@ async function renderVideo(options = {}) {
   if (!fs.existsSync(outputDir)) fs.mkdirSync(outputDir, { recursive: true });
 
   const outputBaseName = config.id || `sim_${Date.now()}`;
+  if(!options.output && (typeof outputBaseName!=='string'||/[\\/\x00-\x1f]/.test(outputBaseName)||outputBaseName==='.'||outputBaseName==='..'))throw new Error('Unsafe default output name');
   const finalMp4Path = options.output
     ? path.resolve(options.output)
     : path.join(outputDir, `${outputBaseName}_1080x1920.mp4`);
@@ -262,74 +268,9 @@ async function renderVideo(options = {}) {
   const rootDir = path.resolve(__dirname, '../../');
 
   try {
-    let finishData = null;
-    let receivedFrames = 0;
-    let resolveFinish = null;
-    const finishPromise = new Promise(res => { resolveFinish = res; });
-
-    server = http.createServer((req, res) => {
-      const url = req.url.split('?')[0];
-
-      if (req.method === 'POST' && url === '/frame') {
-        req.pipe(ffmpegVideoProc.stdin, { end: false });
-        req.on('end', () => {
-          receivedFrames++;
-          if (receivedFrames % 120 === 0 || receivedFrames === totalFrames) {
-            const pct = ((receivedFrames / totalFrames) * 100).toFixed(1);
-            process.stdout.write(`\r⏳ Rendering progress: ${receivedFrames}/${totalFrames} frames (${pct}%)`);
-          }
-          res.writeHead(200);
-          res.end('ok');
-        });
-      } else if (req.method === 'POST' && url === '/finish') {
-        let body = '';
-        req.on('data', chunk => { body += chunk; });
-        req.on('end', () => {
-          try { finishData = JSON.parse(body); } catch (e) {}
-          res.writeHead(200);
-          res.end('ok');
-          ffmpegVideoProc.stdin.end();
-          resolveFinish();
-        });
-      } else {
-        // Hardened path resolution: strict path.relative traversal guardrail
-        let relPath = decodeURIComponent(url).replace(/^\//, '');
-        if (relPath === 'favicon.ico') {
-          res.writeHead(204);
-          res.end();
-          return;
-        }
-        if (!relPath) relPath = 'index.html';
-        const filePath = path.resolve(rootDir, relPath);
-        const relBoundary = path.relative(rootDir, filePath);
-
-        if (relBoundary.startsWith('..') || path.isAbsolute(relBoundary)) {
-          res.writeHead(403);
-          res.end('Forbidden');
-          return;
-        }
-
-        if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
-          const ext = path.extname(filePath);
-          const mimeTypes = {
-            '.html': 'text/html',
-            '.js': 'application/javascript',
-            '.json': 'application/json',
-            '.css': 'text/css',
-            '.woff2': 'font/woff2'
-          };
-          res.writeHead(200, { 'Content-Type': mimeTypes[ext] || 'text/plain' });
-          fs.createReadStream(filePath).pipe(res);
-        } else {
-          res.writeHead(404);
-          res.end('Not Found');
-        }
-      }
-    });
-
-    const serverPort = await new Promise(resolve => {
-      server.listen(0, '127.0.0.1', () => resolve(server.address().port));
-    });
+    const transport = createFrameTransport(ffmpegVideoProc.stdin,totalFrames);
+    server=createStudioServer(rootDir,{frame:(req,res)=>transport.frame(req,res),finish:(req,res)=>transport.finish(req,res)});
+    const {port:serverPort}=await listenLocal(server);
     endPipelineInit();
 
     const endBrowserInit = startStage('browser_init');
@@ -350,7 +291,7 @@ async function renderVideo(options = {}) {
 
     const endFrameStream = startStage('frame_stream');
     // Run deterministic frame generation in browser via GameManager with bounded backpressure streaming
-    await page.evaluate(async (simConfig, jpegQuality, clipStartSec, clipDurationSec, renderTheme) => {
+    const finishData=await page.evaluate(async (simConfig, jpegQuality, clipStartSec, clipDurationSec, renderTheme) => {
       // Bundled Inter must be ready before frame 1, or early frames fall back to a system font
       if (document.fonts && document.fonts.load) {
         await Promise.all(['400', '700', '800', '900'].map(wt => document.fonts.load(`${wt} 48px Inter`, 'AZaz09×+·—')));
@@ -390,7 +331,10 @@ async function renderVideo(options = {}) {
             await pendingUpload;
           }
 
-          pendingUpload = fetch('/frame', { method: 'POST', body: blob });
+          if (!blob) throw new Error('Canvas JPEG encoding failed');
+          pendingUpload = fetch('/frame', { method: 'POST', headers:{'X-Frame-Index':String(f-startFrame)}, body: blob })
+            .then(res=>{if(!res.ok)throw new Error('Frame upload failed: '+res.status);});
+          pendingUpload.catch(()=>{});
         }
       }
 
@@ -398,17 +342,17 @@ async function renderVideo(options = {}) {
         await pendingUpload;
       }
 
-      await fetch('/finish', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          events: (typeof game.getEvents === 'function' ? game.getEvents() : (game.events || (game.engine && game.engine.events) || [])),
-          winner: (typeof game.getResult === 'function' ? game.getResult()?.winner : game.winner) || null
-        })
-      });
+      const response=await fetch('/finish',{method:'POST',body:'{}'});
+      if(!response.ok)throw new Error('Finish upload failed: '+response.status);
+      return {
+        events: (typeof game.getEvents === 'function' ? game.getEvents() : (game.events || (game.engine && game.engine.events) || [])),
+        winner: (typeof game.getResult === 'function' ? game.getResult()?.winner : game.winner) || null
+      };
     }, config, options.quality || 0.82, clipStartTime, clipDuration, options.theme || config.theme || 'dark_arcade');
 
-    await finishPromise;
+    const frameTransport=transport.stats();
+    if(frameTransport.failed||!frameTransport.finished||frameTransport.acceptedCount!==totalFrames)throw new Error('Incomplete frame sequence');
+    const receivedFrames=frameTransport.acceptedCount;
     await ffmpegVideoClosed;
     endFrameStream();
 
@@ -417,9 +361,10 @@ async function renderVideo(options = {}) {
     console.log(`\n✅ Frame rendering complete! Captured ${audioEvts.length} audio events.`);
     console.log(`🏆 Result: ${typeof finishData?.winner === 'object' ? finishData?.winner?.name : finishData?.winner || 'Completed'}`);
 
+    let audioDirection=null;
     if (!options.noAudio && audioEvts.length > 0) {
       const endAudio = startStage('audio_synth');
-      console.log('🎵 Synthesizing procedural 44.1kHz audio track...');
+      console.log('🎵 Synthesizing synchronized procedural audio...');
       const audioEvents = audioEvts.map(e => ({
         ...e,
         time: (e.time !== undefined ? e.time : (e.t !== undefined ? e.t : 0)) - clipStartTime
@@ -429,7 +374,16 @@ async function renderVideo(options = {}) {
       let audioKind = 'classic';
       try { const m = require('../engine/registry').GameRegistry.get(config.gameType); if (m && m.audio === 'premium') audioKind = 'premium'; } catch (e) {}
       const synth = audioKind === 'premium' ? new PremiumAudio(48000) : new AudioSynthesizer(44100);
-      synth.generateWav(audioEvents, clipDuration, tempWavPath, (config.audio && typeof config.audio === 'object') ? config.audio : {});
+      const audioOptions={...(config.audio && typeof config.audio==='object'?config.audio:{})};
+      if(options.musicStyle){
+        audioOptions.musicStyle=selectMusicStyle(options.musicStyle,config.gameType,config.seed);
+        audioOptions.musicSeed=config.seed??0;
+        if(audioOptions.music===undefined)audioOptions.music='subtle';
+      }
+      const hasMusic=audioOptions.music!==false&&audioOptions.music!=='off'&&(audioKind==='premium'||(audioOptions.musicStyle&&audioOptions.musicStyle!=='classic'));
+      audioDirection={engine:audioKind,style:hasMusic?(audioOptions.musicStyle||'classic'):'sfx_only',
+        seed:audioOptions.musicSeed??null,source:'original_procedural',musicPolicy:hasMusic?(audioOptions.music||'legacy'):'off'};
+      synth.generateWav(audioEvents,clipDuration,tempWavPath,audioOptions);
       endAudio();
 
       const endMux = startStage('video_mux_and_finalize');
@@ -439,10 +393,10 @@ async function renderVideo(options = {}) {
         // Platform-ready loudness: gentle bus compression, then EBU R128 normalisation to ~-14 LUFS with a
         // -1.5 dBTP ceiling (Shorts/Reels play at about -14; the raw mix sits near -25 with clicky peaks).
         const audioFilter = options.audioFilter !== undefined ? options.audioFilter : AUDIO_MASTER_FILTER;
-        const af = audioFilter ? `-af "${audioFilter}" ` : '';
-        execSync(`ffmpeg -y -i "${tempVideoMp4}" -i "${tempWavPath}" -c:v copy ${af}-c:a aac -b:a 160k -shortest -movflags +faststart "${atomicFinalPath}"`, { stdio: 'pipe' });
-        if (fs.existsSync(finalMp4Path)) fs.unlinkSync(finalMp4Path);
-        fs.copyFileSync(atomicFinalPath, finalMp4Path);
+        execFileSync('ffmpeg',['-y','-i',tempVideoMp4,'-i',tempWavPath,'-c:v','copy',
+          ...(audioFilter?['-af',audioFilter]:[]),'-c:a','aac','-b:a','160k','-shortest','-movflags','+faststart',atomicFinalPath],
+          {stdio:'pipe',timeout:300000});
+        fs.renameSync(atomicFinalPath,finalMp4Path);
       } finally {
         if (fs.existsSync(atomicFinalPath)) { try { fs.unlinkSync(atomicFinalPath); } catch (e) {} }
         if (fs.existsSync(tempVideoMp4)) { try { fs.unlinkSync(tempVideoMp4); } catch (e) {} }
@@ -451,8 +405,9 @@ async function renderVideo(options = {}) {
       endMux();
     } else {
       const endFinalize = startStage('video_atomic_finalize');
-      if (fs.existsSync(finalMp4Path)) fs.unlinkSync(finalMp4Path);
-      fs.copyFileSync(tempVideoMp4, finalMp4Path);
+      const staged=finalMp4Path+'.'+crypto.randomUUID()+'.tmp.mp4';
+      try{fs.copyFileSync(tempVideoMp4,staged);fs.renameSync(staged,finalMp4Path);}
+      finally{if(fs.existsSync(staged))fs.unlinkSync(staged);}
       fs.unlinkSync(tempVideoMp4);
       endFinalize();
     }
@@ -483,9 +438,11 @@ async function renderVideo(options = {}) {
         dimensions: '1080x1920',
         totalFrames,
         receivedFrames,
+        frameTransport,
+        audioDirection,
         stages,
         encoder: useNvenc ? 'h264_nvenc' : 'libx264',
-        totalProductionTimeSec: Number(renderTimeSec),
+        totalProductionTimeSec: (Date.now()-productionStarted)/1000,
         failureReason: null
       }
     };
@@ -505,7 +462,7 @@ async function renderVideo(options = {}) {
       try { await browser.close(); } catch (e) {}
     }
     if (server) {
-      try { server.close(); } catch (e) {}
+      try { server.closeAllConnections?.(); await new Promise(resolve=>server.close(resolve)); } catch (e) {}
     }
     if (fs.existsSync(tempVideoMp4)) { try { fs.unlinkSync(tempVideoMp4); } catch (e) {} }
     if (fs.existsSync(tempWavPath)) { try { fs.unlinkSync(tempWavPath); } catch (e) {} }

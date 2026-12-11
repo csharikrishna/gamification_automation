@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { CHECKS, FLAGSHIPS, V5_REVISION, CREATIVE_RUBRIC, sha256, validateReleaseEvidence } = require('../scripts/lib/marble-release-evidence');
+const { CHECKS, FLAGSHIPS, V5_REVISION, V61_REVISION, CREATIVE_RUBRIC, sha256, portableName, validateReleaseEvidence } = require('../scripts/lib/marble-release-evidence');
 const hud = require('../core/visual/marble-hud')((x, lo, hi) => Math.max(lo, Math.min(hi, x)));
 const { CameraDirector } = require('../core/visual/camera-director');
 const { MediaValidator } = require('../core/production/media-validator');
@@ -23,7 +23,7 @@ function fixture(t) {
   const checks = CHECKS.map(([id, args]) => ({
     id, args: id === 'component-audit' ? [...args, 'component-audit.json'] : args,
     exitCode: 0, signal: null, error: null, durationMs: 12, log: id + '.log',
-    sha256: write('test_results', id + '.log', 'synthetic regression fixture')
+    sha256: write('test_results', id + '.log', id==='dependency-audit' ? JSON.stringify({metadata:{vulnerabilities:{info:0,low:0,moderate:0,high:0,critical:0,total:0}}}) : 'synthetic regression fixture')
   }));
   const run = { schemaVersion: 1, sourceCommit: source.commit, sourceTree: source.tree,
     cleanStart: true, cleanEnd: true, checks };
@@ -42,14 +42,22 @@ function fixture(t) {
       mode: e.mode, seed: e.seed, resolution: '1080x1920', fps: 60, presentation: 'cinematic',
       musicPolicy: e.musicPolicy, beforeMs: [10, 11, 12], afterMs: [9, 10, 11]
     })) });
+  const recent=comparisons.map(c=>({...c,beforeRevision:V61_REVISION,beforeVideo:c.mode+'-v61.mp4',
+    beforeSha256:write('before_after',c.mode+'-v61.mp4','synthetic recent baseline'),
+    comparisonFile:c.mode+'-v61-comparison.mp4',
+    comparisonSha256:write('before_after',c.mode+'-v61-comparison.mp4','synthetic recent comparison')}));
+  write('before_after','recent-comparisons.json',recent);
+  write('benchmarks','recent-baseline-comparison.json',{beforeRevision:V61_REVISION,afterRevision:source.commit,
+    environment:'synthetic fixture',workloads:entries.map(e=>({mode:e.mode,seed:e.seed,resolution:'1080x1920',
+    fps:60,presentation:'cinematic',musicPolicy:e.musicPolicy,beforeMs:[10,11,12],afterMs:[9,10,11]}))});
   for (const file of ['component-audit.json', 'component-classification.md', 'runtime-coverage.md',
     'studio-chromium.md', 'creative-review.md', 'engineering-report.md', 'pr.diff'])
     write('code_review', file, 'synthetic report');
   run.componentAuditSha256 = write('code_review', 'component-audit.json', { modules: [{file:'core/fixture.js'}], oversized: [], unreachableFromKnownRoots: [] });
   write('test_results', 'native-verification.json', run);
-  const rubric={sourceCommit:source.commit,flagships:entries.map(e=>({mode:e.mode,seed:e.seed,scores:{...CREATIVE_RUBRIC},total:100,notes:'synthetic fixture'}))};
+  const rubric={sourceCommit:source.commit,flagships:entries.map(e=>({mode:e.mode,seed:e.seed,scores:{...CREATIVE_RUBRIC},audioReview:'LISTENED',total:100,notes:'synthetic fixture'}))};
   write('code_review','creative-rubric.json',rubric);
-  return { root, entries, source, write, run, comparisons, rubric };
+  return { root, entries, source, write, run, comparisons, recent, rubric };
 }
 
 test('complete evidence contract remains pending independent review', t => {
@@ -179,4 +187,65 @@ test('viewer cues use actual reinforcement count and shield events',()=>{
   assert.equal(hud.currentMoment(state).text,'FACTORY UNLOCKED!');
   state.mode='split_vs_shield';state.events[0].type='shield_block';
   assert.equal(hud.currentMoment(state).text,'SHIELD BLOCK!');
+});
+
+test('recent baseline evidence and vulnerability counts are checked',t=>{
+  const f=fixture(t);
+  fs.unlinkSync(path.join(f.root,'before_after',f.recent[0].comparisonFile));
+  assert.throws(()=>validateReleaseEvidence(f.root,f.entries,f.source),/missing\/empty/);
+  f.write('before_after',f.recent[0].comparisonFile,'synthetic recent comparison');
+  const check=f.run.checks.find(c=>c.id==='dependency-audit');
+  check.sha256=f.write('test_results',check.log,{metadata:{vulnerabilities:{info:0,low:0,moderate:0,high:1,critical:0,total:1}}});
+  f.write('test_results','native-verification.json',f.run);
+  assert.throws(()=>validateReleaseEvidence(f.root,f.entries,f.source),/dependency audit reports/);
+});
+test('unlistened audio is explicitly unscored',t=>{
+  const f=fixture(t),r=f.rubric.flagships[0];
+  r.audioReview='NOT_LISTENED';
+  f.write('code_review','creative-rubric.json',f.rubric);
+  assert.throws(()=>validateReleaseEvidence(f.root,f.entries,f.source),/unlistened audio/);
+  r.scores.sound=null;r.total=null;r.visualSubtotal=92;
+  f.write('code_review','creative-rubric.json',f.rubric);
+  assert.equal(validateReleaseEvidence(f.root,f.entries,f.source).manualReviewRequired,true);
+});
+test('configured comeback threshold and survival final arena are truthful',()=>{
+  const state={scoringVersion:2,concept:{rules:{comebackThreshold:.35}},winCondition:'most_laps'};
+  assert.equal(hud.comebackRule(state),'35% BEHIND UNLOCKS CLONES · MOST LAPS');
+  state.concept.rules.comebackThreshold=.5;
+  assert.ok(hud.comebackRule(state).startsWith('50%'));
+  const survival={arena:{leftX:0,rightX:900,topY:0,bottomY:1400},winCondition:'last_standing',
+    simTime:5,balls:[{x:50,y:50,radius:10}]};
+  const focus=CameraDirector.marbleLayout(survival,1080,1920,{zoom:1.15});
+  assert.ok(focus.focus);
+  survival.isFinished=true;
+  const end=CameraDirector.marbleLayout(survival,1080,1920,{zoom:1.15});
+  assert.equal(end.focus,false);
+  assert.deepEqual(CameraDirector.smoothMarbleFocus(focus,end,survival,1/60),end);
+});
+test('portable evidence names exclude paths and Windows device names',()=>{
+  for(const name of ['../escape','a/b','a\\b','CON','NUL.txt','LPT1.log','ending.','space name'])
+    assert.equal(portableName(name),false);
+  assert.equal(portableName('valid-file_01.json'),true);
+});
+
+test('gate congestion compression protects real events, score changes and ending',()=>{
+  const {gatePacingZones}=require('../core/production/editorial-engine');
+  const trace=Array.from({length:9},(_,i)=>({time:8+i*.5,active:22,stalled:14,
+    teams:[{id:'left',score:i>=6?5:4},{id:'right',score:3}]}));
+  const events=[{type:'near_miss',time:8.5},{type:'gate',time:10.5},{type:'finish',time:12}];
+  const zones=gatePacingZones(trace,events);
+  assert.ok(zones.length>0);
+  for(const z of zones){
+    assert.equal(z.recommendedSpeed,1.4);
+    assert.ok(z.endTime<=10.75);
+    for(const e of events)assert.ok(z.endTime<=e.time-.2+1e-6||z.startTime>=e.time+.3-1e-6);
+  }
+  assert.deepEqual(gatePacingZones(trace.map(s=>({...s,stalled:3})),events),[]);
+  assert.deepEqual(gatePacingZones([],events),[]);
+});
+
+test('frame count requires completed FFmpeg progress and ignores partial output',()=>{
+  assert.equal(MediaValidator.parseProgressFrames('frame=12\nprogress=continue\nframe=976\nprogress=end\n'),976);
+  assert.equal(MediaValidator.parseProgressFrames('frame=12\nprogress=continue\n'),null);
+  assert.equal(MediaValidator.parseProgressFrames('progress=end\n'),null);
 });

@@ -565,7 +565,7 @@ ${(meta.tags || []).join(', ')}`;
             const text = await resp.text();
             rows = text.split(/\r?\n/).filter(Boolean).map(line => {
               try { return JSON.parse(line); } catch (e) { return null; }
-            }).filter(Boolean);
+            }).filter(row=>row && typeof row==='object' && !Array.isArray(row));
           }
         } catch (e) {
           console.warn('Could not fetch history.jsonl:', e);
@@ -609,13 +609,9 @@ ${(meta.tags || []).join(', ')}`;
         tbody.innerHTML = '';
         rows.slice(-10).reverse().forEach((r, idx) => {
           const tr = document.createElement('tr');
-          tr.innerHTML = `
-            <td>${rows.length - idx}</td>
-            <td>${(r.title || r.id || '—').slice(0, 34)}</td>
-            <td>${r.game || r.mode || 'multi_race'}</td>
-            <td>${r.watchScore != null ? r.watchScore : '—'}</td>
-            <td>${r.durationSeconds != null ? r.durationSeconds + 's' : '—'}</td>
-          `;
+          const cells=[rows.length-idx,String(r.title||r.id||'—').slice(0,34),
+            r.game||r.mode||'multi_race',r.watchScore??'—',r.durationSeconds!=null?r.durationSeconds+'s':'—'];
+          for(const value of cells){const td=document.createElement('td');td.textContent=String(value);tr.appendChild(td);}
           tbody.appendChild(tr);
         });
         if (!rows.length) {
