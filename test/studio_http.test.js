@@ -9,7 +9,10 @@ const {createStudioServer,listenLocal,requestPath}=require('../scripts/lib/studi
 test('local studio serves only declared assets and survives malformed requests',async t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'studio-http-'));
   fs.mkdirSync(path.join(root,'core'));
-  fs.writeFileSync(path.join(root,'index.html'),'<script src="core/public.js"></script>');
+  fs.mkdirSync(path.join(root,'src'));
+  fs.writeFileSync(path.join(root,'src/game_manager.js'),'window.GameManager={};');
+  fs.writeFileSync(path.join(root,'src/private.js'),'private');
+  fs.writeFileSync(path.join(root,'index.html'),'<script src="core/public.js"></script><script src="src/game_manager.js"></script>');
   fs.writeFileSync(path.join(root,'core/public.js'),'window.ready=true;');
   fs.writeFileSync(path.join(root,'.env'),'secret');
   fs.writeFileSync(path.join(root,'core/private.js'),'private');
@@ -27,6 +30,8 @@ test('local studio serves only declared assets and survives malformed requests',
   assert.equal((await request('/core/public.js','HEAD')).body,'');
   assert.equal((await request('/.env')).status,404);
   assert.equal((await request('/core/private.js')).status,404);
+  assert.equal((await request('/src/game_manager.js')).status,200);
+  assert.equal((await request('/src/private.js')).status,404);
   assert.equal((await request('/%ZZ')).status,400);
   assert.equal((await request('/core/%2e%2e/.env')).status,400);
   assert.equal((await request('/core%5cpublic.js')).status,400);
