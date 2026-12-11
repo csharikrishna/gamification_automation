@@ -48,8 +48,8 @@ function renderMusicBed({bus,sampleRate,duck,duration,style,seed=0,tensionAt,fin
     let pad=0;
     for(let j=0;j<3;j++){
       const a=Math.sin(TAU*chord[j]*t)+.16*Math.sin(TAU*chord[j]*2*t);
-      const b=Math.sin(TAU*prev[j]*t)+.16*Math.sin(TAU*prev[j]*2*t);
-      pad+=a*blend+b*(1-blend);
+      if(blend>=1)pad+=a;
+      else {const b=Math.sin(TAU*prev[j]*t)+.16*Math.sin(TAU*prev[j]*2*t);pad+=a*blend+b*(1-blend);}
     }
     const kick=finished?0:Math.sin(TAU*(55+34*Math.exp(-beat/.028))*beat)*Math.exp(-beat/.085);
     const hatPhase=(phase+.5)%1,hatTime=hatPhase*60/p.bpm;
@@ -62,7 +62,7 @@ function renderMusicBed({bus,sampleRate,duck,duration,style,seed=0,tensionAt,fin
     const level=duck[s]*gain*envelope;
     const v=(pad*p.pad*tail+kick*p.kick*tension+hat*p.hat+arp*p.arp*tension)*level;
     bus.dryL[s]+=v;bus.dryR[s]+=v;
-    bus.sendL[s]+=pad*.0035*level*tail;bus.sendR[s]+=pad*.0035*level*tail;
+    if(bus.sendL&&bus.sendR){bus.sendL[s]+=pad*.0035*level*tail;bus.sendR[s]+=pad*.0035*level*tail;}
   }
 }
 module.exports={STYLES,PROFILES,selectMusicStyle,renderMusicBed};
