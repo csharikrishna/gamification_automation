@@ -24,8 +24,8 @@ class MediaValidator {
     }
 
     try {
-      const res = spawnSync('ffmpeg', ['-v', 'error', '-i', filePath, '-f', 'null', '-'], { encoding: 'utf8' });
-      if (res.status !== 0 || (res.stderr && res.stderr.trim().length > 0)) {
+      const res = spawnSync('ffmpeg', ['-nostdin','-xerror','-v', 'error', '-i', filePath, '-f', 'null', '-'], { encoding: 'utf8',timeout:300000,maxBuffer:8*1024*1024 });
+      if (res.error || res.status !== 0 || (res.stderr && res.stderr.trim().length > 0)) {
         return {
           decodable: false,
           error: `FFmpeg decode failed: ${res.stderr || `exit code ${res.status}`}`
@@ -79,17 +79,28 @@ class MediaValidator {
     return this.scanVisualDiagnostics(filePath, { motion: true, videoDuration }).lowMotionScan;
   }
 
+  static parseProgressFrames(output) {
+    const lines=String(output||'').trim().split(/\r?\n/);
+    if(lines.at(-1)!=='progress=end')return null;
+    const values=lines.filter(l=>/^frame=\s*\d+$/.test(l));
+    return values.length?Number(values.at(-1).split('=')[1]):null;
+  }
+
   // Both detectors are pass-through filters. Share one decode when both are requested.
-  static scanVisualDiagnostics(filePath, { black = false, motion = false, videoDuration } = {}) {
+  static scanVisualDiagnostics(filePath, { black = false, motion = false, videoDuration, fps } = {}) {
     if (!black && !motion) return { blackFrameScan: null, lowMotionScan: null };
     const filters = [];
     if (black) filters.push('blackdetect=d=0:pix_th=0.025:pic_th=0.98');
     if (motion) filters.push('freezedetect=n=-50dB:d=0.7');
-    const res = spawnSync('ffmpeg', ['-hide_banner', '-nostats', '-loglevel', 'info', '-i', filePath,
-      '-map', '0:v:0', '-an', '-vf', filters.join(','), '-f', 'null', '-'],
+    const res = spawnSync('ffmpeg', ['-hide_banner','-nostdin','-xerror', '-nostats', '-loglevel', 'info', '-i', filePath,
+      '-map', '0:v:0', '-an', '-vf', filters.join(','), '-progress','pipe:1','-f', 'null', '-'],
       { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, timeout: 180000 });
     if (res.status !== 0 || res.error) throw new Error('Visual diagnostics scan failed: ' + (res.error?.message || res.stderr || res.status));
+    const exactFrameCount=this.parseProgressFrames(res.stdout);
+    if(!Number.isInteger(exactFrameCount)||exactFrameCount<1)throw new Error('Visual diagnostics missing completed frame count');
+    if(!Number.isFinite(videoDuration)&&Number.isFinite(fps)&&fps>0)videoDuration=exactFrameCount/fps;
     return {
+      exactFrameCount,
       blackFrameScan: black ? { verified: true, intervals: this.parseBlackIntervals(res.stderr),
         pixelThreshold: 0.025, pictureThreshold: 0.98 } : null,
       lowMotionScan: motion ? { verified: true, intervals: this.parseLowMotionIntervals(res.stderr, videoDuration),
@@ -98,7 +109,7 @@ class MediaValidator {
   }
 
   // Inspects FFmpeg container metadata, streams, exact decoded frames, and loudness
-  static inspectMedia(filePath) {
+  static inspectMedia(filePath,{black=false,motion=false}={}) {
     if (!fs.existsSync(filePath)) {
       throw new Error(`Cannot inspect non-existent media: ${filePath}`);
     }
@@ -111,7 +122,7 @@ class MediaValidator {
         '-show_format',
         '-show_streams',
         filePath
-      ], { encoding: 'utf8' });
+      ], { encoding: 'utf8',timeout:30000,maxBuffer:8*1024*1024 });
       if (probeRes.status === 0 && probeRes.stdout) {
         ffprobeJson = JSON.parse(probeRes.stdout);
       }
@@ -162,7 +173,7 @@ class MediaValidator {
       }
     } else {
       // 1. Stream & container metadata inspection via FFmpeg
-      const res = spawnSync('ffmpeg', ['-i', filePath], { encoding: 'utf8' });
+      const res = spawnSync('ffmpeg', ['-nostdin','-i', filePath], { encoding: 'utf8',timeout:30000,maxBuffer:8*1024*1024 });
       const text = (res.stderr || '') + (res.stdout || '');
 
       const durMatch = text.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
@@ -200,25 +211,21 @@ class MediaValidator {
       containerFormat = formatMatch ? formatMatch[1].trim() : 'mp4';
     }
 
-    // 2. Exact decoded frame count via FULL DECODE to null sink (NO STREAM-COPY)
-    // Full decoding guarantees every frame packet is decompressed and verified against bitstream corruption
-    let exactFrameCount = null;
-    let fullDecodeVerified = false;
-    try {
-      const frameCountRes = spawnSync(
-        'ffmpeg',
-        ['-i', filePath, '-map', '0:v:0', '-f', 'null', '-'],
-        { encoding: 'utf8' }
-      );
-      if (frameCountRes.status === 0) {
-        fullDecodeVerified = true;
+    // A strict visual scan already decodes all video frames; count those same frames.
+    // The separate full bitstream verification still checks video and audio corruption.
+    let exactFrameCount=null,fullDecodeVerified=false,visual=null;
+    if(black||motion){
+      visual=this.scanVisualDiagnostics(filePath,{black,motion,fps});
+      exactFrameCount=visual.exactFrameCount;fullDecodeVerified=true;
+    }else{
+      const counted=spawnSync('ffmpeg',['-nostdin','-xerror','-v','error','-nostats','-i',filePath,
+        '-map','0:v:0','-an','-progress','pipe:1','-f','null','-'],
+        {encoding:'utf8',timeout:300000,maxBuffer:8*1024*1024});
+      if(counted.status===0&&!counted.error){
+        exactFrameCount=this.parseProgressFrames(counted.stdout);
+        fullDecodeVerified=Number.isInteger(exactFrameCount)&&exactFrameCount>0;
       }
-      const frameText = (frameCountRes.stderr || '') + (frameCountRes.stdout || '');
-      const allMatches = [...frameText.matchAll(/frame=\s*(\d+)/gi)];
-      if (allMatches.length > 0) {
-        exactFrameCount = parseInt(allMatches[allMatches.length - 1][1], 10);
-      }
-    } catch (e) {}
+    }
 
     // 3. Measure Integrated Loudness (EBU R128)
     let loudnessLufs = null;
@@ -227,13 +234,13 @@ class MediaValidator {
     try {
       const loudRes = spawnSync(
         'ffmpeg',
-        ['-i', filePath, '-filter:a', 'ebur128=peak=true:framelog=verbose', '-f', 'null', '-'],
-        { encoding: 'utf8' }
+        ['-nostdin','-nostats','-i', filePath, '-map','0:a:0','-vn','-af', 'ebur128=peak=true:framelog=verbose', '-f', 'null', '-'],
+        { encoding: 'utf8',timeout:180000,maxBuffer:8*1024*1024 }
       );
       const loudMatch = (loudRes.stderr || '').match(/Integrated loudness:\s+I:\s+([-0-9.]+)\s+LUFS/i);
       const peakMatch = (loudRes.stderr || '').match(/True peak:\s+Peak:\s+([-0-9.]+)\s+dBFS/i);
-      if (peakMatch) truePeakDbtp = Number(peakMatch[1]);
-      if (loudMatch && loudRes.status === 0) {
+      if (peakMatch && loudRes.status===0 && !loudRes.error) truePeakDbtp = Number(peakMatch[1]);
+      if (loudMatch && loudRes.status === 0 && !loudRes.error) {
         loudnessLufs = parseFloat(loudMatch[1]);
         loudnessStatus = 'MEASURED';
       }
@@ -247,6 +254,7 @@ class MediaValidator {
       fps,
       exactFrameCount,
       fullDecodeVerified,
+      ...(visual?{blackFrameScan:visual.blackFrameScan,lowMotionScan:visual.lowMotionScan}:{}),
       containerFormat,
       timeBase,
       streamStartTime,
@@ -276,7 +284,8 @@ class MediaValidator {
       throw new Error(`Media validation failed: Corrupted bitstream: ${bitstream.error}`);
     }
 
-    const info = this.inspectMedia(filePath);
+    const info = this.inspectMedia(filePath,{black:!!expected.rejectBlackFrames,motion:!!expected.scanLowMotion});
+    if(!info.fullDecodeVerified)throw new Error('Media validation failed: incomplete decoded frame count');
 
     // Strict Frame Rate Verification (Never defaulted)
     if (info.fps === null) {
@@ -357,9 +366,7 @@ class MediaValidator {
     if (expected.requireTruePeak && (!Number.isFinite(info.truePeakDbtp) || info.truePeakDbtp > -1)) {
       throw new Error('Media validation failed: missing true peak or peak above -1 dBTP');
     }
-    const { blackFrameScan, lowMotionScan } = this.scanVisualDiagnostics(filePath, {
-      black: !!expected.rejectBlackFrames, motion: !!expected.scanLowMotion, videoDuration: info.exactFrameCount / info.fps
-    });
+    const {blackFrameScan,lowMotionScan}=info;
     if (blackFrameScan?.intervals.length) throw new Error('Unexpected black frames: '+JSON.stringify(blackFrameScan.intervals));
     const sha256 = await this.calculateSha256(filePath);
 
