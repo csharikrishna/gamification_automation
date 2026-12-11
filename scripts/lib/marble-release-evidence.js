@@ -40,7 +40,18 @@ function validateCreativeReview(review, entries, source) {
 }
 const V5_REVISION = '28ed20160eb922357102ddb4c48f811cf90693cc';
 const need = (value, message) => { if (!value) throw new Error('Release evidence: ' + message); };
-const sha256 = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+function sha256(file) {
+  const hash=crypto.createHash('sha256'), buffer=Buffer.allocUnsafe(1024*1024);
+  const fd=fs.openSync(file,'r');
+  try { let n; while((n=fs.readSync(fd,buffer,0,buffer.length,null))>0) hash.update(buffer.subarray(0,n)); }
+  finally {fs.closeSync(fd);}
+  return hash.digest('hex');
+}
+function portableName(name) {
+  return typeof name==='string' && /^[A-Za-z0-9_.-]+$/.test(name) &&
+    name!=='.' && name!=='..' && !name.endsWith('.') &&
+    !/^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)/i.test(name);
+}
 function artifact(root, dir, name) {
   need(typeof name === 'string' && name === path.basename(name) && !/[\\/]/.test(name) && name !== '.' && name !== '..', 'unsafe artifact name');
   const file = path.join(root, dir, name);
@@ -99,4 +110,4 @@ function validateReleaseEvidence(root, entries, source) {
   // These reports still need independent semantic review. Presence is not proof.
   return { status: 'EVIDENCE_PRESENT_PENDING_INDEPENDENT_REVIEW', nativeChecks: CHECKS.length, flagshipComparisons: FLAGSHIPS.length, manualReviewRequired: true };
 }
-module.exports = { CHECKS, FLAGSHIPS, V5_REVISION, CREATIVE_RUBRIC, validateCreativeReview, validateReleaseEvidence, sha256 };
+module.exports = { CHECKS, FLAGSHIPS, V5_REVISION, CREATIVE_RUBRIC, validateCreativeReview, validateReleaseEvidence, sha256, portableName };
