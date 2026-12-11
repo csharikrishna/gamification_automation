@@ -15,17 +15,44 @@ const COLUMNS = [
   ['id', e => e.id],
   ['suggested_post_at', e => e.suggestedPostAt],
   ['video_file', e => e.files.video],
+  ['metadata_file', e => e.files.metadata],
+  ['cover_file', e => e.files.cover],
   ['video_drive_id', e => (e.drive && e.drive.videoId) || ''],
   ['kit_drive_id', e => (e.drive && e.drive.metadataId) || ''],
   ['cover_drive_id', e => (e.drive && e.drive.coverId) || ''],
   ['youtube_title', e => e.kit.youtube.title],
   ['youtube_description', e => e.kit.youtube.description],
   ['youtube_tags', e => e.kit.youtube.tags.join(', ')],
+  ['youtube_hashtags', e => (e.kit.youtube.hashtags||[]).join(' ')],
   ['pinned_comment', e => e.kit.youtube.pinnedComment],
   ['instagram_caption', e => e.kit.instagram.caption],
   ['instagram_first_comment', e => e.kit.instagram.firstComment],
+  ['instagram_hashtags', e => (e.kit.instagram.hashtags||[]).join(' ')],
+  ['on_screen_hook', e => e.kit.hook],
+  ['caption_style', e => e.kit.publishing?.captionStyle],
+  ['metadata_source', e => e.kit.metadataSource],
+  ['trend_status', e => e.kit.publishing?.trendStatus||'not_verified'],
+  ['trend_observed_at_utc', e => e.kit.publishing?.trendObservedAt],
+  ['trend_region', e => e.kit.publishing?.trendRegion],
+  ['trend_source', e => e.kit.publishing?.trendSource],
+  ['trend_evidence_urls', e => (e.kit.publishing?.trendEvidence||[]).flatMap(t=>t.videoIds.map(id=>t.tag+': https://www.youtube.com/watch?v='+id)).join(' ; ')],
   ['teams', e => `${e.kit.teams.left} vs ${e.kit.teams.right}`],
   ['watch_score', e => e.kit.watchScore],
+  ['attention_score_method', e => e.kit.attention?.method||'legacy_heuristic'],
+  ['first_payoff_s', e => e.kit.attention?.firstPayoffSeconds],
+  ['longest_action_gap_s', e => e.kit.attention?.longestGapSeconds],
+  ['lead_changes', e => e.kit.attention?.leadChanges],
+  ['margin_ratio', e => e.kit.attention?.marginRatio],
+  ['actual_metrics_status', e => e.kit.attention?.actualRetention?'measured':'not_measured'],
+  ['actual_stayed_to_watch_pct', e => e.kit.attention?.actualRetention?.stayedToWatch],
+  ['actual_avg_view_duration_s', e => e.kit.attention?.actualRetention?.avgViewDurationSec],
+  ['actual_avg_percentage_viewed', e => e.kit.attention?.actualRetention?.avgPercentageViewed],
+  ['actual_views', e => e.kit.attention?.actualRetention?.views],
+  ['music_style', e => e.kit.audio?.style],
+  ['music_policy', e => e.kit.audio?.musicPolicy],
+  ['music_source', e => e.kit.audio?.source],
+  ['integrated_lufs', e => e.kit.audio?.integratedLufs],
+  ['true_peak_dbtp', e => e.kit.audio?.truePeakDbtp],
   ['real_people', e => (e.kit.realPeople ? 'yes' : 'no')],
   ['duration_s', e => e.kit.durationSeconds],
   ['winner_spoiler', e => e.kit.result.winner]
@@ -91,24 +118,29 @@ class BatchIndex {
     fs.renameSync(tmp, this.file);
   }
 
-  toCsv() {
-    const rows = [COLUMNS.map(([h]) => h).join(',')];
-    for (const e of this.data.entries) rows.push(COLUMNS.map(([, f]) => csvCell(f(e))).join(','));
-    return '﻿' + rows.join('\r\n') + '\r\n';      // BOM so Excel/Sheets read emoji and Hindi correctly
-  }
-
-  // Writes index.csv + index.json into dir; returns their paths
-  exportTo(dir) {
-    fs.mkdirSync(dir, { recursive: true });
-    const csv = path.join(dir, `${this.name}_index.csv`);
-    const json = path.join(dir, `${this.name}_index.json`);
-    fs.writeFileSync(csv, this.toCsv());
-    fs.writeFileSync(json, JSON.stringify({
-      batch: this.name, videos: this.count, updatedAt: new Date().toISOString(),
-      entries: this.data.entries.map(e => ({ order: e.order, id: e.id, suggestedPostAt: e.suggestedPostAt, files: e.files, drive: e.drive, youtube: e.kit.youtube, instagram: e.kit.instagram, teams: e.kit.teams, series: e.kit.series, watchScore: e.kit.watchScore, realPeople: e.kit.realPeople, durationSeconds: e.kit.durationSeconds, result: e.kit.result }))
-    }, null, 2));
-    return { csv, json };
-  }
+  toCsv() { return entriesCsv(this.data.entries); }
+  exportTo(dir,name=this.name) { return exportPublishingEntries(dir,name,this.data.entries); }
+}
+function entriesCsv(entries){
+  const rows=[COLUMNS.map(([h])=>h).join(',')];
+  for(const e of entries)rows.push(COLUMNS.map(([,f])=>csvCell(f(e))).join(','));
+  return '\uFEFF'+rows.join('\r\n')+'\r\n';
+}
+function atomicWrite(file,data){
+  const tmp=file+'.'+process.pid+'.tmp';
+  try{fs.writeFileSync(tmp,data);fs.renameSync(tmp,file);}
+  finally{if(fs.existsSync(tmp))fs.unlinkSync(tmp);}
+}
+function exportPublishingEntries(dir,name,entries){
+  validateBatchName(name);fs.mkdirSync(dir,{recursive:true});
+  const csv=path.join(dir,name+'_index.csv'),json=path.join(dir,name+'_index.json');
+  atomicWrite(csv,entriesCsv(entries));
+  atomicWrite(json,JSON.stringify({batch:name,videos:entries.length,updatedAt:new Date().toISOString(),
+    entries:entries.map(e=>({order:e.order,id:e.id,suggestedPostAt:e.suggestedPostAt||null,files:e.files,drive:e.drive,
+      youtube:e.kit.youtube,instagram:e.kit.instagram,teams:e.kit.teams,series:e.kit.series,watchScore:e.kit.watchScore,
+      realPeople:e.kit.realPeople,durationSeconds:e.kit.durationSeconds,result:e.kit.result,hook:e.kit.hook,
+      attention:e.kit.attention,publishing:e.kit.publishing,metadataSource:e.kit.metadataSource,audio:e.kit.audio}))},null,2));
+  return {csv,json};
 }
 
-module.exports = { BatchIndex, suggestedSlot, slotTimes, validateBatchName };
+module.exports = { BatchIndex, suggestedSlot, slotTimes, validateBatchName, exportPublishingEntries, entriesCsv };
