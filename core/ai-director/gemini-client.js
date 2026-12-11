@@ -38,6 +38,7 @@ class GeminiClient {
     this.model = options.model || process.env.GEMINI_MODEL || DEFAULT_MODEL;
     this.request = options.request || httpsJson;
     this.beforeGenerate=options.beforeGenerate;
+    this.allowedModels=options.allowedModels?new Set(options.allowedModels):null;
     this.timeoutMs = options.timeoutMs || 90000;
     this.log = options.log || (() => {});
     this._modelChecked = false;
@@ -67,8 +68,12 @@ class GeminiClient {
     if(res.status!==200)throw Object.assign(new Error('Gemini model discovery HTTP '+res.status),{status:res.status,headers:res.headers});
     this._names = ((res.json && res.json.models) || [])
       .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
-      .map(m => m.name.replace(/^models\//, ''));
-    if (!this._names.length) {this._modelChecked=true;return this.model;}
+      .map(m => m.name.replace(/^models\//, ''))
+      .filter(n=>!this.allowedModels||this.allowedModels.has(n));
+    if (!this._names.length) {
+      if(this.allowedModels)throw Object.assign(new Error('No configured Gemini model is available'),{fatal:true});
+      this._modelChecked=true;return this.model;
+    }
     const newest = GeminiClient.rankFlash(this._names)[0];
     if (!this.pinned && newest && newest !== this.model) {
       this.model = newest;
@@ -104,6 +109,7 @@ class GeminiClient {
     if (!this.apiKey) throw Object.assign(new Error('GEMINI_API_KEY not set'), { fatal: true });
     if(Date.now()<this._quotaUntil)throw Object.assign(new Error('Gemini quota cooldown active'),{status:429});
     const model = await this._resolveModel();
+    if(this.allowedModels&&!this.allowedModels.has(model))throw Object.assign(new Error('Gemini model is outside configured allowlist'),{fatal:true});
     const generationConfig = { temperature, maxOutputTokens, responseMimeType: 'application/json' };
     if (schema) generationConfig.responseSchema = schema;
     // Gemini 3 models think before answering; "low" is much faster and plenty for writing ideas.
