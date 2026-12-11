@@ -45,7 +45,7 @@
     "produce": "node scripts/production-worker.js",
     "produce:local": "node scripts/production-worker.js --no-upload",
     "drive:auth": "node scripts/drive-auth.js",
-    "test:production": "node test/production_automation.test.js && node test/batch_publishing.test.js && node --test test/production_closure.test.js",
+    "test:production": "node test/production_automation.test.js && node test/batch_publishing.test.js && node --test test/production_closure.test.js && node --test test/creative_memory.test.js",
     "produce:plan": "node scripts/production-worker.js --plan-only 3 --no-upload",
     "docker:build": "docker build -t burstpoint-factory:latest .",
     "docker:up": "docker compose up -d --build",
@@ -69,7 +69,9 @@
     "verify:marble-lab-release": "node scripts/verify-marble-lab-release.js",
     "compare:marble-lab": "node scripts/compare-marble-lab.js",
     "audit:dependencies": "npm audit --audit-level=high --json",
-    "batch:marble-lab": "node scripts/batch-marble-lab.js"
+    "batch:marble-lab": "node scripts/batch-marble-lab.js",
+    "ideas:status": "node scripts/creative-memory.js",
+    "ideas:backup": "node scripts/creative-memory.js --backup"
   },
   "keywords": [
     "ai-director",
