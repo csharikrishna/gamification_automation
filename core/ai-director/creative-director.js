@@ -42,7 +42,7 @@ function localIdea(seed,preferredCategory){
   if(rng()<.7)right.name=race.teamName(pick(rng,modifiers)+' '+right.name.replace(/ (ARMY|MOB|SWARM|FLEET|PACK|SQUAD|GANG|CLOUD|CREW)$/,''));
   if(left.name===right.name)right.name=race.teamName('SWARM '+right.name);
   return {left,right,category:family.category,audience:'global',realPeople:false,
-    title:a+' VS '+b,source:'procedural'};
+    title:pick(rng,['CAN','VS','PICK','WHO WINS']),source:'procedural'};
 }
 function strictIdea(raw,source){
   if(!raw||typeof raw!=='object'||!['left','right'].every(side=>{
@@ -60,9 +60,13 @@ function strictIdea(raw,source){
   const a=raw.left.startBalls,b=raw.right.startBalls;
   const left=race.teamName(raw.left.name),right=race.teamName(raw.right.name);
   if(left.length<2||right.length<2||left===right)return null;
-  const canonicalTitle=a===b?left+' VS '+right+'?':a+' '+left+' VS '+b+' '+right+'?';
-  const title=canonicalTitle.length<=race.TITLE_MAX?canonicalTitle:
-    a+' VS '+b+': '+left.slice(0,13)+' OR '+right.slice(0,13)+'?';
+  const hook=String(raw.title||'').toUpperCase();
+  const A=a+' '+left,B=b+' '+right;
+  const renderTitle=(x,y)=>hook.startsWith('CAN')?'CAN '+x+' BEAT '+y+'?':
+    hook.startsWith('PICK')?'PICK: '+x+' OR '+y+'?':
+    hook.includes('WHO WINS')?x+' VS '+y+'?':x+' VS '+y;
+  const full=renderTitle(A,B);
+  const title=full.length<=race.TITLE_MAX?full:renderTitle(a+' '+left.slice(0,11).trim(),b+' '+right.slice(0,11).trim());
   const generated={...raw,left:{...raw.left,name:left},right:{...raw.right,name:right},
     title,youtubeTitle:title,description:'Pick your side: '+a+' '+left+' or '+b+' '+right+'? Watch the simulated race.',
     hashtags:['marblerace','physics','satisfying','shorts'],pinnedComment:'Which side did you pick before the first gate?'};
