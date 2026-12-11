@@ -69,6 +69,11 @@ function strictIdea(raw,source){
   return source==='manual'?raw:generated;
 }
 function budgetedClient(client,memory){
+  const configured=String(process.env.GEMINI_ALLOWED_MODELS||process.env.GEMINI_MODEL||'').split(',').map(s=>s.trim()).filter(Boolean);
+  if(configured.length){
+    if(!configured.every(s=>/^gemini-[a-zA-Z0-9.-]+$/.test(s)))throw new Error('Invalid GEMINI_ALLOWED_MODELS');
+    client.allowedModels=new Set(configured);
+  }
   const old=client.beforeGenerate;
   client.beforeGenerate=()=>{if(old)old();if(!memory.reserveApiRequest(dailyBudget()))throw Object.assign(new Error('Local Gemini daily request budget reached'),{budget:true});};
   return client;
