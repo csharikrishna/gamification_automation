@@ -103,6 +103,7 @@ function detectNvenc() {
 }
 
 async function renderVideo(options = {}) {
+  const productionStarted=Date.now();
   let config = null;
 
   const stages = [];
@@ -147,6 +148,7 @@ async function renderVideo(options = {}) {
   if (!fs.existsSync(outputDir)) fs.mkdirSync(outputDir, { recursive: true });
 
   const outputBaseName = config.id || `sim_${Date.now()}`;
+  if(!options.output && (typeof outputBaseName!=='string'||/[\\/\x00-\x1f]/.test(outputBaseName)||outputBaseName==='.'||outputBaseName==='..'))throw new Error('Unsafe default output name');
   const finalMp4Path = options.output
     ? path.resolve(options.output)
     : path.join(outputDir, `${outputBaseName}_1080x1920.mp4`);
@@ -428,7 +430,7 @@ async function renderVideo(options = {}) {
         frameTransport,
         stages,
         encoder: useNvenc ? 'h264_nvenc' : 'libx264',
-        totalProductionTimeSec: Number(renderTimeSec),
+        totalProductionTimeSec: (Date.now()-productionStarted)/1000,
         failureReason: null
       }
     };
