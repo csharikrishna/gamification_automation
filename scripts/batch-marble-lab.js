@@ -8,6 +8,11 @@ const {GeminiClient}=require('../core/ai-director/gemini-client');
 const {CreativeMemory,marbleIdentity}=require('../core/ai-director/creative-memory');
 const {budgetedClient,dailyBudget}=require('../core/ai-director/creative-director');
 const {randomUUID,randomInt}=require('node:crypto');
+const {publishingDirection,directionSchema,STYLES,TAGS}=require('../core/publishing/publishing-direction');
+const {loadTrendSnapshot}=require('../core/publishing/trend-evidence');
+const {buildMarblePostKit,postKitText}=require('../core/publishing/post-kit');
+const {exportPublishingEntries}=require('../core/publishing/batch-index');
+const {loadPolicy}=require('../core/ai-director/content-policy');
 const {sourceIdentity,hashJSON}=require('../games/marble-lab/production/render-evidence');
 const {qualifyCandidates}=require('../games/marble-lab/production/candidate-selector');
 const {sha256,portableName}=require('./lib/marble-release-evidence');
@@ -34,7 +39,7 @@ function directions(count,memory){
   const usage=new Map((memory?.categoryCounts('marble')||[]).map(x=>[x.category,x.n]));
   const modes=[...EXPERIENCES].sort((a,b)=>(usage.get(a)||0)-(usage.get(b)||0));
   return Array.from({length:count},(_,i)=>({experience:modes[i%modes.length],
-    hook:HOOKS[(i+Math.floor(i/modes.length))%HOOKS.length],goal:GOALS[i%GOALS.length]}));
+    hook:HOOKS[(i+Math.floor(i/modes.length))%HOOKS.length],goal:GOALS[i%GOALS.length],publishing:publishingDirection({},modes[i%modes.length],STYLES[i%STYLES.length])}));
 }
 function applyDirection(rows,value){
   if(!Array.isArray(value?.order)||value.order.length!==rows.length)return null;
@@ -42,19 +47,19 @@ function applyDirection(rows,value){
   for(const item of value.order){
     if(!Number.isInteger(item?.index)||item.index<0||item.index>=rows.length||seen.has(item.index)||!HOOKS.includes(item.hook))return null;
     if(item.goal!==undefined&&!GOALS.includes(item.goal))return null;
-    seen.add(item.index);out.push({...rows[item.index],hook:item.hook,goal:item.goal||rows[item.index].goal});
+    seen.add(item.index);out.push({...rows[item.index],hook:item.hook,goal:item.goal||rows[item.index].goal,publishing:publishingDirection(item,rows[item.index].experience,rows[item.index].publishing.captionStyle)});
   }
   return out;
 }
-async function planDirections(o,client,memory){
+async function planDirections(o,client,memory,trend=null){
   const base=directions(o.count,memory);
   if(!o.ai||!client?.available||(memory&&memory.apiRemaining(dailyBudget())===0))return {rows:base,source:'procedural',usage:null};
   try{
     const result=await client.generateJsonWithRetry(
       'Act as a playful physics Shorts creative director. Use a varied order of these existing formats. Return each index exactly once. Choose a hook style from '+HOOKS.join(', ')+
-      ' and an optional search preference from '+GOALS.join(', ')+'. An underdog_win is a preference for a genuinely simulated upset, not a command to change the result. Prefer unusual challenges and clear stakes. Do not supply winners, scores, physics or text. Recent ideas: '+JSON.stringify(memory?.recent('marble',20)||[])+' Formats: '+JSON.stringify(base.map((r,index)=>({index,...r}))),
+      ' and an optional search preference from '+GOALS.join(', ')+'. An underdog_win is a preference for a genuinely simulated upset, not a command to change the result. Prefer unusual challenges and clear stakes. Choose a captionStyle from '+STYLES.join(', ')+' and relevant hashtags from '+TAGS.join(', ')+'. Recent observed YouTube tags (not platform-wide trends): '+JSON.stringify(trend?.tags?.map(t=>t.tag)||[]) +'. Do not supply winners, scores, physics or unsupported claims. Recent ideas: '+JSON.stringify(memory?.recent('marble',20)||[])+' Formats: '+JSON.stringify(base.map((r,index)=>({index,...r}))),
       {temperature:.5,maxOutputTokens:4096,schema:{type:'OBJECT',properties:{order:{type:'ARRAY',items:{type:'OBJECT',
-        properties:{index:{type:'INTEGER'},hook:{type:'STRING',enum:HOOKS},goal:{type:'STRING',enum:GOALS}},required:['index','hook','goal']}}},required:['order']}},2);
+        properties:{index:{type:'INTEGER'},hook:{type:'STRING',enum:HOOKS},goal:{type:'STRING',enum:GOALS},...directionSchema()},required:['index','hook','goal','captionStyle','hashtags']}}},required:['order']}},2);
     const rows=applyDirection(base,result);
     if(rows)return {rows,source:'gemini',model:client.model,usage:client.usage};
   }catch(error){console.warn('Gemini direction unavailable; using deterministic order.');}
@@ -126,12 +131,13 @@ async function runBatch(o,deps={}){
   const lock=path.join(o.out,'.batch.lock');
   const fd=fs.openSync(lock,'wx');fs.writeSync(fd,String(process.pid));
   const file=path.join(o.out,'batch.json');
-  let browser=null,rendered=0,memory=null;
+  let browser=null,rendered=0,memory=null,trend=null;
   try{
     const {runMarbleLabRender,parseArgs:renderArgs}=deps.renderer||require('./render-marble-lab');
     const browserApi=deps.browserApi||require('../core/production/render-manager');
     const qualify=deps.qualify||qualifyCandidates;
     memory=new CreativeMemory(deps.dataDir);
+    const refreshTrend=deps.loadTrendSnapshot||loadTrendSnapshot;
     let state;
     if(fs.existsSync(file)){
       state=JSON.parse(fs.readFileSync(file,'utf8'));
@@ -144,11 +150,24 @@ async function runBatch(o,deps={}){
       if(o.seed===null)o={...o,seed:randomInt(0,0x100000000-o.count*o.candidates+1)};
       const settings={count:o.count,seed:o.seed,candidates:o.candidates,ai:o.ai};
       const client=deps.client||(o.ai?new GeminiClient():null);
-      const direction=await planDirections(o,client?budgetedClient(client,memory):null,memory);
+      trend=await refreshTrend({dataDir:deps.dataDir});
+      const direction=await planDirections(o,client?budgetedClient(client,memory):null,memory,trend);
       state={schemaVersion:2,batchId:randomUUID(),settings,source,direction:direction.source,model:direction.model||null,usage:direction.usage,
         jobs:direction.rows.map((r,i)=>({...r,index:i,firstSeed:o.seed+i*o.candidates,candidates:o.candidates,status:'pending'}))};
       save(file,state);
     }
+    const publishIndex=()=>exportPublishingEntries(o.out,'marble_batch',state.jobs.filter(j=>j.status==='completed'&&j.kit).map(j=>({
+      order:j.index+1,id:j.kit.id,files:{video:j.directory+'/'+j.video,metadata:j.directory+'/post-kit.json',cover:null},
+      drive:null,kit:j.kit})));
+    const writeKit=async(job,evidence)=>{
+      if(!job.kit){
+        trend=await refreshTrend({dataDir:deps.dataDir});
+        job.kit=buildMarblePostKit({id:state.batchId+'-'+(job.index+1),evidence,direction:job.publishing||{},trend,
+          metadataSource:state.direction==='gemini'?'gemini_directed':'procedural',policy:loadPolicy()});
+      }
+      save(path.join(o.out,job.directory,'post-kit.json'),job.kit);
+      fs.writeFileSync(path.join(o.out,job.directory,'post-kit.txt'),postKitText(job.kit));
+    };
     for(let i=0;i<state.jobs.length;i++){
       const job=state.jobs[i];
       if(job.index!==i||job.firstSeed!==o.seed+i*o.candidates||job.candidates!==o.candidates||
@@ -165,10 +184,11 @@ async function runBatch(o,deps={}){
       if(job.status==='completed'){
         if(typeof job.directory!=='string'||!new RegExp('^'+prefix+'-attempt-[1-9][0-9]*$').test(job.directory))throw new Error('Invalid job directory');
         verifyCompleted(o.out,job,source);
-        const actual=JSON.parse(fs.readFileSync(path.join(o.out,job.directory,job.evidence),'utf8')).conceptSpec;
+        const evidence=JSON.parse(fs.readFileSync(path.join(o.out,job.directory,job.evidence),'utf8'));
+        const actual=evidence.conceptSpec;
         const row=memory.byJob(jobKey);
         if(!row||hashJSON(row.payload)!==hashJSON(actual))throw new Error('Completed concept differs from durable claim');
-        completeMemory();continue;
+        completeMemory();await writeKit(job,evidence);save(file,state);publishIndex();continue;
       }
       const mode=job.experience==='factory_run'?'multiplication_vs_speed':job.experience;
       const experience=job.experience==='factory_run'?'factory_run':'arena';
@@ -202,7 +222,10 @@ async function runBatch(o,deps={}){
           break;
         }catch(error){/* retain the incomplete attempt for diagnosis; use a fresh directory */}
       }
-      if(recovered){save(file,state);completeMemory();continue;}
+      if(recovered){
+        const evidence=JSON.parse(fs.readFileSync(path.join(o.out,job.directory,job.evidence),'utf8'));
+        await writeKit(job,evidence);save(file,state);completeMemory();publishIndex();continue;
+      }
       if(!browser||!browser.connected||rendered>=6){
         await browserApi.closeRenderBrowser(browser);browser=await browserApi.createRenderBrowser();rendered=0;
       }
@@ -213,14 +236,17 @@ async function runBatch(o,deps={}){
         const result=await runMarbleLabRender({...base,seed:job.seed,out:path.join(o.out,job.directory),strictQuality:true,browser});
         job.video=path.basename(result.mp4Path);job.evidence=path.basename(result.evidencePath);job.sha256=result.validation.sha256;
         verifyCompleted(o.out,job,source);
-        const actual=JSON.parse(fs.readFileSync(result.evidencePath,'utf8')).conceptSpec;
+        const evidence=JSON.parse(fs.readFileSync(result.evidencePath,'utf8'));
+        const actual=evidence.conceptSpec;
         if(hashJSON(actual)!==hashJSON(claim.payload))throw new Error('Render differs from reserved creative concept');
-        job.status='completed';delete job.error;rendered++;save(file,state);completeMemory();
+        await writeKit(job,evidence);
+        job.status='completed';delete job.error;rendered++;save(file,state);completeMemory();publishIndex();
       }catch(error){
         job.status='failed';job.error=String(error.message||error).slice(0,500);save(file,state);
         await browserApi.closeRenderBrowser(browser);browser=null;rendered=0;
       }
     }
+    if(!o.planOnly)publishIndex();
     return state;
   }finally{
     try{if(browser)await (deps.browserApi||require('../core/production/render-manager')).closeRenderBrowser(browser);}
