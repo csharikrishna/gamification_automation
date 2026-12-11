@@ -129,3 +129,8 @@ see the **Lock** section of [its README](games/multiplying-ball-race/README.md#l
 ### Marble Lab V4 reactive machines
 
 Production render/qualification defaults to arena revision 4. See [V4 mechanical arena architecture, gameplay rules and qualification](docs/evolution/MARBLE_LAB_V4_REACTIVE_MACHINES.md). Use `--arena-revision 3` to reproduce V3 behavior.
+
+
+### Marble Lab refinement workflow
+
+Use `npm run qualify:marble-lab -- --mode comeback_machine --seed 5024 --count 15 --profile QUICK`, then `npm run render:marble-lab -- --mode comeback_machine --seed 5024 --profile QUICK --strict-quality` with a qualified seed. `npm run audit:components -- output/component-audit.json` inventories static component references without deleting code. See [V6 refinement audit](docs/evolution/MARBLE_LAB_V6_REFINEMENT.md).

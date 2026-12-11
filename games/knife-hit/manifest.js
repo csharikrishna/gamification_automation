@@ -17,6 +17,7 @@
       "export": "KnifeHitBurstGame"
     },
     "browserScripts": [
+      "rendering/game-art.js",
       "game-adapter.js"
     ],
     "defaultConfig": "configs/knife_target_sprint.json"

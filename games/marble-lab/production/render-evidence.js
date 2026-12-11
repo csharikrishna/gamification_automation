@@ -18,7 +18,7 @@ function isHexHash(value, length) {
 }
 
 function buildRenderEvidence({ identity, conceptSpec, adapterConfig, normalizedConfig, events, result, timeline,
-    qualityReport, validation, browserProof, fps, frameCount, theme, competitionTrace = [] }) {
+    qualityReport, validation, browserProof, fps, frameCount, theme, competitionTrace = [], presentation, musicPolicy, frameTransport, performance }) {
   if (!identity || !isHexHash(identity.commit, 40) || !isHexHash(identity.tree, 40) || typeof identity.dirty !== 'boolean') {
     throw new Error('Missing or invalid git source identity');
   }
@@ -85,6 +85,16 @@ function buildRenderEvidence({ identity, conceptSpec, adapterConfig, normalizedC
       throw new Error('Premature result caption');
     }
   }
+  if (presentation !== undefined) {
+    if(!['classic','cinematic'].includes(presentation)||!['off','subtle','full'].includes(musicPolicy)||
+       validation.blackFrameScan?.verified!==true||validation.blackFrameScan.intervals.length!==0||
+       !frameTransport?.finished||frameTransport.failed||frameTransport.acceptedCount!==frameCount)
+      throw new Error('Missing V5 presentation or frame-integrity evidence');
+    if(presentation==='cinematic'&&conceptSpec.rules?.arenaRevision===4&&prod.cinematicFrames!==frameCount)
+      throw new Error('Cinematic HUD was not applied to every frame');
+    if(conceptSpec.rules?.courseLayout&&(!prod.courseFrames||Object.keys(prod.courseStages||{}).length<3||
+       prod.maxCourseY-prod.minCourseY<1000))throw new Error('Incomplete scrolling course presentation');
+  }
   const materialDiagnostics = browserProof.materialDiagnostics || {
     materialDraws: prod.materialDraws,
     fallbackDraws: prod.fallbackDraws,
@@ -108,6 +118,8 @@ function buildRenderEvidence({ identity, conceptSpec, adapterConfig, normalizedC
     adapterConfig,
     normalizedConfig,
     theme,
+    ...(presentation !== undefined ? { presentation, musicPolicy, frameTransport, experience: conceptSpec.rules?.courseLayout || 'arena' } : {}),
+    ...(performance ? {performance} : {}),
     fps,
     dt: 1 / fps,
     frameCount,

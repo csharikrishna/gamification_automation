@@ -45,13 +45,14 @@
     const dx = t.x - x, dy = t.y - y;
     const dist = Math.hypot(dx, dy);
     ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     ctx.strokeStyle = palette.dark; ctx.lineWidth = r * 0.72;
     segment(ctx, x, y, t.x, t.y);
-    if (dist > 0.5) {
+    if (dist >= 4.0) {
       const ux = dx / dist, uy = dy / dist;
       const px = -uy, py = ux;
       const coils = 5;
-      const amp = r * 0.34;
+      const amp = Math.min(r * 0.30, dist * 0.40);
       ctx.beginPath();
       ctx.moveTo(x, y);
       for (let i = 1; i < coils * 2; i++) {
@@ -99,8 +100,17 @@
   }
   function drawPressFace(ctx, t, p) {
     const r = t.radius;
-    // Twin cloning chamber ports: output lights only when a real clone is created.
+    // A recessed chamber, guide rails and a ram driven only by an actual clone pulse.
     const lit = !t.locked && t.lastAction === 'clone' && t.pulse > 0.05;
+    const stroke = lit ? clamp(t.pulse, 0, 1) : 0;
+    rounded(ctx, -r * 0.56, -r * 0.44, r * 1.12, r * 0.88, r * 0.12);
+    ctx.fillStyle = p.dark; ctx.fill();
+    ctx.strokeStyle = p.mid; ctx.lineWidth = Math.max(1, r * 0.055); ctx.stroke();
+    ctx.strokeStyle = p.light; ctx.lineWidth = Math.max(1, r * 0.065);
+    for (const x of [-r * 0.49, r * 0.49]) segment(ctx, x, -r * 0.39, x, r * 0.39);
+    const ramY = -r * 0.37 + stroke * r * 0.18;
+    rounded(ctx, -r * 0.42, ramY, r * 0.84, r * 0.11, r * 0.04);
+    ctx.fillStyle = p.light; ctx.fill();
     for (const x of [-r * 0.28, r * 0.28]) {
       circle(ctx, x, 0, r * 0.26);
       ctx.fillStyle = !t.locked && (x < 0 || lit) ? p.accent : p.dark; ctx.fill();

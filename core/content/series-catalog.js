@@ -174,12 +174,12 @@
       premiseTemplates: [
         '{leftCount} {leftLabel}s split on impact while {rightCount} {rightLabel}s block hits with shields.',
         'Dividing marbles meet regenerating armor in a {duration}s clash.',
-        'Hits split {leftLabel}s into more marbles while {rightLabel}s defend with regenerating shields.'
+        'Collisions split {leftLabel}s while {rightLabel}s absorb hits with regenerating shields.'
       ],
       curiosityQuestions: [
-        'Can regenerating shields hold back endless splitting?',
+        'Can regenerating shields hold back rapid splitting?',
         'Do shields outlast exponential fragmentation?',
-        'Which wins: armor that refuses to break, or numbers that never stop?'
+        'Which wins: regenerating shields or splitting numbers?'
       ],
       firstFrameActions: [
         'Splitters drop into a dense peg grid while Shielded marbles lock down the center lane.',

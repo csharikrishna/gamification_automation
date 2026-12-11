@@ -25,7 +25,7 @@
     'likes'
   ];
 
-  const FACTOR_CANDIDATES = ['mode', 'series', 'hookStyle', 'durationProfile'];
+  const FACTOR_CANDIDATES = ['mode', 'series', 'hookStyle', 'durationProfile', 'experience', 'presentation', 'musicPolicy'];
 
   function computeMedian(values) {
     const nums = (values || []).filter(v => typeof v === 'number' && Number.isFinite(v)).sort((a, b) => a - b);
@@ -123,7 +123,8 @@
         } else if (rec.conceptId && historyById.has(rec.conceptId)) {
           matchedHistory = historyById.get(rec.conceptId);
           matchedBy = 'conceptId';
-        } else if (rec.seed && historyBySeed.has(Number(rec.seed))) {
+        } else if (rec.seed && historyBySeed.has(Number(rec.seed)) &&
+            (historyRecords || []).filter(h=>Number(h?.seed)===Number(rec.seed)).length===1) {
           matchedHistory = historyBySeed.get(Number(rec.seed));
           matchedBy = 'seed';
         }
@@ -132,13 +133,17 @@
         if (resolvedConceptId && conceptById.has(resolvedConceptId)) {
           matchedConcept = conceptById.get(resolvedConceptId);
           if (!matchedBy) matchedBy = 'conceptId';
-        } else if (rec.seed && conceptBySeed.has(Number(rec.seed))) {
+        } else if (rec.seed && conceptBySeed.has(Number(rec.seed)) &&
+            (conceptSpecs || []).filter(c=>Number(c?.seed)===Number(rec.seed)).length===1) {
           matchedConcept = conceptBySeed.get(Number(rec.seed));
           if (!matchedBy) matchedBy = 'seed';
-        } else if (matchedHistory?.seed && conceptBySeed.has(Number(matchedHistory.seed))) {
+        } else if (matchedHistory?.seed && conceptBySeed.has(Number(matchedHistory.seed)) &&
+            (conceptSpecs || []).filter(c=>Number(c?.seed)===Number(matchedHistory.seed)).length===1) {
           matchedConcept = conceptBySeed.get(Number(matchedHistory.seed));
         }
 
+        // Same-seed presentation variants must join via explicit video or
+        // concept identity, not silently inherit the last seed's metadata.
         const enriched = {
           ...rec,
           conceptId: rec.conceptId || matchedConcept?.id || matchedHistory?.conceptId || matchedHistory?.id || '',
@@ -148,6 +153,9 @@
           seed: rec.seed || matchedConcept?.seed || matchedHistory?.seed || 0,
           publishedAt: rec.publishedAt || matchedHistory?.createdAt || '',
           durationProfile: rec.durationProfile || matchedConcept?.rules?.durationProfile || '',
+          experience: rec.experience || matchedHistory?.experience || matchedConcept?.rules?.courseLayout || '',
+          presentation: rec.presentation || matchedHistory?.presentation || '',
+          musicPolicy: rec.musicPolicy || matchedHistory?.musicPolicy || '',
           joined: {
             matched: Boolean(matchedHistory || matchedConcept),
             matchedBy,

@@ -15,6 +15,10 @@ const PAYOFF_TYPES = new Set([
   'multiplication', 'barrier_hit', 'barrier_break', 'elimination', 'shield_block',
   'gravity_shift', 'comeback_trigger', 'gate'
 ]);
+const PHYSICAL_ACTION_TYPES = new Set([
+  'tile_impact', 'tile_boost', 'tile_break', 'multiplication',
+  'barrier_hit', 'barrier_break', 'shield_block', 'bounce', 'gate', 'elimination'
+]);
 
 function eventVideoTime(event, timeline) {
   return TimelineExporter.simTimeToVideoTime(timeline, event.time);
@@ -42,6 +46,11 @@ function evaluateQuality({ concept = {}, events = [], result = null, timeline = 
   const firstPayoffSeconds = firstPayoff ? eventVideoTime(firstPayoff, timeline) : null;
   if (firstPayoffSeconds === null || firstPayoffSeconds > 3) {
     add('LATE_FIRST_PAYOFF', 'No meaningful gameplay reward in the first three seconds.');
+  }
+  const firstAction = v4 ? validEvents.find(event => PHYSICAL_ACTION_TYPES.has(event.type)) : null;
+  const firstActionSeconds = firstAction ? eventVideoTime(firstAction, timeline) : null;
+  if (v4 && (firstActionSeconds === null || firstActionSeconds > 1.8)) {
+    add('LATE_FIRST_ACTION', 'No physical collision or machine contact in the first 1.8 seconds.');
   }
 
   const finishSeconds = finish ? eventVideoTime(finish, timeline) : null;
@@ -124,15 +133,39 @@ function evaluateQuality({ concept = {}, events = [], result = null, timeline = 
       (eventCounts.tension || 0) === 0 && (eventCounts.near_miss || 0) === 0) {
     add('NO_COMPETITIVE_TENSION', 'Single-leader race with wide margin and zero tension or near-miss moments.');
   }
+  if (concept.rules?.courseLayout === 'factory_run') {
+    const stageEvents = validEvents.filter(e => e.type === 'course_stage');
+    const reachedPower = new Set(stageEvents.filter(e => e.data?.stageId === 'power').map(e => e.teamId));
+    const reachedFinal = new Set(stageEvents.filter(e => e.data?.stageId === 'final').map(e => e.teamId));
+    if (reachedPower.size < 2 || reachedFinal.size < 2) {
+      add('INCOMPLETE_COURSE', 'Both competitors must progress through all stages to the final chamber.');
+    }
+    if (!validEvents.some(e => e.type === 'gate' && e.data?.gateId === 'finish_gate')) add('NO_COURSE_FINISH', 'No actual course completion.');
+  }
   const competition = v4 ? analyzeCompetition(competitionTrace, result) : null;
   if (v4 && !competition.valid) add('INVALID_COMPETITION_TRACE', competition.errors.join(', '), 'error');
   if (v4 && competition.valid && concept.mode !== 'giant_vs_swarm' && competition.distinctMachinesTouched < 2) {
     add('LOW_MACHINE_USAGE', 'Fewer than two actual mechanical tiles were contacted.');
   }
-  if (v4 && competition.valid && ['most_laps', 'barrier_damage'].includes(concept.rules?.winCondition) &&
+  if (v4 && competition.valid && concept.mode !== 'giant_vs_swarm' && concept.mode !== 'gravity_vs_chaos') {
+    const initialTypes = new Set((competitionTrace?.[0]?.machines || []).map(m => m.type));
+    const touchedTypes = new Set((competitionTrace?.at(-1)?.machines || []).filter(m => m.hits > 0).map(m => m.type));
+    if (initialTypes.size >= 2 && touchedTypes.size < 2) {
+      add('LOW_MACHINE_DIVERSITY', 'Fewer than two distinct mechanical tile types were contacted.');
+    }
+  }
+  if (v4 && competition.valid && ['most_laps', 'barrier_damage', 'first_to_finish'].includes(concept.rules?.winCondition) &&
       Number.isFinite(competition.lateCloseFraction) && competition.lateCloseFraction < 0.15 &&
       marginRatio !== null && marginRatio > 0.20) {
     add('NO_LATE_CONTEST', 'The competition was not close during the late portion of the match.');
+  }
+  if (v4 && concept.rules?.winCondition === 'last_standing') {
+    const lateDrama = validEvents.some(e => {
+      if (!['elimination', 'shield_block', 'near_miss', 'tension', 'tile_break', 'multiplication'].includes(e.type)) return false;
+      const vt = eventVideoTime(e, timeline);
+      return vt >= activeEnd * 0.60 && vt < activeEnd;
+    });
+    if (!lateDrama) add('FLAT_ENDGAME', 'Survival match lacked late-game eliminations, shield blocks, or tension.');
   }
   if (v4 && finishSeconds !== null) {
     const loopStart = timeline.loopTransition?.enabled ? timeline.loopTransition.startVideoTime : outputDuration;

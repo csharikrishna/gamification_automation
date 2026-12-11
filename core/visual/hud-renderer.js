@@ -7,6 +7,7 @@
   'use strict';
 
   function clamp(val, min, max) {
+    if (!Number.isFinite(val)) return min;
     return val < min ? min : (val > max ? max : val);
   }
 
@@ -40,6 +41,11 @@
     ctx.quadraticCurveTo(x, y, x + rad, y);
     ctx.closePath();
   }
+
+  const createMarbleHUD = typeof module === 'object' && module.exports
+    ? require('./marble-hud') : root.createMarbleHUD;
+  if (!createMarbleHUD) throw new Error('Marble HUD presentation module missing');
+  const { drawMobileMarbleHUD, currentMoment, teamScore, scoreUnit, kineticPose, kineticWords } = createMarbleHUD(clamp);
 
   const HUD_THEMES = {
     dark_arcade: {
@@ -87,6 +93,10 @@
       this.theme = this._resolveThemeName(options.theme);
       this._animatedCounts = new Map();
       this._animatedHps = new Map();
+      this._marbleScoreMotion = new Map();
+      this._marbleMoment = null;
+      this._marbleStageMotion = null;
+      this._marbleLastVideoTime = -1;
     }
 
     _resolveThemeName(theme) {
@@ -106,6 +116,7 @@
     reset() {
       this._animatedCounts.clear();
       this._animatedHps.clear();
+      this._marbleScoreMotion.clear();this._marbleMoment=null;this._marbleStageMotion=null;this._marbleLastVideoTime=-1;
     }
 
     _getSmoothValue(map, key, target, dt) {
@@ -178,12 +189,41 @@
       const tok = this.getThemeTokens(opts.theme);
       const t = typeof simState.simTime === 'number' ? simState.simTime : (simState.time || 0);
       const concept = simState.concept || {};
-      const competitors = this._extractCompetitors(simState);
-
+      if (Array.isArray(simState.teams) && simState.winCondition && simState.arenaRevision === 4) {
+        const vt=opts.videoTime ?? t;
+        if(vt<this._marbleLastVideoTime){this._marbleScoreMotion.clear();this._marbleMoment=null;this._marbleStageMotion=null;}
+        this._marbleLastVideoTime=vt;
+        const stageId=opts.layout?.stageId||null;
+        if(stageId&&(!this._marbleStageMotion||this._marbleStageMotion.stageId!==stageId)){
+          this._marbleStageMotion={stageId,at:vt};
+        }
+        const stageAge=this._marbleStageMotion?Math.max(0,vt-this._marbleStageMotion.at):1;
+        const scoreMotion={};
+        for(const team of simState.teams){
+          const val=teamScore(simState,team);
+          const prev=this._marbleScoreMotion.get(team.id);
+          if(!prev||prev.value!==val)this._marbleScoreMotion.set(team.id,{value:val,at:vt});
+          scoreMotion[team.id]=vt-this._marbleScoreMotion.get(team.id).at;
+        }
+        const moment=currentMoment(simState);
+        // Do not restart the same animation on every impact in a dense swarm.
+        // A higher-priority actual event may preempt an older caption.
+        if(simState.isFinished)this._marbleMoment=null;
+        else if(moment&&(!this._marbleMoment||vt-this._marbleMoment.at>=0.72||
+          (moment.priority>this._marbleMoment.priority+2&&moment.eventId!==this._marbleMoment.eventId))){
+          if(this._marbleMoment?.eventId!==moment.eventId)this._marbleMoment={...moment,at:vt};
+        }
+        const held=this._marbleMoment&&vt-this._marbleMoment.at<=1.05?
+          {...this._marbleMoment,age:vt-this._marbleMoment.at}:null;
+        drawMobileMarbleHUD(ctx,simState,w,h,vt,opts.theme || 'dark_arcade',
+          {...opts,scoreMotion,heldMoment:held,stageAge});
+        return;
+      }
       if (Array.isArray(simState.teams) && simState.winCondition) {
         this._drawMarbleLabHUD(ctx, w, h, tok, simState, concept, opts);
         return;
       }
+      const competitors = this._extractCompetitors(simState);
 
       this._drawScoreboard(ctx, w, tok, competitors, concept, simState, dt);
       this._drawCuriosityBadge(ctx, w, tok, concept, simState);
@@ -277,7 +317,7 @@
       } else if (state.winCondition === 'barrier_damage') {
         reason = `${winner.label} dealt ${winScore} dmg vs ${loseScore}`;
       } else if (state.winCondition === 'first_to_finish') {
-        reason = `${winner.label} reached ${winScore} finishers first`;
+        reason = `${winner.label} finished with ${winScore} vs ${loseScore} completed runs`;
       } else if (state.winCondition === 'last_standing') {
         reason = `${winner.label} survived with ${winScore} left`;
       } else {
@@ -318,7 +358,7 @@
       const winner = teams.find(team => team.id === result.winnerId);
       const videoTime = Number.isFinite(opts.videoTime) ? opts.videoTime : state.simTime;
       const opening = !done && videoTime < 2.2;
-      const headline = done ? (winner ? winner.label + ' WINS' : 'DRAW')
+      const headline = done ? (winner ? winner.label + ' — WINNER' : 'DRAW')
         : (opening && concept.openingHook?.headline ? concept.openingHook.headline
           : modeTitles[state.mode] || 'WHO WINS?');
       ctx.save();
@@ -429,127 +469,6 @@
       ctx.restore();
     }
 
-    _getModeOutcomeMeter(state, teams, concept, tok) {
-      const mode = state.mode;
-      if (mode === 'comeback_machine' && teams.length >= 2) {
-        const underdog = teams[0];
-        const favorite = teams[1];
-        const threshold = (concept && concept.rules && concept.rules.comebackThreshold) || state.comebackThreshold || 0.35;
-        if (underdog.comebackTriggered) {
-          return {
-            label: 'COMEBACK SURGE ACTIVE!',
-            ratio: 1,
-            color: tok.accentGold
-          };
-        }
-        const lead = favorite.metric || 0;
-        const diff = Math.max(0, lead - (underdog.metric || 0));
-        const deficit = lead > 0 ? diff / lead : 0;
-        const ratio = clamp(deficit / Math.max(0.01, threshold), 0, 1);
-        return {
-          label: `COMEBACK CHARGE: ${Math.round(ratio * 100)}% (AT 35% DEFICIT)`,
-          ratio,
-          color: underdog.color || tok.accentGold
-        };
-      }
-
-      if (mode === 'split_vs_shield' && Array.isArray(state.balls)) {
-        const shieldedTeam = teams.find(t => Array.isArray(t.abilities) && t.abilities.includes('shield')) || teams[1];
-        if (!shieldedTeam) return null;
-        const shieldBalls = state.balls.filter(b => b.teamId === shieldedTeam.id);
-        const totalPips = shieldBalls.reduce((s, b) => s + Math.max(0, b.shield || 0), 0);
-        const maxPips = Math.max(1, shieldBalls.length * 2);
-        const intactCount = shieldBalls.filter(b => (b.shield || 0) > 0).length;
-        const pipSlots = clamp(shieldBalls.length, 2, 12);
-        return {
-          label: `SHIELDS: ${intactCount}/${shieldBalls.length} INTACT`,
-          ratio: clamp(totalPips / maxPips, 0, 1),
-          color: shieldedTeam.color || '#22d3ee',
-          pips: intactCount,
-          maxPips: pipSlots
-        };
-      }
-
-      if (mode === 'giant_vs_swarm' && Array.isArray(state.obstacles)) {
-        const barriers = state.obstacles.filter(o => o.kind === 'barrier');
-        if (barriers.length === 0) return null;
-        const totalMax = barriers.reduce((s, o) => s + (o.maxHp || 0), 0);
-        const totalHp = barriers.reduce((s, o) => s + Math.max(0, o.hp || 0), 0);
-        const intact = barriers.filter(o => !o.broken && o.hp > 0).length;
-        const pct = totalMax > 0 ? Math.round((totalHp / totalMax) * 100) : 0;
-        return {
-          label: `FORTRESS HP: ${pct}% (${intact}/${barriers.length} BLOCKS)`,
-          ratio: totalMax > 0 ? clamp(totalHp / totalMax, 0, 1) : 0,
-          color: '#f97316'
-        };
-      }
-
-      if (mode === 'impossible_gate' && Array.isArray(state.gates)) {
-        const narrow = state.gates.filter(g => g.kind === 'narrowing');
-        if (narrow.length === 0) return null;
-        const minW = Math.min(...narrow.map(g => g.width || 0));
-        const pct = clamp(Math.round((minW / 240) * 100), 0, 100);
-        return {
-          label: `NARROWEST GATE: ${Math.round(minW)}px (${pct}%)`,
-          ratio: clamp(minW / 240, 0, 1),
-          color: tok.accentGold
-        };
-      }
-
-      if (mode === 'last_marble_standing' && state.arena && state.arena.safeZone && state.arena.safeZone.active) {
-        const sz = state.arena.safeZone;
-        const ratio = clamp((sz.radius - sz.minRadius) / Math.max(1, 620 - sz.minRadius), 0, 1);
-        return {
-          label: `SAFE RING: ${Math.round(sz.radius)}px`,
-          ratio,
-          color: '#fb7185'
-        };
-      }
-
-      return null;
-    }
-
-    _drawModeOutcomeMeter(ctx, left, width, center, pillY, tok, meter) {
-      const boxW = width - 40;
-      const boxX = left + 20;
-      const boxH = 38;
-      drawRoundedRect(ctx, boxX, pillY - boxH * 0.5, boxW, boxH, 12);
-      ctx.fillStyle = tok.bannerBg;
-      ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = hexToRgba(meter.color, 0.55);
-      ctx.stroke();
-
-      if (typeof meter.pips === 'number' && typeof meter.maxPips === 'number' && meter.maxPips > 0) {
-        const pipAreaW = Math.min(260, boxW * 0.34);
-        const pipGap = 5;
-        const pipW = Math.max(8, (pipAreaW - pipGap * (meter.maxPips - 1)) / meter.maxPips);
-        const pipH = 14;
-        const pipStartX = boxX + boxW - pipAreaW - 14;
-        const pipY = pillY - pipH * 0.5;
-        const filledPips = Math.round(meter.ratio * meter.maxPips);
-        for (let i = 0; i < meter.maxPips; i++) {
-          drawRoundedRect(ctx, pipStartX + i * (pipW + pipGap), pipY, pipW, pipH, 4);
-          ctx.fillStyle = i < filledPips ? meter.color : tok.hpTrack;
-          ctx.fill();
-        }
-        this._fitText(ctx, meter.label, boxX + 16, pillY, boxW - pipAreaW - 44, 24, 22, tok.textPrimary, 'left');
-      } else {
-        const barW = Math.min(260, boxW * 0.34);
-        const barX = boxX + boxW - barW - 14;
-        const barH = 12;
-        const barY = pillY - barH * 0.5;
-        drawRoundedRect(ctx, barX, barY, barW, barH, 6);
-        ctx.fillStyle = tok.hpTrack;
-        ctx.fill();
-        if (meter.ratio > 0) {
-          drawRoundedRect(ctx, barX, barY, Math.max(8, barW * meter.ratio), barH, 6);
-          ctx.fillStyle = meter.color;
-          ctx.fill();
-        }
-        this._fitText(ctx, meter.label, boxX + 16, pillY, boxW - barW - 44, 24, 22, tok.textPrimary, 'left');
-      }
-    }
 
     _drawScoreboard(ctx, w, tok, competitors, concept, simState, dt) {
       const headerH = 236;
@@ -678,127 +597,6 @@
       ctx.restore();
     }
 
-    _getModeOutcomeMeter(state, teams, concept, tok) {
-      const mode = state.mode;
-      if (mode === 'comeback_machine' && teams.length >= 2) {
-        const underdog = teams[0];
-        const favorite = teams[1];
-        const threshold = (concept && concept.rules && concept.rules.comebackThreshold) || state.comebackThreshold || 0.35;
-        if (underdog.comebackTriggered) {
-          return {
-            label: 'COMEBACK SURGE ACTIVE!',
-            ratio: 1,
-            color: tok.accentGold
-          };
-        }
-        const lead = favorite.metric || 0;
-        const diff = Math.max(0, lead - (underdog.metric || 0));
-        const deficit = lead > 0 ? diff / lead : 0;
-        const ratio = clamp(deficit / Math.max(0.01, threshold), 0, 1);
-        return {
-          label: `COMEBACK CHARGE: ${Math.round(ratio * 100)}% (AT 35% DEFICIT)`,
-          ratio,
-          color: underdog.color || tok.accentGold
-        };
-      }
-
-      if (mode === 'split_vs_shield' && Array.isArray(state.balls)) {
-        const shieldedTeam = teams.find(t => Array.isArray(t.abilities) && t.abilities.includes('shield')) || teams[1];
-        if (!shieldedTeam) return null;
-        const shieldBalls = state.balls.filter(b => b.teamId === shieldedTeam.id);
-        const totalPips = shieldBalls.reduce((s, b) => s + Math.max(0, b.shield || 0), 0);
-        const maxPips = Math.max(1, shieldBalls.length * 2);
-        const intactCount = shieldBalls.filter(b => (b.shield || 0) > 0).length;
-        const pipSlots = clamp(shieldBalls.length, 2, 12);
-        return {
-          label: `SHIELDS: ${intactCount}/${shieldBalls.length} INTACT`,
-          ratio: clamp(totalPips / maxPips, 0, 1),
-          color: shieldedTeam.color || '#22d3ee',
-          pips: intactCount,
-          maxPips: pipSlots
-        };
-      }
-
-      if (mode === 'giant_vs_swarm' && Array.isArray(state.obstacles)) {
-        const barriers = state.obstacles.filter(o => o.kind === 'barrier');
-        if (barriers.length === 0) return null;
-        const totalMax = barriers.reduce((s, o) => s + (o.maxHp || 0), 0);
-        const totalHp = barriers.reduce((s, o) => s + Math.max(0, o.hp || 0), 0);
-        const intact = barriers.filter(o => !o.broken && o.hp > 0).length;
-        const pct = totalMax > 0 ? Math.round((totalHp / totalMax) * 100) : 0;
-        return {
-          label: `FORTRESS HP: ${pct}% (${intact}/${barriers.length} BLOCKS)`,
-          ratio: totalMax > 0 ? clamp(totalHp / totalMax, 0, 1) : 0,
-          color: '#f97316'
-        };
-      }
-
-      if (mode === 'impossible_gate' && Array.isArray(state.gates)) {
-        const narrow = state.gates.filter(g => g.kind === 'narrowing');
-        if (narrow.length === 0) return null;
-        const minW = Math.min(...narrow.map(g => g.width || 0));
-        const pct = clamp(Math.round((minW / 240) * 100), 0, 100);
-        return {
-          label: `NARROWEST GATE: ${Math.round(minW)}px (${pct}%)`,
-          ratio: clamp(minW / 240, 0, 1),
-          color: tok.accentGold
-        };
-      }
-
-      if (mode === 'last_marble_standing' && state.arena && state.arena.safeZone && state.arena.safeZone.active) {
-        const sz = state.arena.safeZone;
-        const ratio = clamp((sz.radius - sz.minRadius) / Math.max(1, 620 - sz.minRadius), 0, 1);
-        return {
-          label: `SAFE RING: ${Math.round(sz.radius)}px`,
-          ratio,
-          color: '#fb7185'
-        };
-      }
-
-      return null;
-    }
-
-    _drawModeOutcomeMeter(ctx, left, width, center, pillY, tok, meter) {
-      const boxW = width - 40;
-      const boxX = left + 20;
-      const boxH = 38;
-      drawRoundedRect(ctx, boxX, pillY - boxH * 0.5, boxW, boxH, 12);
-      ctx.fillStyle = tok.bannerBg;
-      ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = hexToRgba(meter.color, 0.55);
-      ctx.stroke();
-
-      if (typeof meter.pips === 'number' && typeof meter.maxPips === 'number' && meter.maxPips > 0) {
-        const pipAreaW = Math.min(260, boxW * 0.34);
-        const pipGap = 5;
-        const pipW = Math.max(8, (pipAreaW - pipGap * (meter.maxPips - 1)) / meter.maxPips);
-        const pipH = 14;
-        const pipStartX = boxX + boxW - pipAreaW - 14;
-        const pipY = pillY - pipH * 0.5;
-        const filledPips = Math.round(meter.ratio * meter.maxPips);
-        for (let i = 0; i < meter.maxPips; i++) {
-          drawRoundedRect(ctx, pipStartX + i * (pipW + pipGap), pipY, pipW, pipH, 4);
-          ctx.fillStyle = i < filledPips ? meter.color : tok.hpTrack;
-          ctx.fill();
-        }
-        this._fitText(ctx, meter.label, boxX + 16, pillY, boxW - pipAreaW - 44, 24, 22, tok.textPrimary, 'left');
-      } else {
-        const barW = Math.min(260, boxW * 0.34);
-        const barX = boxX + boxW - barW - 14;
-        const barH = 12;
-        const barY = pillY - barH * 0.5;
-        drawRoundedRect(ctx, barX, barY, barW, barH, 6);
-        ctx.fillStyle = tok.hpTrack;
-        ctx.fill();
-        if (meter.ratio > 0) {
-          drawRoundedRect(ctx, barX, barY, Math.max(8, barW * meter.ratio), barH, 6);
-          ctx.fillStyle = meter.color;
-          ctx.fill();
-        }
-        this._fitText(ctx, meter.label, boxX + 16, pillY, boxW - barW - 44, 24, 22, tok.textPrimary, 'left');
-      }
-    }
 
     _drawOpeningHookBanner(ctx, w, h, tok, t, concept, competitors, simState) {
       // Fade in quickly (0..0.15s), hold cleanly, fade out over 2.0..2.5s
@@ -847,127 +645,6 @@
       ctx.restore();
     }
 
-    _getModeOutcomeMeter(state, teams, concept, tok) {
-      const mode = state.mode;
-      if (mode === 'comeback_machine' && teams.length >= 2) {
-        const underdog = teams[0];
-        const favorite = teams[1];
-        const threshold = (concept && concept.rules && concept.rules.comebackThreshold) || state.comebackThreshold || 0.35;
-        if (underdog.comebackTriggered) {
-          return {
-            label: 'COMEBACK SURGE ACTIVE!',
-            ratio: 1,
-            color: tok.accentGold
-          };
-        }
-        const lead = favorite.metric || 0;
-        const diff = Math.max(0, lead - (underdog.metric || 0));
-        const deficit = lead > 0 ? diff / lead : 0;
-        const ratio = clamp(deficit / Math.max(0.01, threshold), 0, 1);
-        return {
-          label: `COMEBACK CHARGE: ${Math.round(ratio * 100)}% (AT 35% DEFICIT)`,
-          ratio,
-          color: underdog.color || tok.accentGold
-        };
-      }
-
-      if (mode === 'split_vs_shield' && Array.isArray(state.balls)) {
-        const shieldedTeam = teams.find(t => Array.isArray(t.abilities) && t.abilities.includes('shield')) || teams[1];
-        if (!shieldedTeam) return null;
-        const shieldBalls = state.balls.filter(b => b.teamId === shieldedTeam.id);
-        const totalPips = shieldBalls.reduce((s, b) => s + Math.max(0, b.shield || 0), 0);
-        const maxPips = Math.max(1, shieldBalls.length * 2);
-        const intactCount = shieldBalls.filter(b => (b.shield || 0) > 0).length;
-        const pipSlots = clamp(shieldBalls.length, 2, 12);
-        return {
-          label: `SHIELDS: ${intactCount}/${shieldBalls.length} INTACT`,
-          ratio: clamp(totalPips / maxPips, 0, 1),
-          color: shieldedTeam.color || '#22d3ee',
-          pips: intactCount,
-          maxPips: pipSlots
-        };
-      }
-
-      if (mode === 'giant_vs_swarm' && Array.isArray(state.obstacles)) {
-        const barriers = state.obstacles.filter(o => o.kind === 'barrier');
-        if (barriers.length === 0) return null;
-        const totalMax = barriers.reduce((s, o) => s + (o.maxHp || 0), 0);
-        const totalHp = barriers.reduce((s, o) => s + Math.max(0, o.hp || 0), 0);
-        const intact = barriers.filter(o => !o.broken && o.hp > 0).length;
-        const pct = totalMax > 0 ? Math.round((totalHp / totalMax) * 100) : 0;
-        return {
-          label: `FORTRESS HP: ${pct}% (${intact}/${barriers.length} BLOCKS)`,
-          ratio: totalMax > 0 ? clamp(totalHp / totalMax, 0, 1) : 0,
-          color: '#f97316'
-        };
-      }
-
-      if (mode === 'impossible_gate' && Array.isArray(state.gates)) {
-        const narrow = state.gates.filter(g => g.kind === 'narrowing');
-        if (narrow.length === 0) return null;
-        const minW = Math.min(...narrow.map(g => g.width || 0));
-        const pct = clamp(Math.round((minW / 240) * 100), 0, 100);
-        return {
-          label: `NARROWEST GATE: ${Math.round(minW)}px (${pct}%)`,
-          ratio: clamp(minW / 240, 0, 1),
-          color: tok.accentGold
-        };
-      }
-
-      if (mode === 'last_marble_standing' && state.arena && state.arena.safeZone && state.arena.safeZone.active) {
-        const sz = state.arena.safeZone;
-        const ratio = clamp((sz.radius - sz.minRadius) / Math.max(1, 620 - sz.minRadius), 0, 1);
-        return {
-          label: `SAFE RING: ${Math.round(sz.radius)}px`,
-          ratio,
-          color: '#fb7185'
-        };
-      }
-
-      return null;
-    }
-
-    _drawModeOutcomeMeter(ctx, left, width, center, pillY, tok, meter) {
-      const boxW = width - 40;
-      const boxX = left + 20;
-      const boxH = 38;
-      drawRoundedRect(ctx, boxX, pillY - boxH * 0.5, boxW, boxH, 12);
-      ctx.fillStyle = tok.bannerBg;
-      ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = hexToRgba(meter.color, 0.55);
-      ctx.stroke();
-
-      if (typeof meter.pips === 'number' && typeof meter.maxPips === 'number' && meter.maxPips > 0) {
-        const pipAreaW = Math.min(260, boxW * 0.34);
-        const pipGap = 5;
-        const pipW = Math.max(8, (pipAreaW - pipGap * (meter.maxPips - 1)) / meter.maxPips);
-        const pipH = 14;
-        const pipStartX = boxX + boxW - pipAreaW - 14;
-        const pipY = pillY - pipH * 0.5;
-        const filledPips = Math.round(meter.ratio * meter.maxPips);
-        for (let i = 0; i < meter.maxPips; i++) {
-          drawRoundedRect(ctx, pipStartX + i * (pipW + pipGap), pipY, pipW, pipH, 4);
-          ctx.fillStyle = i < filledPips ? meter.color : tok.hpTrack;
-          ctx.fill();
-        }
-        this._fitText(ctx, meter.label, boxX + 16, pillY, boxW - pipAreaW - 44, 24, 22, tok.textPrimary, 'left');
-      } else {
-        const barW = Math.min(260, boxW * 0.34);
-        const barX = boxX + boxW - barW - 14;
-        const barH = 12;
-        const barY = pillY - barH * 0.5;
-        drawRoundedRect(ctx, barX, barY, barW, barH, 6);
-        ctx.fillStyle = tok.hpTrack;
-        ctx.fill();
-        if (meter.ratio > 0) {
-          drawRoundedRect(ctx, barX, barY, Math.max(8, barW * meter.ratio), barH, 6);
-          ctx.fillStyle = meter.color;
-          ctx.fill();
-        }
-        this._fitText(ctx, meter.label, boxX + 16, pillY, boxW - barW - 44, 24, 22, tok.textPrimary, 'left');
-      }
-    }
 
     _drawWinnerLoopCard(ctx, w, h, tok, competitors, concept, simState) {
       const winnerId = simState.winner;
@@ -1140,6 +817,13 @@
       }
     }
   }
+
+  HUDRenderer.drawMobileMarbleHUD = drawMobileMarbleHUD;
+  HUDRenderer.marbleMoment = currentMoment;
+  HUDRenderer.marbleTeamScore = teamScore;
+  HUDRenderer.marbleScoreUnit = scoreUnit;
+  HUDRenderer.kineticPose = kineticPose;
+  HUDRenderer.kineticWords = kineticWords;
 
   if (typeof window !== 'undefined') {
     window.HUDRenderer = HUDRenderer;

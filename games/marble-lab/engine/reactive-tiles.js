@@ -75,6 +75,24 @@
         }
       }
     }
+    if (arena.course?.id === 'factory_run') {
+      // Compose existing machine types. No special collision solver or hidden
+      // stage impulse: the machine factory remains the source of truth.
+      const rows = [
+        { y: 0.055, offsets: [0.30, 0.70] },
+        { y: 0.19, offsets: [0.50] },
+        { y: 0.30, offsets: [0.25, 0.75] },
+        { y: 0.40, offsets: [0.48] },
+        { y: 0.51, offsets: [0.25, 0.75] },
+        { y: 0.60, offsets: [0.50] },
+        { y: 0.72, offsets: [0.28, 0.72] },
+        { y: 0.83, offsets: [0.50] },
+        { y: 0.91, offsets: [0.30, 0.70] }
+      ];
+      lanes(rows, (side, row) => row === 4 || row === 6 ? 'brittle' :
+        row % 3 === 1 ? 'spring' : side === 0 ? 'press' : 'motor');
+      return tiles;
+    }
     if (mode === 'giant_vs_swarm') {
       // The twelve destructible fortress blocks are the machines in this mode;
       // no extra pegs interfere with the giant's clearance.
@@ -135,10 +153,12 @@
       // Open central space and physical recovery bumpers near the ring edge.
       // The moving paddles and shrinking boundary remain authoritative.
       const positions = [
-        [0.22, 0.30], [0.78, 0.30], [0.38, 0.41], [0.62, 0.41],
-        [0.20, 0.55], [0.80, 0.55], [0.34, 0.66], [0.66, 0.66]
+        ['spring', 0.22, 0.30], ['spring', 0.78, 0.30],
+        ['motor', 0.38, 0.41], ['motor', 0.62, 0.41],
+        ['spring', 0.20, 0.55], ['spring', 0.80, 0.55],
+        ['brittle', 0.34, 0.66], ['brittle', 0.66, 0.66]
       ];
-      positions.forEach(([u, y], i) => add('spring',
+      positions.forEach(([type, u, y], i) => add(type,
         arena.leftX + u * (arena.rightX - arena.leftX), y, 'center', 'ring_' + i, null, 25));
     } else {
       // Precision Machine (Impossible Gate): upper feeder springs & deflectors

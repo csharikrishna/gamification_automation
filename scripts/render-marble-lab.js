@@ -15,6 +15,7 @@ const { evaluateQuality } = require('../games/marble-lab/production/quality');
 const { EditorialEngine } = require('../core/production/editorial-engine');
 const { TimelineExporter } = require('../core/production/timeline-exporter');
 const { MediaValidator } = require('../core/production/media-validator');
+const { createFrameTransport } = require('../core/production/frame-transport');
 const {
   createRenderBrowser,
   closeRenderBrowser,
@@ -32,7 +33,7 @@ const { buildRenderEvidence, sourceIdentity } = require('../games/marble-lab/pro
 const AUDIO_MASTER_FILTER =
   'acompressor=threshold=0.125:ratio=3:attack=4:release=120:makeup=1,' +
   'loudnorm=I=-13.5:TP=-2.5:LRA=11,aresample=192000,' +
-  'alimiter=limit=0.65:attack=1:release=40:level=false,aresample=48000,alimiter=limit=0.75:attack=1:release=40:level=false';
+  'alimiter=limit=0.62:attack=1:release=40:level=false,aresample=48000,alimiter=limit=0.65:attack=1:release=40:level=false';
 
 function parseArgs(argv = process.argv.slice(2)) {
   const opts = {
@@ -46,22 +47,30 @@ function parseArgs(argv = process.argv.slice(2)) {
     noAudio: false,
     dryRun: false,
     strictQuality: false,
-    arenaRevision: 4
+    arenaRevision: 4,
+    experience: 'arena',
+    presentation: 'cinematic',
+    music: 'subtle'
   };
 
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--mode' && argv[i + 1]) opts.mode = argv[++i];
-    else if (a === '--seed' && argv[i + 1]) opts.seed = parseInt(argv[++i], 10);
+    else if (a === '--seed' && argv[i + 1]) opts.seed = Number(argv[++i]);
     else if (a === '--out' && argv[i + 1]) opts.out = path.resolve(argv[++i]);
     else if (a === '--profile' && argv[i + 1]) opts.profile = String(argv[++i]).toUpperCase();
     else if (a === '--theme' && argv[i + 1]) opts.theme = argv[++i];
-    else if (a === '--fps' && argv[i + 1]) opts.fps = parseInt(argv[++i], 10);
-    else if (a === '--quality' && argv[i + 1]) opts.quality = parseFloat(argv[++i]);
+    else if (a === '--fps' && argv[i + 1]) opts.fps = Number(argv[++i]);
+    else if (a === '--quality' && argv[i + 1]) opts.quality = Number(argv[++i]);
     else if (a === '--no-audio') opts.noAudio = true;
     else if (a === '--dry-run') opts.dryRun = true;
     else if (a === '--strict-quality') opts.strictQuality = true;
     else if (a === '--arena-revision' && argv[i + 1]) opts.arenaRevision = Number(argv[++i]);
+    else if (a === '--experience' && argv[i + 1]) opts.experience = argv[++i];
+    else if (a === '--presentation' && argv[i + 1]) opts.presentation = argv[++i];
+    else if (a === '--music' && argv[i + 1]) opts.music = argv[++i];
+    else if (a === '--hook-style' && argv[i + 1]) opts.hookStyle = argv[++i];
+    else throw new Error('Unknown option or missing value: '+a);
   }
 
   return opts;
@@ -88,13 +97,13 @@ function loadNarrativeDirector() {
   throw new Error('NarrativeDirector export not found in core/narrative/narrative-director.js');
 }
 
-function generateConcept(ConceptGenerator, { mode, seed, profile, arenaRevision }) {
+function generateConcept(ConceptGenerator, { mode, seed, profile, arenaRevision, experience, hookStyle }) {
   if (typeof ConceptGenerator.generate === 'function') {
-    return ConceptGenerator.generate({ mode, seed, durationProfile: profile, arenaRevision });
+    return ConceptGenerator.generate({ mode, seed, durationProfile: profile, arenaRevision, experience, hookStyle });
   }
   const gen = new ConceptGenerator();
   if (typeof gen.generate === 'function') {
-    return gen.generate({ mode, seed, durationProfile: profile, arenaRevision });
+    return gen.generate({ mode, seed, durationProfile: profile, arenaRevision, experience, hookStyle });
   }
   throw new Error('ConceptGenerator must provide generate({ mode, seed, durationProfile })');
 }
@@ -197,9 +206,7 @@ function startStaticServer(rootDir, onFrame, onFinish) {
   });
 }
 
-async function synthesizeAudio(events, narrativePlan, timeline, outputDuration, tempWavPath) {
-  const remappedEvents = TimelineExporter.remapEventsToVideoTime(timeline, events);
-
+async function synthesizeAudio(events, narrativePlan, timeline, outputDuration, tempWavPath, musicPolicy = 'subtle') {
   try {
     const mod = require('../core/audio/audio-director');
     const AudioDirector = mod.AudioDirector || mod;
@@ -207,21 +214,27 @@ async function synthesizeAudio(events, narrativePlan, timeline, outputDuration, 
     if (typeof director.renderWav === 'function') {
       await director.renderWav(events, outputDuration, tempWavPath, {
         editorialTimeline: timeline,
-        narrativePlan
+        narrativePlan,
+        music: musicPolicy,
+        musicGain: musicPolicy === 'full' ? 1 : musicPolicy === 'off' ? 0 : 0.28
       });
       if (fs.existsSync(tempWavPath)) return;
     }
   } catch (err) {
-    console.warn(`AudioDirector fallback to PremiumAudio: ${err.message}`);
+    throw new Error('Canonical AudioDirector failed: ' + err.message);
   }
 
-  const { PremiumAudio } = require('../core/audio/premium-mixer');
-  const synth = new PremiumAudio(48000);
-  synth.generateWav(remappedEvents, outputDuration, tempWavPath, { music: true });
+  throw new Error('AudioDirector produced no WAV');
 }
 
 async function runMarbleLabRender(options = {}) {
+  const started=performance.now();
   const opts = Object.assign(parseArgs([]), options);
+  if (!['arena','factory_run'].includes(opts.experience || 'arena')) throw new Error('Unknown experience');
+  if (!['classic','cinematic'].includes(opts.presentation || 'cinematic')) throw new Error('Unknown presentation');
+  if (opts.experience === 'factory_run' && opts.presentation === 'classic') throw new Error('Factory course requires cinematic presentation with the offscreen ledger');
+  if (opts.hookStyle && !['simple_competition','unexpected_mechanics','direct_prediction'].includes(opts.hookStyle)) throw new Error('Unknown hook style');
+  if (!['off','subtle','full'].includes(opts.music || 'subtle')) throw new Error('Unknown music policy');
   if (![2, 3, 4].includes(opts.arenaRevision)) throw new Error('Unknown arena revision');
   if (![30, 60].includes(opts.fps)) throw new Error('fps must be 30 or 60');
   if (!Number.isInteger(opts.seed) || opts.seed < 0 || opts.seed > 0xffffffff) throw new Error('seed must be an unsigned 32-bit integer');
@@ -248,10 +261,12 @@ async function runMarbleLabRender(options = {}) {
   const editorial = new EditorialEngine();
   const timeline = editorial.buildTimeline(conceptSpec, events, narrativePlan, {
     totalSimSeconds: simDuration,
-    durationProfile: opts.profile
+    durationProfile: opts.profile,
+    // Both presentation profiles share the same ending for controlled A/B.
+    enableLoopTransition: false
   });
 
-  const baseName = `${conceptSpec.id || opts.mode}_seed${opts.seed}`;
+  const baseName = `${conceptSpec.id || opts.mode}_seed${opts.seed}_${conceptSpec.openingHook.style}${opts.presentation === 'classic' ? '_classic' : '_cinematic'}_music_${opts.music || 'subtle'}`;
   const timelinePath = path.join(opts.out, `${baseName}_timeline.json`);
   TimelineExporter.exportToFile(timeline, timelinePath);
   const outputDuration = TimelineExporter.getOutputDuration(timeline);
@@ -287,6 +302,7 @@ async function runMarbleLabRender(options = {}) {
   }
 
   const finalMp4Path = path.join(opts.out, `${baseName}.mp4`);
+  const renderStarted=performance.now();
   const tempVideoMp4 = path.join(opts.out, `.tmp_${baseName}_video.mp4`);
   const tempWavPath = path.join(opts.out, `.tmp_${baseName}_audio.wav`);
   const atomicFinalPath = path.join(opts.out, `.tmp_${baseName}_atomic.mp4`);
@@ -342,25 +358,10 @@ async function runMarbleLabRender(options = {}) {
     const finishPromise = new Promise(r => { resolveFinish = r; });
 
     const rootDir = path.resolve(__dirname, '..');
-    const srv = await startStaticServer(
-      rootDir,
-      (req, res) => {
-        req.pipe(ffmpegProc.stdin, { end: false });
-        req.on('end', () => {
-          res.writeHead(200);
-          res.end('ok');
-        });
-      },
-      (req, res) => {
-        req.on('data', () => {});
-        req.on('end', () => {
-          res.writeHead(200);
-          res.end('ok');
-          ffmpegProc.stdin.end();
-          resolveFinish();
-        });
-      }
-    );
+    const transport = createFrameTransport(ffmpegProc.stdin,totalOutputFrames);
+    const srv = await startStaticServer(rootDir,
+      (req,res)=>transport.frame(req,res),
+      async (req,res)=>{if(await transport.finish(req,res))resolveFinish();});
     server = srv.server;
 
     console.log(`[5/6] Rendering ${totalOutputFrames} frames (${OUTPUT_WIDTH}x${OUTPUT_HEIGHT} @ ${fps}fps) in Headless Chrome...`);
@@ -377,7 +378,7 @@ async function runMarbleLabRender(options = {}) {
       !!window.MarbleLabRenderer && !!window.TimelineExporter?.videoTimeToSimTime);
     if (!ready) throw new Error('Browser production dependencies missing: check games:sync');
 
-    const browserProof = await page.evaluate(async (cfg, tl, frameCount, outFps, jpegQual, renderTheme, outW, outH, tickEps) => {
+    const browserProof = await page.evaluate(async (cfg, tl, frameCount, outFps, jpegQual, renderTheme, outW, outH, tickEps, presentation) => {
       if (document.fonts && document.fonts.load) {
         await Promise.all(['400', '700', '800', '900'].map(wt => document.fonts.load(`${wt} 48px Inter`, 'AZaz09×+·—')));
         await document.fonts.ready;
@@ -386,7 +387,10 @@ async function runMarbleLabRender(options = {}) {
       const canvas = document.createElement('canvas');
       canvas.width = outW;
       canvas.height = outH;
-      const ctx = canvas.getContext('2d');
+      const ctx = canvas.getContext('2d', { alpha: false });
+      const checkCanvas = document.createElement('canvas');
+      checkCanvas.width=32; checkCanvas.height=56;
+      const checkCtx=checkCanvas.getContext('2d',{willReadFrequently:true});
       document.body.appendChild(canvas);
 
       const gameCfg = Object.assign({}, cfg, { theme: renderTheme });
@@ -407,75 +411,6 @@ async function runMarbleLabRender(options = {}) {
       const baseDt = 1 / outFps;
       let ticks = 0;
       let pendingUpload = null;
-      let markersWired = false;
-      const isLightTheme = renderTheme === 'light' || renderTheme === 'light_clean';
-
-      const loopCfg = tl && tl.loopTransition;
-      const loopEnabled = !!(loopCfg && loopCfg.enabled && Number.isFinite(loopCfg.fadeSeconds) && loopCfg.fadeSeconds > 0);
-      let loopStartCanvas = null;
-      if (loopEnabled) {
-        loopStartCanvas = document.createElement('canvas');
-        loopStartCanvas.width = outW;
-        loopStartCanvas.height = outH;
-      }
-
-      const drawCaptionPill = (overlay, vt) => {
-        if (!overlay || !overlay.text) return;
-        const fadeIn = Math.min(1, Math.max(0, (vt - overlay.startTime) / 0.18));
-        const fadeOut = Math.min(1, Math.max(0, (overlay.endTime - vt) / 0.18));
-        const alpha = Math.min(fadeIn, fadeOut);
-        if (alpha <= 0.02) return;
-
-        const safeLeft = outW * 0.045;
-        const safeW = outW * 0.81;
-        const cx = safeLeft + safeW * 0.5;
-        const pillW = Math.min(safeW - 24, 760);
-        const pillH = 52;
-        const px = cx - pillW * 0.5;
-        const py = overlay.position === 'bottom'
-          ? Math.round(outH * 0.845 - pillH * 0.5)
-          : (overlay.position === 'center' ? Math.round(outH * 0.50 - pillH * 0.5) : Math.round(outH * 0.215 - pillH * 0.5));
-
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.fillStyle = isLightTheme ? 'rgba(255, 255, 255, 0.92)' : 'rgba(8, 12, 24, 0.88)';
-        ctx.strokeStyle = isLightTheme ? 'rgba(15, 23, 42, 0.22)' : 'rgba(250, 204, 21, 0.55)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        const r = 14;
-        ctx.moveTo(px + r, py);
-        ctx.lineTo(px + pillW - r, py);
-        ctx.quadraticCurveTo(px + pillW, py, px + pillW, py + r);
-        ctx.lineTo(px + pillW, py + pillH - r);
-        ctx.quadraticCurveTo(px + pillW, py + pillH, px + pillW - r, py + pillH);
-        ctx.lineTo(px + r, py + pillH);
-        ctx.quadraticCurveTo(px, py + pillH, px, py + pillH - r);
-        ctx.lineTo(px, py + r);
-        ctx.quadraticCurveTo(px, py, px + r, py);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = isLightTheme ? '#0f172a' : '#f8fafc';
-        ctx.font = '800 24px "Inter", "Segoe UI", Arial, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(String(overlay.text).slice(0, 56), cx, py + pillH * 0.5, pillW - 32);
-        ctx.restore();
-      };
-
-      const getLoopState = (vt) => {
-        if (window.TimelineExporter && typeof window.TimelineExporter.getLoopTransitionState === 'function') {
-          return window.TimelineExporter.getLoopTransitionState(tl, vt);
-        }
-        if (!loopEnabled) return { active: false, fadeAlpha: 0 };
-        const totalOut = frameCount * baseDt;
-        const start = Number.isFinite(loopCfg.startVideoTime) ? loopCfg.startVideoTime : Math.max(0, totalOut - loopCfg.fadeSeconds);
-        if (vt < start) return { active: false, fadeAlpha: 0 };
-        const alpha = Math.max(0, Math.min(1, (vt - start) / loopCfg.fadeSeconds));
-        return { active: true, fadeAlpha: alpha };
-      };
-
       for (let f = 0; f < frameCount; f++) {
         const videoTime = f * baseDt;
         // Sample only physics ticks already reached at this presentation time.
@@ -486,68 +421,29 @@ async function runMarbleLabRender(options = {}) {
           ticks++;
         }
 
-        const camDir = game.renderer && game.renderer.cameraDirector;
-        if (camDir) {
-          if (!markersWired && typeof camDir.setEditorialMarkers === 'function') {
-            camDir.setEditorialMarkers(tl.cameraMarkers || []);
-            markersWired = true;
-          }
-          if (typeof camDir.applyEditorialHint === 'function') {
-            camDir.applyEditorialHint(videoTime);
-          }
-        }
-
+        // Restore canonical canvas state before each frame, preventing a
+        // leaked transform, clip (reset where supported) or alpha from hiding gameplay.
+        if (typeof ctx.reset === 'function') ctx.reset();
+        else { ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'; }
         game.render(ctx, {
           theme: renderTheme,
           timeline: tl,
           cameraMarkers: tl.cameraMarkers || [],
           videoTime,
           dt: baseDt,
-          requirePremium: true
+          requirePremium: true,
+          presentation
         });
 
-        if (!markersWired && game.renderer && game.renderer.cameraDirector &&
-            typeof game.renderer.cameraDirector.setEditorialMarkers === 'function') {
-          game.renderer.cameraDirector.setEditorialMarkers(tl.cameraMarkers || []);
-          markersWired = true;
-        }
-
-        // V4 uses a single event-driven HUD. The legacy HUD already owns its
-        // winner and event pill, so external captions are restricted to an
-        // explicitly unused position; never overlay a duplicate winner.
-        const isV4 = gameCfg.conceptSpec?.rules?.arenaRevision === 4;
-        if (!isV4 && !game.isFinished()) {
-          const ov = window.TimelineExporter.selectVisibleCaption(tl, videoTime,
-            { isFinished: false, events: game.getEvents() });
-          if (ov && ov.position === 'bottom') drawCaptionPill(ov, videoTime);
-        }
-
-        if (loopStartCanvas) {
-          if (f === 0) {
-            loopStartCanvas.getContext('2d').drawImage(canvas, 0, 0);
-          } else if (game.isFinished() && Number.isFinite(tl.finishVideoTime) && videoTime >= tl.finishVideoTime + 0.7) {
-            const loopState = getLoopState(videoTime);
-            if (loopState.active && loopState.fadeAlpha > 0.005) {
-              const t = loopState.fadeAlpha;
-              const smoothAlpha = t * t * (3 - 2 * t);
-              ctx.save();
-              ctx.globalAlpha = smoothAlpha;
-              if (isV4) {
-                const vpY = Math.floor(outH * 0.185);
-                ctx.beginPath();
-                ctx.rect(0, vpY, outW, outH - vpY);
-                ctx.clip();
-              }
-              ctx.drawImage(loopStartCanvas, 0, 0);
-              ctx.restore();
-            }
-          }
-        }
-
+        checkCtx.drawImage(canvas,0,0,32,56);
+        const pixels=checkCtx.getImageData(0,0,32,56).data;
+        let lit=0;
+        for(let i=0;i<pixels.length;i+=4)if(Math.max(pixels[i],pixels[i+1],pixels[i+2])>16)lit++;
+        if(lit<32*56*0.02)throw new Error('Blank canvas frame '+f);
         const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', jpegQual));
         if (!blob) throw new Error('Canvas frame encoding failed');
         if (pendingUpload) await pendingUpload;
-        pendingUpload = fetch('/frame', { method: 'POST', body: blob }).then(response => {
+        pendingUpload = fetch('/frame', { method: 'POST', headers: {'X-Frame-Index':String(f)}, body: blob }).then(response => {
           if (!response.ok) throw new Error('Frame upload failed: ' + response.status);
         });
       }
@@ -568,10 +464,12 @@ async function runMarbleLabRender(options = {}) {
         eventHash: await digestJSON(game.getEvents()),
         traceHash: await digestJSON(game.engine.getCompetitionTrace?.() || [])
       };
-    }, adapterConfig, timeline, totalOutputFrames, fps, opts.quality, opts.theme, OUTPUT_WIDTH, OUTPUT_HEIGHT, REPLAY_TICK_EPSILON);
+    }, adapterConfig, timeline, totalOutputFrames, fps, opts.quality, opts.theme, OUTPUT_WIDTH, OUTPUT_HEIGHT, REPLAY_TICK_EPSILON, opts.presentation || 'cinematic');
 
     await finishPromise;
     await ffmpegClosed;
+    const frameTransport=transport.stats();
+    if(frameTransport.failed||!frameTransport.finished||frameTransport.acceptedCount!==totalOutputFrames)throw new Error('Frame transport mismatch');
     const expectedHash = createHash('sha256').update(JSON.stringify(events)).digest('hex');
     if (browserProof.eventHash !== expectedHash || JSON.stringify(browserProof.result) !== JSON.stringify(result)) {
       throw new Error('Browser replay differs from planning simulation; refusing to export mismatched audio or outcome');
@@ -587,7 +485,7 @@ async function runMarbleLabRender(options = {}) {
 
     if (!opts.noAudio) {
       console.log(`[6/6] Synthesizing synchronized audio & muxing MP4...`);
-      await synthesizeAudio(events, narrativePlan, timeline, frameDuration, tempWavPath);
+      await synthesizeAudio(events, narrativePlan, timeline, frameDuration, tempWavPath, opts.music || 'subtle');
       execFileSync('ffmpeg', ['-y', '-i', tempVideoMp4, '-i', tempWavPath,
         '-c:v', 'copy', '-af', AUDIO_MASTER_FILTER, '-c:a', 'aac', '-b:a', '160k',
         '-movflags', '+faststart', atomicFinalPath], { stdio: 'pipe' });
@@ -605,7 +503,9 @@ async function runMarbleLabRender(options = {}) {
       durationTolerance: 0.15,
       minFrames: totalOutputFrames,
       requireLoudness: !opts.noAudio,
-      requireTruePeak: !opts.noAudio
+      requireTruePeak: !opts.noAudio,
+      rejectBlackFrames: true,
+      scanLowMotion: true
     });
 
     if (validation.exactFrameCount !== totalOutputFrames) throw new Error('Unexpected decoded frame count');
@@ -614,8 +514,13 @@ async function runMarbleLabRender(options = {}) {
     const evidencePath = path.join(opts.out, `${baseName}_evidence.json`);
     const finalIdentity = sourceIdentity(path.resolve(__dirname, '..'));
     if (JSON.stringify(identity) !== JSON.stringify(finalIdentity)) throw new Error('Source changed during render');
+    const performanceReport={totalMs:performance.now()-started,renderMs:performance.now()-renderStarted,
+      frames:totalOutputFrames,framesPerSecond:totalOutputFrames/Math.max(0.001,(performance.now()-renderStarted)/1000),
+      nodeRssBytes:process.memoryUsage().rss, nodeHeapUsedBytes:process.memoryUsage().heapUsed,
+      encoder:useNvenc?'h264_nvenc':'libx264', scope:'Node process end-of-render memory, not browser peak; renderMs includes encode and validation'};
     const evidence = buildRenderEvidence({ identity, conceptSpec, adapterConfig, normalizedConfig, events, result, timeline, competitionTrace,
-      qualityReport, validation, browserProof, fps, frameCount: totalOutputFrames, theme: opts.theme });
+      qualityReport, validation, browserProof, fps, frameCount: totalOutputFrames, theme: opts.theme,
+      presentation: opts.presentation || 'cinematic', musicPolicy: opts.music || 'subtle', frameTransport, performance:performanceReport });
     fs.renameSync(atomicFinalPath, finalMp4Path);
     fs.writeFileSync(evidencePath, JSON.stringify(evidence, null, 2) + '\n');
     fs.writeFileSync(reportPath, JSON.stringify({

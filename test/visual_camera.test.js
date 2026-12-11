@@ -119,7 +119,10 @@ console.log('▶ TEST 1: UMD Exports Verification');
   for (const rel of [
     'core/visual/camera-director.js',
     'core/visual/fx-engine.js',
+    'core/visual/marble-hud.js',
     'core/visual/hud-renderer.js',
+    'games/marble-lab/rendering/arena-art.js',
+    'games/marble-lab/rendering/obstacle-art.js',
     'games/marble-lab/rendering/renderer.js'
   ]) {
     const code = fs.readFileSync(path.join(rootDir, rel), 'utf8');
