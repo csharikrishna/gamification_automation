@@ -50,6 +50,11 @@ async function handle({ seq, seed, pendingRecords, jobId }) {
     const t0 = Date.now();
     const plan = await producer.plan({ seed });
     producer.verify(plan);                     // the exact config must replay to the balanced result
+    if(director){
+      const minimum=Number(process.env.CREATIVE_MIN_WATCH_SCORE??35);
+      if(!Number.isFinite(minimum)||minimum<0||minimum>100)throw Object.assign(new Error('Invalid CREATIVE_MIN_WATCH_SCORE'),{fatal:true});
+      if(!Number.isFinite(plan.record.watchScore)||plan.record.watchScore<minimum)throw new Error('Creative watch-score heuristic below configured minimum ('+minimum+')');
+    }
     if(activeClaim!==null){
       plan.ideaId=activeClaim;
       if(!memory.transition(activeClaim,'claimed','qualified',{record:plan.record,config:plan.config,expected:plan.expected},plan.record.watchScore))throw new Error('Creative idea claim lost');
