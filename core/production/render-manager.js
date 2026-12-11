@@ -375,13 +375,14 @@ async function renderVideo(options = {}) {
       try { const m = require('../engine/registry').GameRegistry.get(config.gameType); if (m && m.audio === 'premium') audioKind = 'premium'; } catch (e) {}
       const synth = audioKind === 'premium' ? new PremiumAudio(48000) : new AudioSynthesizer(44100);
       const audioOptions={...(config.audio && typeof config.audio==='object'?config.audio:{})};
-      if(audioKind==='premium'&&options.musicStyle){
+      if(options.musicStyle){
         audioOptions.musicStyle=selectMusicStyle(options.musicStyle,config.gameType,config.seed);
         audioOptions.musicSeed=config.seed??0;
         if(audioOptions.music===undefined)audioOptions.music='subtle';
       }
-      audioDirection={engine:audioKind,style:audioOptions.music===false||audioOptions.music==='off'?'off':audioKind==='premium'?(audioOptions.musicStyle||'classic'):'sfx_only',
-        seed:audioOptions.musicSeed??null,source:'original_procedural',musicPolicy:audioOptions.music===false||audioOptions.music==='off'?'off':audioOptions.music||'legacy'};
+      const hasMusic=audioOptions.music!==false&&audioOptions.music!=='off'&&(audioKind==='premium'||(audioOptions.musicStyle&&audioOptions.musicStyle!=='classic'));
+      audioDirection={engine:audioKind,style:hasMusic?(audioOptions.musicStyle||'classic'):'sfx_only',
+        seed:audioOptions.musicSeed??null,source:'original_procedural',musicPolicy:hasMusic?(audioOptions.music||'legacy'):'off'};
       synth.generateWav(audioEvents,clipDuration,tempWavPath,audioOptions);
       endAudio();
 
