@@ -364,9 +364,11 @@ async function renderVideo(options = {}) {
         }
       }
 
+      const drainStarted=performance.now();
       if (pendingUpload) {
         await pendingUpload;
       }
+      work.finalUploadMs=performance.now()-drainStarted;
 
       const response=await fetch('/finish',{method:'POST',body:'{}'});
       if(!response.ok)throw new Error('Finish upload failed: '+response.status);
