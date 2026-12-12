@@ -182,12 +182,16 @@
       const protectedWindows = storyPacing ? this._storyWindows(sortedEvents, totalSimSeconds) : [];
       let segments = this._buildSegments(totalSimSeconds, beats, deadZones, climaxWindow, opts, protectedWindows);
 
-      if (opts.fitTargetDuration && requestedTargetOutput > 0 && !protectedWindows.length) {
+      if (opts.fitTargetDuration && requestedTargetOutput > 0) {
         segments = this._scaleSegmentsToTarget(segments, requestedTargetOutput);
       }
 
       const actualOutputSeconds = roundTime(computeVideoTimeFromSegments(segments, totalSimSeconds));
-      const coverFrameSeconds = this._selectCoverFrameSeconds(sortedEvents, beats, totalSimSeconds);
+      // The opening is the actual live competition, never a future winner frame.
+      const finishForCover = sortedEvents.find(e => e.type === 'finish');
+      const coverFrameSeconds = storyPacing
+        ? roundTime(Math.min(.45, totalSimSeconds * .5, Math.max(0, (finishForCover?.time ?? totalSimSeconds) * .5)))
+        : this._selectCoverFrameSeconds(sortedEvents, beats, totalSimSeconds);
       const coverFrameVideoSeconds = roundTime(computeVideoTimeFromSegments(segments, coverFrameSeconds));
 
       const cameraMarkers = this._buildCameraMarkers(sortedEvents, beats, segments, conceptSpec.rules?.arenaRevision===4 && opts.storyCamera!==false);
@@ -212,6 +216,7 @@
         targetOutputSeconds: actualOutputSeconds,
         coverFrameSeconds,
         coverFrameVideoSeconds,
+        ...(storyPacing ? { coverPolicy: 'live_opening_no_spoiler', storyMix: true } : {}),
         segments,
         ...(protectedWindows.length ? { protectedWindows } : {}),
         ...(congestionZones.length ? { congestionZones } : {}),
@@ -270,13 +275,12 @@
     _storyWindows(events, totalSimSeconds) {
       const weights = { comeback_trigger: 5, barrier_break: 4, tile_break: 3, gravity_shift: 3, course_stage: 2, shield_block: 2, multiplication: 2, elimination: 2, near_miss: 2, gate: 1 };
       const finish = events.find(e => e.type === 'finish');
-      const end = Math.min(totalSimSeconds, finish?.time ?? totalSimSeconds);
+      const end = clamp(finish?.time ?? totalSimSeconds, 0, totalSimSeconds);
       const candidates = events.filter(e => weights[e.type] && e.time >= 0 && e.time < end);
-      if (!candidates.length) return [];
       const first = candidates[0];
       const highlight = candidates.filter(e => e.time >= 1.5 && e.time < end - 1.5)
         .sort((a,b) => weights[b.type] - weights[a.type] || (b.intensity || 0) - (a.intensity || 0) || a.time - b.time)[0];
-      const windows = [{start: 0, end: Math.min(end, 1), rate: 1, reason: 'opening'}];
+      const windows = end > 0 ? [{start: 0, end: Math.min(end, 1.35), rate: 1, reason: 'opening'}] : [];
       const add = (event, before, after, rate, reason) => {
         if (!event) return;
         const start = roundTime(Math.max(0, event.time - before));
