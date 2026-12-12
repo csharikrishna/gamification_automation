@@ -58,7 +58,10 @@ function inspectReport(report,entries,source,readRun){
       if(references[variant])assertComparable(references[variant],e);else references[variant]=e;
       if(references.before&&references.after)(story?assertStoryComparable:assertComparable)(references.before,references.after);
       (variant==='before'?before:after).push(r.wallMs);
-      if(variant==='after'&&r.sha256===entry.sha256&&!selected)selected={after:r,before:runs[i%2===0?i+1:i-1]};
+      if(variant==='after'&&r.sha256===entry.sha256&&!selected){
+        if(story)need(entry.cover?.sha256===e.cover?.sha256&&entry.cover?.frameIndex===e.cover?.frameIndex&&entry.cover?.videoTime===e.cover?.videoTime,'selected cover differs from matched candidate');
+        selected={after:r,before:runs[i%2===0?i+1:i-1]};
+      }
     }
     need(JSON.stringify(w.beforeMs)===JSON.stringify(before)&&JSON.stringify(w.afterMs)===JSON.stringify(after)&&
       w.medianBeforeMs===median(before)&&w.medianAfterMs===median(after)&&
