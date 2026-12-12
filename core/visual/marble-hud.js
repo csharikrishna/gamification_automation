@@ -292,6 +292,24 @@
     ctx.restore();
   }
 
+  // A visual key for the real starting populations. This is a HUD diagram,
+  // not extra simulated marbles. Cap symbols so large swarms remain readable.
+  function drawOpeningPopulation(ctx, team, x, y, width, uiScale) {
+    const count = team.initialCount;
+    if (!Number.isInteger(count) || count < 1) return;
+    const shown = Math.min(count, 12);
+    const radius = Math.min(12 * uiScale, width / (shown * 2.8));
+    const step = radius * 2.8;
+    ctx.save();
+    ctx.fillStyle = team.color;
+    for (let i = 0; i < shown; i++) {
+      ctx.beginPath();
+      ctx.arc(x + (i - (shown - 1) / 2) * step, y, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function drawCinematicMarbleHUD(ctx,state,w,h,videoTime,theme,opts,meta) {
     const {v,center,primary,muted,done,winner,opening,name,headline,uiScale=1}=meta;
     const teams=state.teams;
@@ -303,8 +321,7 @@
     const stageCount=hasCourse?(state.arena.course.stages?.length||3):0;
     const countText=left.initialCount+' vs '+right.initialCount;
     const hook=state.concept?.openingHook?.headline||headline;
-    const numericHook=opening && new RegExp('\\b'+left.initialCount+'\\b').test(hook) && new RegExp('\\b'+right.initialCount+'\\b').test(hook);
-    const topText=done?headline:opening?(numericHook?hook:countText):TITLES[state.mode]||headline;
+    const topText=done?headline:opening?countText:TITLES[state.mode]||headline;
     ctx.save();
     if(opening||done)kineticWords(ctx,topText,center,h*0.052,v.width,done?86:90,primary,
       done?Math.max(0,videoTime-finishVideo):openingAge,done?winner?.color:[left.color,right.color],uiScale,done?'winner':'opening');
@@ -321,7 +338,7 @@
       if (opening) {
         // Start with the actual score, never repeat starting populations.
         // Survival score equals population, so only show the identity then.
-        if (state.winCondition!=='last_standing') text(ctx,shortScore(val)+' '+scoreUnit(state),x+cw/2,y+rowH*0.64,cw-10*uiScale,34,muted,'center',uiScale);
+        drawOpeningPopulation(ctx,team,x+cw/2,y+rowH*.62,cw*.65,uiScale);
       } else {
         kineticScoreText(ctx,shortScore(val),x+cw/2,y+rowH*0.64,cw-10*uiScale,76,primary,
           opts.scoreMotion?.[team.id]??1,'center',uiScale);
@@ -335,7 +352,7 @@
       : scoreUnit(state)+' · '+Math.ceil(Math.max(0,state.durationSeconds-state.simTime))+'s';
     kineticText(ctx,rule,center,h*0.151,v.width,36,primary,opening?openingAge:done?Math.max(0,videoTime-finishVideo):1,uiScale);
     if (done) text(ctx,scoreUnit(state),center,h*0.174,v.width,31,muted,'center',uiScale);
-    else if (opening && !numericHook) text(ctx,hook,center,h*0.174,v.width,31,primary,'center',uiScale);
+    else if (opening && hook !== countText) text(ctx,hook,center,h*0.174,v.width,31,primary,'center',uiScale);
     else if (moment) kineticWords(ctx,moment.text,center,h*0.172,v.width,moment.priority>=6?36:32,moment.color,moment.age,null,uiScale,moment.motion||'normal');
     else if (hasCourse && !done) {
       const stage=state.arena.course.stages.find(s=>s.id===opts.layout?.stageId);
