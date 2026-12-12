@@ -50,7 +50,12 @@ function scoreCandidate(report) {
   const dramaBonus = clamp(Math.min(10, leadChanges * 5) + Math.min(5, distinctDrama * 1.25), 0, 15);
   const lateCloseness = Number.isFinite(metrics.competition?.lateCloseFraction) ? metrics.competition.lateCloseFraction : closeness;
   const rawScore = durationFit * 15 + earlyReward * 25 + continuity * 20 + closeness * 15 + lateCloseness * 10 + dramaBonus - repetitionPenalty;
-  return Math.round(clamp(rawScore, 0, 100) * 100) / 100;
+  const story=metrics.story;
+  // Keep historical fixtures and pre-V4 reports compatible. For measured V4
+  // trajectories, sustained narrative evidence outweighs raw event counts.
+  const adjusted=story?.status==='MEASURED_TRACE'&&Number.isFinite(story.score)&&story.score>=0&&story.score<=100
+    ? clamp(rawScore,0,100)*.45+story.score*.55:rawScore;
+  return Math.round(clamp(adjusted, 0, 100) * 100) / 100;
 }
 
 function candidateRecord(seed, plan) {

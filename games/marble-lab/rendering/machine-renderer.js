@@ -140,10 +140,10 @@
     }
   }
   function ringMeter(ctx, r, fraction, color) {
-    ctx.strokeStyle = 'rgba(10,16,27,.82)'; ctx.lineWidth = 4.5;
+    ctx.strokeStyle = 'rgba(10,16,27,.90)'; ctx.lineWidth = Math.max(4.5,r*.18);
     circle(ctx, 0, 0, r * 0.84); ctx.stroke();
     if (fraction > 0) {
-      ctx.strokeStyle = color; ctx.lineWidth = 4;
+      ctx.strokeStyle = color; ctx.lineWidth = Math.max(4,r*.15);
       ctx.beginPath(); ctx.arc(0, 0, r * 0.84, -Math.PI / 2, -Math.PI / 2 + TAU * fraction); ctx.stroke();
     }
   }
@@ -161,6 +161,12 @@
     }
     const r = tile.radius;
     ctx.translate(tile.x, tile.y);
+    // Restrained reaction halo: only actual machine pulse, never a predicted contact.
+    if (Number.isFinite(tile.pulse) && tile.pulse > .05) {
+      ctx.save();ctx.globalAlpha=.60*clamp(tile.pulse,0,1);
+      ctx.strokeStyle=p.accent;ctx.lineWidth=Math.max(2,r*.09);
+      circle(ctx,0,0,r*(1.12+.10*(1-clamp(tile.pulse,0,1))));ctx.stroke();ctx.restore();
+    }
     circle(ctx, r * 0.12, r * 0.20, r);
     ctx.fillStyle = 'rgba(2,6,14,.40)'; ctx.fill();
     const body = ctx.createLinearGradient(-r, -r, r, r);
@@ -203,12 +209,12 @@
     const left = gate.x - gate.width / 2, right = gate.x + gate.width / 2;
     const color = gate.kind === 'speed' ? '#5ce4b0' : '#d5acff';
     const last = gate.machine.lastTime;
-    const age = last == null ? Infinity : Math.max(0, simTime - last);
+    const age = Number.isFinite(last) && last <= simTime ? simTime-last : Infinity;
     const active = age < 0.28;
     ctx.save();
     // Flat dashed trigger plane with no opaque bar. Balls cross the aperture.
-    ctx.strokeStyle = color; ctx.globalAlpha = active ? 0.9 : 0.45;
-    ctx.lineWidth = active ? 5 : 2.5;
+    ctx.strokeStyle = color; ctx.globalAlpha = active ? 0.9 : 0.68;
+    ctx.lineWidth = active ? 6 : 3.5;
     if (typeof ctx.setLineDash === 'function') ctx.setLineDash(active ? [] : [9, 9]);
     segment(ctx, left, gate.y, right, gate.y);
     if (typeof ctx.setLineDash === 'function') ctx.setLineDash([]);
@@ -222,7 +228,7 @@
     ctx.fillStyle = lightTheme ? '#172d42' : '#e9f3ff';
     ctx.font = '900 27px Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
     let label = gate.kind === 'speed' ? 'TURBO' : 'CLONE';
-    if (active && gate.machine.lastAction === 'clone') label = '+' + gate.machine.amount;
+    if (active && gate.machine.lastAction === 'clone' && Number.isFinite(gate.machine.amount)) label = '+' + gate.machine.amount;
     if (active && gate.machine.lastAction === 'boost') label = 'BOOST';
     // Real sensor age drives a brief energy sweep and a readable label pop.
     // No invented activations, extra particles, or per-frame blur.
@@ -330,10 +336,28 @@
     ctx.fillRect(openLeft - 5, gy - gh * 0.5 - 3, 7, gh + 6);
     ctx.fillRect(openRight - 2, gy - gh * 0.5 - 3, 7, gh + 6);
 
-    ctx.fillStyle = tok.gateText || '#f8fafc';
-    ctx.font = '800 20px Arial, sans-serif';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-    ctx.fillText(Math.round(gw) + 'px', gx, gy - gh * 0.5 - 4);
+    // Aperture-edge chevrons point into the real opening, not a fictional trajectory.
+    ctx.strokeStyle=gapColor;ctx.lineWidth=3;
+    if(gw>22){
+      for(const side of [-1,1]){
+        const edge=gx+side*gw*.5;
+        ctx.beginPath();ctx.moveTo(edge+side*15,gy-9);ctx.lineTo(edge+side*5,gy);ctx.lineTo(edge+side*15,gy+9);ctx.stroke();
+      }
+    }
+    // Place aperture width readout on the solid left jaw instead of over the gap
+    // so passing marbles and central obstacles never collide with text.
+    if (leftWallW >= 68) {
+      const badgeW = 54, badgeH = 22;
+      const bx = arenaLeft + leftWallW - badgeW - 10;
+      const by = gy - badgeH * 0.5;
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
+      rounded(ctx, bx, by, badgeW, badgeH, 6);
+      ctx.fill();
+      ctx.fillStyle = tok.gateText || '#f8fafc';
+      ctx.font = '800 17px Arial, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(Math.round(gw)), bx + badgeW * 0.5, gy + 1);
+    }
     ctx.restore();
     return true;
   }

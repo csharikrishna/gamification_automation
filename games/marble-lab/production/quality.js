@@ -4,6 +4,7 @@
 // The simulation remains the authority for all outcomes.
 const { TimelineExporter } = require('../../../core/production/timeline-exporter');
 const { analyzeCompetition } = require('./machine-analysis');
+const {analyzeStory}=require('./story-analysis');
 
 const PROFILE_MIN = Object.freeze({ QUICK: 8, STANDARD: 12, EXTENDED: 20 });
 const PROFILE_MAX = Object.freeze({ QUICK: 22, STANDARD: 42, EXTENDED: 75 });
@@ -175,6 +176,7 @@ function evaluateQuality({ concept = {}, events = [], result = null, timeline = 
       add('EARLY_RESULT', 'Winner caption starts before the authoritative finish.', 'error');
     }
   }
+  const story=competition?.valid?analyzeStory({concept,events,trace:competitionTrace,timeline,result}):null;
   return {
     schemaVersion: 1,
     conceptId: concept.id || null,
@@ -194,7 +196,8 @@ function evaluateQuality({ concept = {}, events = [], result = null, timeline = 
       distinctEventTypes,
       dominantEventRatio: Number(dominantEventRatio.toFixed(3)),
       eventCounts,
-      competition
+      competition,
+      story
     },
     issues,
     disclaimer: 'Heuristic preflight only. Inspect the final render and evaluate actual audience analytics.'

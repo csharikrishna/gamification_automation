@@ -178,17 +178,23 @@
       const deadZones = [...(Array.isArray(narrativePlan.deadZones) ? narrativePlan.deadZones : []), ...congestionZones];
 
       const climaxWindow = this._findClimaxWindow(sortedEvents, beats, totalSimSeconds, opts);
-      let segments = this._buildSegments(totalSimSeconds, beats, deadZones, climaxWindow, opts);
+      const storyPacing = conceptSpec.rules?.arenaRevision === 4 && opts.storyPacing !== false;
+      const protectedWindows = storyPacing ? this._storyWindows(sortedEvents, totalSimSeconds, conceptSpec.mode) : [];
+      let segments = this._buildSegments(totalSimSeconds, beats, deadZones, climaxWindow, opts, protectedWindows);
 
       if (opts.fitTargetDuration && requestedTargetOutput > 0) {
         segments = this._scaleSegmentsToTarget(segments, requestedTargetOutput);
       }
 
       const actualOutputSeconds = roundTime(computeVideoTimeFromSegments(segments, totalSimSeconds));
-      const coverFrameSeconds = this._selectCoverFrameSeconds(sortedEvents, beats, totalSimSeconds);
+      // The opening is the actual live competition, never a future winner frame.
+      const finishForCover = sortedEvents.find(e => e.type === 'finish');
+      const coverFrameSeconds = storyPacing
+        ? roundTime(Math.min(.45, totalSimSeconds * .5, Math.max(0, (finishForCover?.time ?? totalSimSeconds) * .5)))
+        : this._selectCoverFrameSeconds(sortedEvents, beats, totalSimSeconds);
       const coverFrameVideoSeconds = roundTime(computeVideoTimeFromSegments(segments, coverFrameSeconds));
 
-      const cameraMarkers = this._buildCameraMarkers(sortedEvents, beats, segments);
+      const cameraMarkers = this._buildCameraMarkers(sortedEvents, beats, segments, conceptSpec.rules?.arenaRevision===4 && opts.storyCamera!==false);
       const audioCues = this._buildAudioCues(sortedEvents, segments, opts);
       const finishEvent = sortedEvents.find(e => e.type === 'finish');
       const finishVideoTime = finishEvent ? computeVideoTimeFromSegments(segments, finishEvent.time) : null;
@@ -210,7 +216,9 @@
         targetOutputSeconds: actualOutputSeconds,
         coverFrameSeconds,
         coverFrameVideoSeconds,
+        ...(storyPacing ? { coverPolicy: 'live_opening_no_spoiler', storyMix: true } : {}),
         segments,
+        ...(protectedWindows.length ? { protectedWindows } : {}),
         ...(congestionZones.length ? { congestionZones } : {}),
         cameraMarkers,
         audioCues,
@@ -264,7 +272,31 @@
       return { start: roundTime(start), end: roundTime(end) };
     }
 
-    _buildSegments(totalSimSeconds, beats, deadZones, climaxWindow, opts) {
+    _storyWindows(events, totalSimSeconds, mode) {
+      const weights = { comeback_trigger: 5, barrier_break: 4, tile_break: 3, gravity_shift: 3, course_stage: 2, shield_block: 2, multiplication: 2, elimination: 2, near_miss: 2, tile_boost: 2, gate: 3 };
+      const finish = events.find(e => e.type === 'finish');
+      const end = clamp(finish?.time ?? totalSimSeconds, 0, totalSimSeconds);
+      const candidates = events.filter(e => weights[e.type] && e.time >= 0 && e.time < end &&
+        (e.type !== 'gate' || (typeof e.data?.gateId === 'string' &&
+          (e.data.gateId.startsWith('narrow_gate_') && Number.isFinite(e.data.newWidth) ||
+            mode==='impossible_gate'&&e.data.gateId==='finish_gate'))));
+      const first = candidates[0];
+      const highlight = candidates.filter(e => e.time >= 1.5 && e.time < end - 1.5)
+        .sort((a,b) => weights[b.type] - weights[a.type] || (b.intensity || 0) - (a.intensity || 0) || a.time - b.time)[0];
+      const windows = end > 0 ? [{start: 0, end: Math.min(end, 1.35), rate: 1, reason: 'opening'}] : [];
+      const add = (event, before, after, rate, reason) => {
+        if (!event) return;
+        const start = roundTime(Math.max(0, event.time - before));
+        const stop = roundTime(Math.min(end, event.time + after));
+        if (stop > start) windows.push({start, end: stop, rate, reason, sourceEventId: event.id ?? null});
+      };
+      add(first, .3, .45, 1, 'first_mechanical_payoff');
+      add(highlight, .25, .4, .85, 'mechanical_highlight');
+      if (finish) windows.push({start: roundTime(Math.max(0,end-.5)), end: totalSimSeconds, rate: 1, reason: 'result'});
+      return windows;
+    }
+
+    _buildSegments(totalSimSeconds, beats, deadZones, climaxWindow, opts, protectedWindows = []) {
       const points = new Set([0, totalSimSeconds]);
 
       for (const b of beats) {
@@ -280,6 +312,10 @@
         points.add(climaxWindow.end);
       }
 
+      for (const w of protectedWindows) {
+        points.add(roundTime(w.start));
+        points.add(roundTime(w.end));
+      }
       const sortedPoints = Array.from(points).sort((a, b) => a - b);
       const deduped = [];
       for (const p of sortedPoints) {
@@ -313,6 +349,10 @@
         } else if (dz) {
           const rec = Number.isFinite(dz.recommendedSpeed) ? dz.recommendedSpeed : opts.deadZoneSpeed;
           playbackRate = clamp(rec, 1.15, 3.5);
+        }
+
+        for (const w of protectedWindows) {
+          if (mid >= w.start && mid < w.end) playbackRate = Math.min(playbackRate, w.rate);
         }
 
         rawSegments.push({
@@ -410,10 +450,14 @@
       return roundTime(clamp(bestTime, 0, totalSimSeconds));
     }
 
-    _buildCameraMarkers(events, beats, segments) {
+    _buildCameraMarkers(events, beats, segments, storyCamera=false) {
       const markers = [];
       let lastMarkerVideoTime = -1;
-
+      const priorities={finish:100,comeback_trigger:90,barrier_break:80,tile_break:70,gravity_shift:65,
+        elimination:60,course_stage:55,near_miss:50,shield_block:45,multiplication:40,lead:35,gate:15};
+      const finish=events.find(e=>e.type==='finish');
+      // The result and actual high-value activations win over nearby routine
+      // gates. Preserve chronological output and original playback mapping.
       for (const ev of events) {
         const isMajor =
           ev.type === 'finish' ||
@@ -425,10 +469,12 @@
           (ev.type === 'multiplication' && (ev.intensity || 0) >= 0.6) ||
           (ev.type === 'lead' && (ev.intensity || 0) >= 0.5);
 
-        if (!isMajor) continue;
+        if (!isMajor && !(storyCamera&&['course_stage','near_miss','shield_block'].includes(ev.type))) continue;
+        if(storyCamera&&finish&&ev!==finish&&ev.time>=finish.time)continue;
 
         const videoTime = roundTime(computeVideoTimeFromSegments(segments, ev.time));
-        if (videoTime - lastMarkerVideoTime < CAMERA_MARKER_MIN_GAP_SEC) continue;
+        if (!storyCamera && videoTime - lastMarkerVideoTime < CAMERA_MARKER_MIN_GAP_SEC) continue;
+        if(storyCamera&&ev.type!=='finish'&&videoTime<.65)continue;
 
         const intensity = clamp(ev.intensity || 0.7, 0.1, 1.0);
         const x = Number.isFinite(ev.x) ? ev.x : CANVAS_CENTER_X;
@@ -448,10 +494,24 @@
             ? roundTime(clamp(0.35 + intensity * 0.5, 0, 1.0))
             : roundTime(clamp(intensity * 0.25, 0, 1.0)),
           focusTeam: ev.teamId || null,
-          reason: `${ev.type}_impact`
+          reason: `${ev.type}_impact`,
+          ...(storyCamera?{priority:priorities[ev.type]||10,sourceEventId:ev.id??null}: {})
         });
 
         lastMarkerVideoTime = videoTime;
+      }
+
+      if(storyCamera){
+        const selected=[];
+        for(const m of markers.slice().sort((a,b)=>b.priority-a.priority||a.time-b.time)){
+          if(selected.some(other=>Math.abs(other.time-m.time)<.65))continue;
+          // A routine contact does not get the same visual emphasis as a
+          // genuine turning point. Keep the existing visibility-safe framing.
+          if(m.priority<50){m.shake=0;m.zoom=Math.min(m.zoom,1.10);m.duration=Math.min(m.duration,.7);}
+          else m.shake=Math.min(m.shake,.35);
+          selected.push(m);
+        }
+        markers.splice(0,markers.length,...selected.sort((a,b)=>a.time-b.time));
       }
 
       // Ensure at least an opening establishing camera marker if none generated

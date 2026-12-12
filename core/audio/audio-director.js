@@ -52,6 +52,25 @@
     return 0;
   }
 
+  // Render-only thinning. Raw directives remain available for exact sync audits.
+  // Keep the original timestamp and strongest representative of each short burst.
+  function selectStoryMix(directives) {
+    const bins = new Map(), structural = [];
+    const priority = { comeback_trigger: 9, barrier_break: 8, tile_break: 7, gravity_shift: 7,
+      course_stage: 6, elimination: 5, shield_block: 5, multiplication: 5, near_miss: 4, tile_boost: 3, gate: 2 };
+    for (const d of directives) {
+      if (d.cue === 'payoff' || d.cue === 'intro_hit' || d.cue === 'tension_riser' && d.eventType === 'tension') {
+        structural.push(d); continue;
+      }
+      const isContact = d.cue === 'click';
+      const key = (isContact ? 'contact' : 'mechanical') + ':' + Math.floor(d.time / (isContact ? .10 : .18));
+      const value = (priority[d.eventType] || 1) + d.intensity;
+      const old = bins.get(key);
+      if (!old || value > old.value) bins.set(key, { value, directive: d });
+    }
+    return structural.concat(Array.from(bins.values(), b => b.directive)).sort((a,b) => a.time-b.time);
+  }
+
   class AudioDirector {
     constructor(options = {}) {
       this.profile = options.profile || 'marble_lab_arcade';
@@ -215,7 +234,13 @@
         const playbackRate = mapper.playbackRateAt(simTime);
 
         const isAnchor = ev.id && anchorIds.has(ev.id);
-        const dir = SoundProfiles.mapEventToDirective(ev, profileName, { time: videoTime });
+        // Ordinary lap/boost crossings are not wall destruction. Narrowing gates
+        // retain their more pronounced release cue.
+        const routineGate = options.storyMix && ev.type === 'gate' &&
+          typeof ev.data?.gateId === 'string' && !ev.data.gateId.startsWith('narrow_gate_');
+        const dir = SoundProfiles.mapEventToDirective(ev, profileName, {
+          time: videoTime, ...(routineGate ? { cue: 'click', duckMusicDb: 0 } : {})
+        });
         dir.playbackRate = Number(playbackRate.toFixed(4));
         dir.videoFrame = Math.round(dir.time * fps);
         if (isAnchor) {
@@ -317,13 +342,21 @@
 
       // Accept either raw SimulationEvent[] or pre-built AudioDirective[]
       const isDirectives = Array.isArray(events) && events.length > 0 && events[0].cue && !events[0].type;
-      const directives = isDirectives
+      const rawDirectives = isDirectives
         ? events.slice().sort((a, b) => a.time - b.time)
         : this.direct(events, options.narrativePlan || null, options.editorialTimeline || null, {
           profile,
-          fps: options.fps || this.fps
+          fps: options.fps || this.fps,
+          storyMix: options.editorialTimeline?.storyMix === true
         });
+      const directives = options.editorialTimeline?.storyMix === true
+        ? selectStoryMix(rawDirectives) : rawDirectives;
 
+      this.lastMixStats = {
+        policy: options.editorialTimeline?.storyMix === true ? 'story-priority' : 'legacy',
+        rawDirectiveCount: rawDirectives.length, selectedDirectiveCount: directives.length,
+        payoffCount: directives.filter(d=>d.cue==='payoff').length
+      };
       const safeDuration = Math.max(0.25, Number(durationSec) || 10);
 
       if (engine === 'synthesizer') {
@@ -889,5 +922,5 @@
     }
   }
 
-  return { AudioDirector };
+  return { AudioDirector, selectStoryMix };
 }));

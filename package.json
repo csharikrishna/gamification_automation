@@ -64,7 +64,7 @@
     "render:marble-lab": "node scripts/render-marble-lab.js",
     "audit:components": "node scripts/audit-components.js",
     "test:core": "npm test && npm run test:adapters && npm run test:production && node test/polish_verification.test.js && npm run test:scheduler && npm run test:publisher && npm run test:vault && npm run test:approval && node --test test/studio_http.test.js",
-    "test:marble-lab": "npm run test:marble-lab-quality && npm run test:marble-lab-v3 && npm run test:marble-lab-v4 && npm run test:marble-lab-v5 && node test/marble_lab_physics.test.js && node test/v6_deterministic_equivalence.test.js && node --test test/marble_lab_release.test.js && node --test test/motion_performance.test.js && node --test test/render_efficiency.test.js",
+    "test:marble-lab": "npm run test:marble-lab-quality && npm run test:marble-lab-v3 && npm run test:marble-lab-v4 && npm run test:marble-lab-v5 && node test/marble_lab_physics.test.js && node test/v6_deterministic_equivalence.test.js && node --test test/marble_lab_release.test.js && node --test test/motion_performance.test.js && node --test test/render_efficiency.test.js && node --test test/story_first.test.js",
     "test:subsystems": "node test/audio_director.test.js && node test/editorial_engine.test.js && node test/visual_camera.test.js && node test/analytics_engine.test.js && node test/narrative_director.test.js && node test/concept_intelligence.test.js && node test/integration_e2e.test.js && node --expose-gc test/performance_benchmark.test.js",
     "verify:marble-lab-release": "node scripts/verify-marble-lab-release.js",
     "compare:marble-lab": "node scripts/compare-marble-lab.js",

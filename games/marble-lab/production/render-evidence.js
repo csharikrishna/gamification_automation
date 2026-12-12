@@ -18,7 +18,7 @@ function isHexHash(value, length) {
 }
 
 function buildRenderEvidence({ identity, conceptSpec, adapterConfig, normalizedConfig, events, result, timeline,
-    qualityReport, validation, browserProof, fps, frameCount, theme, competitionTrace = [], presentation, musicPolicy, audioDirection, frameTransport, performance }) {
+    qualityReport, validation, browserProof, fps, frameCount, theme, competitionTrace = [], presentation, musicPolicy, audioDirection, frameTransport, performance, cover }) {
   if (!identity || !isHexHash(identity.commit, 40) || !isHexHash(identity.tree, 40) || typeof identity.dirty !== 'boolean') {
     throw new Error('Missing or invalid git source identity');
   }
@@ -54,6 +54,13 @@ function buildRenderEvidence({ identity, conceptSpec, adapterConfig, normalizedC
   if (!validation?.valid || frameCount !== validation.exactFrameCount ||
       typeof validation.filePath !== 'string' || !validation.filePath) {
     throw new Error('Cannot certify render with missing or inconsistent media validation');
+  }
+
+  if(cover && (!Number.isInteger(cover.frameIndex)||cover.frameIndex<0||cover.frameIndex>=frameCount||
+      cover.videoTime!==cover.frameIndex/fps||!Number.isFinite(timeline.finishVideoTime)||
+      cover.videoTime>=timeline.finishVideoTime||!isHexHash(cover.sha256,64)||
+      typeof cover.file!=='string'||path.basename(cover.file)!==cover.file)) {
+    throw new Error('Invalid spoiler-free cover evidence');
   }
 
   const eventHash = hashJSON(events);
@@ -121,6 +128,7 @@ function buildRenderEvidence({ identity, conceptSpec, adapterConfig, normalizedC
     ...(presentation !== undefined ? { presentation, musicPolicy, frameTransport, experience: conceptSpec.rules?.courseLayout || 'arena' } : {}),
     ...(performance ? {performance} : {}),
     ...(audioDirection ? {audioDirection} : {}),
+    ...(cover ? {cover} : {}),
     fps,
     dt: 1 / fps,
     frameCount,

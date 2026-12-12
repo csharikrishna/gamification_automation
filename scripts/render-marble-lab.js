@@ -54,7 +54,8 @@ function parseArgs(argv = process.argv.slice(2)) {
     music: 'subtle',
     musicStyle: 'auto',
     capture:'jpeg',
-    canvasBackend:'auto'
+    canvasBackend:'auto',
+    storyCamera:'priority'
   };
 
   for (let i = 0; i < argv.length; i++) {
@@ -77,6 +78,7 @@ function parseArgs(argv = process.argv.slice(2)) {
     else if (a === '--hook-style' && argv[i + 1]) opts.hookStyle = argv[++i];
     else if (a === '--capture' && argv[i + 1]) opts.capture = argv[++i];
     else if (a === '--canvas-backend' && argv[i + 1]) opts.canvasBackend = argv[++i];
+    else if (a === '--story-camera' && argv[i + 1]) opts.storyCamera = argv[++i];
     else throw new Error('Unknown option or missing value: '+a);
   }
 
@@ -181,7 +183,7 @@ async function synthesizeAudio(events, narrativePlan, timeline, outputDuration, 
         musicStyle,musicSeed,
         musicGain: musicPolicy === 'full' ? 1 : musicPolicy === 'off' ? 0 : 0.28
       });
-      if (fs.existsSync(tempWavPath)) return;
+      if (fs.existsSync(tempWavPath)) return director.lastMixStats || null;
     }
   } catch (err) {
     throw new Error('Canonical AudioDirector failed: ' + err.message);
@@ -200,6 +202,7 @@ async function runMarbleLabRender(options = {}) {
   if (!['off','subtle','full'].includes(opts.music || 'subtle')) throw new Error('Unknown music policy');
   const musicStyle=selectMusicStyle(opts.musicStyle||'auto',opts.experience==='factory_run'?'factory_run':opts.mode,opts.seed);
   const audioDirection={style:opts.noAudio||opts.music==='off'?'off':musicStyle,seed:opts.seed,source:'original_procedural',musicPolicy:opts.noAudio?'off':opts.music||'subtle'};
+  if(!['priority','legacy'].includes(opts.storyCamera))throw new Error('Unknown story camera treatment');
   if(!['jpeg','rgba'].includes(opts.capture)||!['auto','software'].includes(opts.canvasBackend))throw new Error('Unknown capture or Canvas backend');
   if (![2, 3, 4].includes(opts.arenaRevision)) throw new Error('Unknown arena revision');
   if (![30, 60].includes(opts.fps)) throw new Error('fps must be 30 or 60');
@@ -229,18 +232,20 @@ async function runMarbleLabRender(options = {}) {
   const timeline = editorial.buildTimeline(conceptSpec, events, narrativePlan, {
     totalSimSeconds: simDuration,
     competitionTrace,
+    storyCamera:opts.storyCamera==='priority',
     durationProfile: opts.profile,
     // Both presentation profiles share the same ending for controlled A/B.
     enableLoopTransition: false
   });
 
-  const baseName = `${conceptSpec.id || opts.mode}_seed${opts.seed}_${opts.profile.toLowerCase()}_${opts.fps}fps_${conceptSpec.openingHook.style}${opts.presentation === 'classic' ? '_classic' : '_cinematic'}_music_${opts.music || 'subtle'}${musicStyle==='classic'?'':'_'+musicStyle}${opts.capture==='jpeg'&&opts.canvasBackend==='auto'?'':'_'+opts.capture+'_'+opts.canvasBackend}`;
+  const baseName = `${conceptSpec.id || opts.mode}_seed${opts.seed}_${opts.profile.toLowerCase()}_${opts.fps}fps_${conceptSpec.openingHook.style}${opts.presentation === 'classic' ? '_classic' : '_cinematic'}_music_${opts.music || 'subtle'}${musicStyle==='classic'?'':'_'+musicStyle}${opts.capture==='jpeg'&&opts.canvasBackend==='auto'?'':'_'+opts.capture+'_'+opts.canvasBackend}${opts.storyCamera==='legacy'?'_legacy_camera':''}`;
   // The same seed with a different profile is a different competition. Do not
   // overwrite already verified footage or its sidecars during another review.
   const finalMp4Path=path.join(opts.out,baseName+'.mp4');
   const evidencePath=path.join(opts.out,baseName+'_evidence.json');
   const reportPath=path.join(opts.out,baseName+'_report.json');
-  if([finalMp4Path,evidencePath,reportPath].some(p=>fs.existsSync(p)))throw Error('Render output already exists; choose a fresh --out directory');
+  const coverPath=path.join(opts.out,baseName+'_cover.jpg');
+  if([finalMp4Path,evidencePath,reportPath,coverPath].some(p=>fs.existsSync(p)))throw Error('Render output already exists; choose a fresh --out directory');
   const timelinePath = path.join(opts.out, `${baseName}_timeline.json`);
   TimelineExporter.exportToFile(timeline, timelinePath);
   const outputDuration = TimelineExporter.getOutputDuration(timeline);
@@ -279,6 +284,7 @@ async function runMarbleLabRender(options = {}) {
   const tempVideoMp4 = path.join(opts.out, `.tmp_${baseName}_video.mp4`);
   const tempWavPath = path.join(opts.out, `.tmp_${baseName}_audio.wav`);
   const atomicFinalPath = path.join(opts.out, `.tmp_${baseName}_atomic.mp4`);
+  const tempCoverPath = path.join(opts.out, `.tmp_${baseName}_cover.jpg`);
 
   const fps = opts.fps || DEFAULT_FPS;
   const totalOutputFrames = Math.max(1, Math.ceil(outputDuration * fps));
@@ -496,7 +502,7 @@ async function runMarbleLabRender(options = {}) {
     sampler.mark('audio_and_mux');
     if (!opts.noAudio) {
       console.log(`[6/6] Synthesizing synchronized audio & muxing MP4...`);
-      await synthesizeAudio(events, narrativePlan, timeline, frameDuration, tempWavPath, opts.music || 'subtle',musicStyle,opts.seed);
+      audioDirection.mix = await synthesizeAudio(events, narrativePlan, timeline, frameDuration, tempWavPath, opts.music || 'subtle',musicStyle,opts.seed);
       execFileSync('ffmpeg', ['-y', '-i', tempVideoMp4, '-i', tempWavPath,
         '-c:v', 'copy', '-af', AUDIO_MASTER_FILTER, '-c:a', 'aac', '-b:a', '160k',
         '-movflags', '+faststart', atomicFinalPath], { stdio: 'pipe' });
@@ -523,6 +529,17 @@ async function runMarbleLabRender(options = {}) {
 
     if (validation.exactFrameCount !== totalOutputFrames) throw new Error('Unexpected decoded frame count');
     validation.filePath = finalMp4Path;
+    // Export the actual encoded opening frame, not a fabricated or separate scene.
+    let cover=null;
+    if(timeline.coverPolicy==='live_opening_no_spoiler'){
+      const frameIndex=Math.min(totalOutputFrames-1,Math.max(0,Math.floor(timeline.coverFrameVideoSeconds*fps)));
+      if(!Number.isFinite(timeline.finishVideoTime)||frameIndex/fps>=timeline.finishVideoTime)throw Error('Cover would reveal the result');
+      execFileSync('ffmpeg',['-v','error','-y','-i',atomicFinalPath,'-vf',
+        'select=eq(n\\,'+frameIndex+')','-frames:v','1','-q:v','2','-update','1',tempCoverPath],{stdio:'pipe'});
+      const bytes=fs.readFileSync(tempCoverPath);
+      if(!bytes.length)throw Error('Opening cover extraction failed');
+      cover={file:path.basename(coverPath),frameIndex,videoTime:frameIndex/fps,sha256:createHash('sha256').update(bytes).digest('hex')};
+    }
     const finalIdentity = sourceIdentity(path.resolve(__dirname, '..'));
     if (JSON.stringify(identity) !== JSON.stringify(finalIdentity)) throw new Error('Source changed during render');
     const completedAt=performance.now();
@@ -538,8 +555,9 @@ async function runMarbleLabRender(options = {}) {
       encoder:useNvenc?'h264_nvenc':'libx264', scope:'Browser JS heap snapshot excludes GPU/native buffers; Node RSS/end heap and cumulative process resourceUsage are not system peak; draw timings measure JS submission; stages overlap encoder work'};
     const evidence = buildRenderEvidence({ identity, conceptSpec, adapterConfig, normalizedConfig, events, result, timeline, competitionTrace,
       qualityReport, validation, browserProof, fps, frameCount: totalOutputFrames, theme: opts.theme,
-      presentation: opts.presentation || 'cinematic', musicPolicy: opts.music || 'subtle', audioDirection, frameTransport, performance:performanceReport });
+      presentation: opts.presentation || 'cinematic', musicPolicy: opts.music || 'subtle', audioDirection, frameTransport, performance:performanceReport, cover });
     fs.renameSync(atomicFinalPath, finalMp4Path);
+    if(cover)fs.renameSync(tempCoverPath,coverPath);
     fs.writeFileSync(evidencePath, JSON.stringify(evidence, null, 2) + '\n');
     fs.writeFileSync(reportPath, JSON.stringify({
       conceptId: conceptSpec.id,
@@ -548,6 +566,8 @@ async function runMarbleLabRender(options = {}) {
       mp4Path: finalMp4Path,
       timelinePath,
       coverFrameSeconds: timeline.coverFrameSeconds,
+      coverFrameVideoSeconds: timeline.coverFrameVideoSeconds,
+      ...(cover ? {coverPath,cover} : {}),
       outputDuration,
       frameDuration,
       qualityPath,
@@ -560,7 +580,7 @@ async function runMarbleLabRender(options = {}) {
     }, null, 2));
 
     console.log(`✅ Render & validation passed: ${finalMp4Path} (${validation.fileSizeMb} MB)`);
-    return { mp4Path: finalMp4Path, timelinePath, reportPath, evidencePath, validation, timeline };
+    return { mp4Path: finalMp4Path, timelinePath, reportPath, evidencePath, validation, timeline, ...(cover?{coverPath,cover}:{}) };
   } finally {
     await sampler.stop();
     if (ffmpegProc && ffmpegProc.exitCode === null && ffmpegProc.signalCode === null) {
@@ -579,7 +599,7 @@ async function runMarbleLabRender(options = {}) {
         await new Promise(resolve => server.close(() => resolve()));
       } catch (e) {}
     }
-    for (const f of [tempVideoMp4, tempWavPath, atomicFinalPath]) {
+    for (const f of [tempVideoMp4, tempWavPath, atomicFinalPath, tempCoverPath]) {
       if (fs.existsSync(f)) { try { fs.unlinkSync(f); } catch (e) {} }
     }
   }

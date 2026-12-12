@@ -135,6 +135,6 @@ function validateReleaseEvidence(root, entries, source) {
   for (const name of required) artifact(root, 'code_review', name);
   validateCreativeReview(json(root, 'code_review', 'creative-rubric.json'), entries, source);
   // These reports still need independent semantic review. Presence is not proof.
-  return { status: 'EVIDENCE_PRESENT_PENDING_INDEPENDENT_REVIEW', nativeChecks: CHECKS.length, flagshipComparisons, comparisonContract:matched?'DIRECT_PR9_MATCHED':'LEGACY_V5_V61', manualReviewRequired: true };
+  return { status: 'EVIDENCE_PRESENT_PENDING_INDEPENDENT_REVIEW', nativeChecks: CHECKS.length, flagshipComparisons, comparisonContract:matched?(json(root,'benchmarks','matched-release.json').comparisonScope==='STORY_EDITORIAL'?'DIRECT_PR10_STORY_MATCHED':'DIRECT_PR9_MATCHED'):'LEGACY_V5_V61', manualReviewRequired: true };
 }
 module.exports = { CHECKS, FLAGSHIPS, V5_REVISION, V61_REVISION, CREATIVE_RUBRIC, validateCreativeReview, validateReleaseEvidence, sha256, portableName };

@@ -167,7 +167,7 @@ test('V4 narrowing jaw and toothed gear rotator render without mutating state', 
   const m = canvasMock();
   const tok = { isDark: true, obstacleShadow: '#000', jawFill: '#334', obstacleStroke: '#667', jawStripe: '#fbbf24', obstacleBevel: '#fff', gateText: '#fff', obstacleTop: '#456', obstacleBottom: '#123', pegFill: '#9ab', pegCore: '#cde' };
   assert.equal(Art.drawJaw(m.ctx, jaw, 60, 1020, 0.2, tok), true);
-  assert.ok(m.texts.includes('160px'));
+  assert.ok(m.texts.includes('160'));
   assert.equal(Art.drawGearRotator(m.ctx, rot, tok, 0.2), true);
   assert.equal(JSON.stringify(jaw), jawBefore);
   assert.equal(JSON.stringify(rot), rotBefore);

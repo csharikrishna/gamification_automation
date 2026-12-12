@@ -256,6 +256,7 @@
         camera: this.cameraDirector.getDirective(),
         fx: this.fxEngine.getActiveCounts(),
         cachedSprites: this._spriteCache ? this._spriteCache.size : 0,
+        spriteCache:this._spriteCache?.getStats?.()||null,
         production: JSON.parse(JSON.stringify(this._diagnostics))
       };
     }
@@ -278,6 +279,7 @@
         maxPan: this._diagnostics.maxPan,
         materialTypes: Object.assign({}, this._diagnostics.materialTypes),
         cachedSprites: this._spriteCache ? this._spriteCache.size : 0,
+        spriteCache:this._spriteCache?.getStats?.()||null,
         production: JSON.parse(JSON.stringify(this._diagnostics)),
         materials: matDiag ? Object.assign({}, matDiag) : {
           materialDraws: this._diagnostics.materialDraws,
@@ -389,12 +391,23 @@
       if (opts.showTrails !== false) this.fxEngine.emitBallTrails(visibleBalls);
       this._drawBalls(ctx, visibleBalls, simState, themeName, tok);
 
-      // 4. World-space FXEngine
+      // 4. World-space FXEngine (clipped to arena interior when not scrolling)
       if (visualEvents.length > 0) {
         this.fxEngine.processEvents(visualEvents, simTime, {editorialCaptions: v4, restrained: v4 && presentation === 'cinematic'});
       }
       this.fxEngine.update(dt);
+      ctx.save();
+      if (!layout.course && simState.arena) {
+        const a = simState.arena;
+        const lx = typeof a.leftX === 'number' ? a.leftX : 48;
+        const rx = typeof a.rightX === 'number' ? a.rightX : w - 48;
+        const ty = typeof a.topY === 'number' ? a.topY : 256;
+        const by = typeof a.bottomY === 'number' ? a.bottomY : h - 120;
+        drawRoundedRect(ctx, lx - 6, ty - 6, (rx - lx) + 12, (by - ty) + 12, 26);
+        if (typeof ctx.clip === 'function') ctx.clip();
+      }
       this.fxEngine.render(ctx, themeName);
+      ctx.restore();
 
       // 5. Restore camera before screen-space HUD
       ctx.restore();
@@ -505,10 +518,16 @@
         if (teams[i] && teams[i].id) teamMap.set(teams[i].id, teams[i]);
       }
 
+      const winnerId = simState.isFinished && simState.result?.winnerId ? simState.result.winnerId : null;
       ctx.save();
       for (let i = 0; i < balls.length; i++) {
         const b = balls[i];
         if (!b || b.eliminated) continue;
+        const isWinnerBall = winnerId && b.teamId === winnerId;
+        const isLoserBall = winnerId && b.teamId !== winnerId;
+
+        ctx.save();
+        if (isLoserBall) ctx.globalAlpha = 0.52;
 
         if (_Materials && typeof _Materials.drawMarble === 'function') {
           const material = _Materials.resolveBallMaterial(b, teamMap);
@@ -555,6 +574,15 @@
           ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
           ctx.stroke();
         }
+        if (isWinnerBall) {
+          const r = b.radius || 14;
+          ctx.strokeStyle = 'rgba(250, 204, 21, 0.92)';
+          ctx.lineWidth = Math.max(3, r * 0.25);
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, r + 5.5, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
       }
       ctx.restore();
     }
