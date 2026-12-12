@@ -255,9 +255,10 @@ async function runBatch(o,deps={}){
         const evidence=JSON.parse(fs.readFileSync(result.evidencePath,'utf8'));
         const actual=evidence.conceptSpec;
         if(hashJSON(actual)!==hashJSON(claim.payload))throw new Error('Render differs from reserved creative concept');
+        rendered++;
         if(holdMotion(evidence))continue;
         await writeKit(job,evidence);
-        job.status='completed';delete job.error;rendered++;save(file,state);completeMemory();publishIndex();
+        job.status='completed';delete job.error;save(file,state);completeMemory();publishIndex();
       }catch(error){
         job.status='failed';job.error=String(error.message||error).slice(0,500);save(file,state);
         await browserApi.closeRenderBrowser(browser);browser=null;rendered=0;
