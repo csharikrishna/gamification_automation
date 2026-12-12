@@ -179,7 +179,7 @@
 
       const climaxWindow = this._findClimaxWindow(sortedEvents, beats, totalSimSeconds, opts);
       const storyPacing = conceptSpec.rules?.arenaRevision === 4 && opts.storyPacing !== false;
-      const protectedWindows = storyPacing ? this._storyWindows(sortedEvents, totalSimSeconds, conceptSpec.mode) : [];
+      const protectedWindows = storyPacing ? this._storyWindows(sortedEvents, totalSimSeconds, conceptSpec.mode, opts.competitionTrace, conceptSpec.rules?.courseLayout) : [];
       let segments = this._buildSegments(totalSimSeconds, beats, deadZones, climaxWindow, opts, protectedWindows);
 
       if (opts.fitTargetDuration && requestedTargetOutput > 0) {
@@ -272,7 +272,7 @@
       return { start: roundTime(start), end: roundTime(end) };
     }
 
-    _storyWindows(events, totalSimSeconds, mode) {
+    _storyWindows(events, totalSimSeconds, mode, trace, course) {
       const weights = { comeback_trigger: 5, barrier_break: 4, tile_break: 3, gravity_shift: 3, course_stage: 2, shield_block: 2, multiplication: 2, elimination: 2, near_miss: 2, tile_boost: 2, gate: 3 };
       const finish = events.find(e => e.type === 'finish');
       const end = clamp(finish?.time ?? totalSimSeconds, 0, totalSimSeconds);
@@ -281,8 +281,27 @@
           (e.data.gateId.startsWith('narrow_gate_') && Number.isFinite(e.data.newWidth) ||
             mode==='impossible_gate'&&e.data.gateId==='finish_gate'))));
       const first = candidates[0];
-      const highlight = candidates.filter(e => e.time >= 1.5 && e.time < end - 1.5)
-        .sort((a,b) => weights[b.type] - weights[a.type] || (b.intensity || 0) - (a.intensity || 0) || a.time - b.time)[0];
+      // Rank actual turning points by mode, timing, local score change and
+      // rarity. Do not use the final winner to construct a synthetic event.
+      const preferred = { giant_vs_swarm:['barrier_break'], comeback_machine:['comeback_trigger'],
+        gravity_vs_chaos:['gravity_shift'], last_marble_standing:['elimination'],
+        one_life_challenge:['elimination'], split_vs_shield:['shield_block','multiplication'],
+        multiplication_vs_speed:['multiplication','tile_boost'], impossible_gate:['gate','near_miss'] };
+      const promises = course ? ['course_stage','multiplication','tile_boost'] : preferred[mode] || [];
+      const rows = Array.isArray(trace) ? trace.filter(r=>Number.isFinite(r?.time)&&r.teams?.length===2&&r.teams.every(t=>Number.isFinite(t.score))) : [];
+      const counts = new Map();
+      for(const e of candidates)counts.set(e.type,(counts.get(e.type)||0)+1);
+      const gap = r => (r.teams[0].score-r.teams[1].score)/Math.max(1,r.teams[0].score,r.teams[1].score);
+      const impact = e => {
+        const a=rows.findLast(r=>r.time<=e.time-.35), b=rows.find(r=>r.time>=e.time+.55&&!r.finished);
+        const change=a&&b?Math.min(1,Math.abs(gap(b)-gap(a))):0;
+        const rare=1/Math.sqrt(counts.get(e.type)||1);
+        return weights[e.type]+(promises.includes(e.type)?2:0)+2.2*e.time/Math.max(1,end)+
+          2.5*change+rare+Math.max(0,Math.min(1,e.intensity||0))*.4;
+      };
+      const ranked = candidates.filter(e => e.time >= 1.5 && e.time < end - .7)
+        .map(event=>({event,score:impact(event)})).sort((a,b)=>b.score-a.score||b.event.time-a.event.time);
+      const highlight = ranked[0]?.event;
       const windows = end > 0 ? [{start: 0, end: Math.min(end, 1.35), rate: 1, reason: 'opening'}] : [];
       const add = (event, before, after, rate, reason) => {
         if (!event) return;
@@ -291,7 +310,13 @@
         if (stop > start) windows.push({start, end: stop, rate, reason, sourceEventId: event.id ?? null});
       };
       add(first, .3, .45, 1, 'first_mechanical_payoff');
-      add(highlight, .25, .4, .85, 'mechanical_highlight');
+      if(highlight){
+        const dramatic=['barrier_break','comeback_trigger','elimination'].includes(highlight.type);
+        const rate=dramatic?.78:highlight.type==='gate'?.92:.85;
+        // A high-frequency crossing is readable at near-real speed, whereas
+        // an actual destruction/unlock can benefit from a slightly longer look.
+        add(highlight,dramatic?.32:.22,dramatic?.48:.30,rate,'mechanical_highlight');
+      }
       if (finish) windows.push({start: roundTime(Math.max(0,end-.5)), end: totalSimSeconds, rate: 1, reason: 'result'});
       return windows;
     }
