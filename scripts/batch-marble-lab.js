@@ -15,6 +15,7 @@ const {exportPublishingEntries}=require('../core/publishing/batch-index');
 const {loadPolicy}=require('../core/ai-director/content-policy');
 const {sourceIdentity,hashJSON}=require('../games/marble-lab/production/render-evidence');
 const {qualifyCandidates}=require('../games/marble-lab/production/candidate-selector');
+const {assessMotion}=require('../core/production/creative-motion-review');
 const {sha256,portableName}=require('./lib/marble-release-evidence');
 
 const EXPERIENCES=Object.freeze(['multiplication_vs_speed','last_marble_standing','comeback_machine',
@@ -74,6 +75,7 @@ function verifyCompleted(root,job,source){
   if(!portableName(job.video)||!portableName(job.evidence)||!Number.isInteger(job.seed)||job.seed<job.firstSeed||job.seed>=job.firstSeed+job.candidates)
     throw new Error('Invalid completed batch entry');
   const folder=path.join(root,job.directory);
+  if(!fs.lstatSync(folder).isDirectory())throw new Error('Invalid batch artifact directory');
   const evidencePath=path.join(folder,job.evidence),videoPath=path.join(folder,job.video);
   if(!fs.lstatSync(evidencePath).isFile()||!fs.lstatSync(videoPath).isFile())throw new Error('Invalid batch artifact type');
   const evidence=JSON.parse(fs.readFileSync(evidencePath,'utf8'));
@@ -84,14 +86,17 @@ function verifyCompleted(root,job,source){
       !Array.isArray(evidence.events)||hashJSON(evidence.events)!==evidence.eventHash||evidence.eventHash!==evidence.browserEventHash||
       !Array.isArray(evidence.competitionTrace)||hashJSON(evidence.competitionTrace)!==evidence.traceHash||evidence.traceHash!==evidence.browserTraceHash||
       !evidence.result?.isFinished||!evidence.result.winnerId||evidence.result.isDraw||
-      evidence.qualityReport?.passed!==true||evidence.qualityReport?.issues?.length!==0||evidence.validation?.valid!==true||evidence.validation?.bitstreamVerified!==true||
-      evidence.validation?.width!==1080||evidence.validation?.height!==1920||evidence.fps!==60||
+      evidence.qualityReport?.profile!=='QUICK'||evidence.qualityReport?.passed!==true||evidence.qualityReport?.issues?.length!==0||evidence.validation?.valid!==true||evidence.validation?.bitstreamVerified!==true||
+      evidence.validation?.width!==1080||evidence.validation?.height!==1920||evidence.fps!==60||evidence.validation?.fps!==60||
+      evidence.validation?.videoCodec!=='h264'||evidence.validation?.audioCodec!=='aac'||!Number.isFinite(evidence.validation?.loudnessLufs)||
+      evidence.validation?.filePath!==job.video||!Number.isInteger(evidence.frameCount)||evidence.frameCount<1||
       evidence.validation?.exactFrameCount!==evidence.frameCount||evidence.frameTransport?.finished!==true||evidence.frameTransport?.failed||
       evidence.frameTransport?.acceptedCount!==evidence.frameCount||evidence.validation?.blackFrameScan?.verified!==true||
       evidence.validation.blackFrameScan.intervals.length||!evidence.validation?.hasAudio||
       !Number.isFinite(evidence.validation.truePeakDbtp)||evidence.validation.truePeakDbtp>-1||
       evidence.validation.sha256!==job.sha256||sha256(videoPath)!==job.sha256)
     throw new Error('Completed video evidence mismatch: '+job.directory);
+  return evidence;
 }
 // Sort only qualified candidates. A preference never overrides the preflight.
 function creativeCandidates(report,goal){
@@ -157,7 +162,8 @@ async function runBatch(o,deps={}){
         jobs:direction.rows.map((r,i)=>({...r,index:i,firstSeed:o.seed+i*o.candidates,candidates:o.candidates,status:'pending'}))};
       save(file,state);
     }
-    const publishIndex=()=>exportPublishingEntries(o.out,'marble_batch',state.jobs.filter(j=>j.status==='completed'&&j.kit).map(j=>({
+    const verifiedCompleted=new Set();
+    const publishIndex=()=>!o.planOnly&&exportPublishingEntries(o.out,'marble_batch',state.jobs.filter(j=>j.status==='completed'&&j.kit&&verifiedCompleted.has(j.index)).map(j=>({
       order:j.index+1,id:j.kit.id,files:{video:j.directory+'/'+j.video,metadata:j.directory+'/post-kit.json',cover:null},
       drive:null,kit:j.kit})));
     const writeKit=async(job,evidence)=>{
@@ -169,6 +175,8 @@ async function runBatch(o,deps={}){
       save(path.join(o.out,job.directory,'post-kit.json'),job.kit);
       fs.writeFileSync(path.join(o.out,job.directory,'post-kit.txt'),postKitText(job.kit));
     };
+    // Rebuild the publishing index using only entries verified in this invocation.
+    publishIndex();
     for(let i=0;i<state.jobs.length;i++){
       const job=state.jobs[i];
       if(job.index!==i||job.firstSeed!==o.seed+i*o.candidates||job.candidates!==o.candidates||
@@ -179,17 +187,29 @@ async function runBatch(o,deps={}){
       const completeMemory=()=>{
         const row=memory.byJob(jobKey);
         if(!row||row.id!==job.ideaId||row.payload.seed!==job.seed)throw new Error('Missing durable creative claim');
-        if(row.status==='qualified')memory.transition(row.id,'qualified','completed',{video:job.video,sha256:job.sha256,qualification:row.result},row.score);
+        if(row.status==='qualified'){
+          if(!memory.transition(row.id,'qualified','completed',{video:job.video,sha256:job.sha256,qualification:row.result},row.score))throw new Error('Could not complete durable creative claim');
+        }
         else if(row.status!=='completed')throw new Error('Unexpected creative claim state');
+      };
+      const holdMotion=(evidence)=>{
+        const review=assessMotion(evidence);
+        job.motionReview=review;
+        if(review.status!=='HOLD_FOR_CREATIVE_REVIEW')return false;
+        const claim=memory.byJob(jobKey);
+        if(!claim||claim.id!==job.ideaId||hashJSON(claim.payload)!==hashJSON(evidence.conceptSpec)||claim.status!=='qualified')throw new Error('Cannot hold unclaimed or completed creative record');
+        const artifact={directory:job.directory,video:job.video,evidence:job.evidence,sha256:job.sha256};
+        if(!memory.transition(claim.id,'qualified','rejected',{reason:'motion review',review,artifact,qualification:claim.result},claim.score))throw new Error('Could not record creative hold');
+        job.status='rejected';job.error=review.reasons.join(', ');delete job.kit;save(file,state);return true;
       };
       if(job.status==='completed'){
         if(typeof job.directory!=='string'||!new RegExp('^'+prefix+'-attempt-[1-9][0-9]*$').test(job.directory))throw new Error('Invalid job directory');
-        verifyCompleted(o.out,job,source);
-        const evidence=JSON.parse(fs.readFileSync(path.join(o.out,job.directory,job.evidence),'utf8'));
+        const evidence=verifyCompleted(o.out,job,source);
+        if(assessMotion(evidence).status!=='PASS_MOTION_SCREEN')throw new Error('Completed entry failed creative motion screen');
         const actual=evidence.conceptSpec;
         const row=memory.byJob(jobKey);
         if(!row||hashJSON(row.payload)!==hashJSON(actual))throw new Error('Completed concept differs from durable claim');
-        completeMemory();await writeKit(job,evidence);save(file,state);publishIndex();continue;
+        if(!o.planOnly){completeMemory();await writeKit(job,evidence);save(file,state);verifiedCompleted.add(i);publishIndex();}continue;
       }
       const mode=job.experience==='factory_run'?'multiplication_vs_speed':job.experience;
       const experience=job.experience==='factory_run'?'factory_run':'arena';
@@ -206,10 +226,18 @@ async function runBatch(o,deps={}){
       if(o.planOnly||job.status==='rejected')continue;
       if(!Number.isInteger(job.seed)||job.seed<job.firstSeed||job.seed>=job.firstSeed+o.candidates)throw new Error('Invalid qualified seed');
       const claim=memory.byJob(jobKey);
+      if(claim&&claim.id===job.ideaId&&claim.status==='rejected'&&claim.result?.reason==='motion review'){
+        const a=claim.result.artifact;
+        if(!a||typeof a.directory!=='string'||!new RegExp('^'+prefix+'-attempt-[1-9][0-9]*$').test(a.directory))throw new Error('Missing held artifact identity');
+        const candidate={...job,...a};
+        const evidence=verifyCompleted(o.out,candidate,source);
+        if(hashJSON(claim.payload)!==hashJSON(evidence.conceptSpec)||assessMotion(evidence).status!=='HOLD_FOR_CREATIVE_REVIEW')throw new Error('Held artifact proof mismatch');
+        Object.assign(job,a,{motionReview:claim.result.review,status:'rejected',error:'Motion review hold'});delete job.kit;save(file,state);continue;
+      }
       if(!claim||claim.id!==job.ideaId||claim.payload.seed!==job.seed||claim.payload.openingHook?.style!==job.hook||claim.payload.mode!==mode||!['qualified','completed'].includes(claim.status))throw new Error('Missing durable creative claim');
       // Recover a complete orphaned render if the process stopped before the final manifest write.
       const attempts=fs.readdirSync(o.out).filter(name=>new RegExp('^'+prefix+'-attempt-[1-9][0-9]*$').test(name));
-      let recovered=false;
+      let recoveredEvidence=null;
       for(const directory of attempts){
         try{
           const folder=path.join(o.out,directory);
@@ -217,15 +245,15 @@ async function runBatch(o,deps={}){
           if(sidecars.length!==1)continue;
           const evidence=JSON.parse(fs.readFileSync(path.join(folder,sidecars[0]),'utf8'));
           const candidate={...job,directory,evidence:sidecars[0],video:evidence.validation.filePath,sha256:evidence.validation.sha256};
-          verifyCompleted(o.out,candidate,source);
-          if(hashJSON(evidence.conceptSpec)!==hashJSON(claim.payload))continue;
-          recovered=true;Object.assign(job,candidate,{status:'completed'});delete job.error;
+          const verified=verifyCompleted(o.out,candidate,source);
+          if(hashJSON(verified.conceptSpec)!==hashJSON(claim.payload))continue;
+          recoveredEvidence=verified;Object.assign(job,candidate);delete job.error;
           break;
         }catch(error){/* retain the incomplete attempt for diagnosis; use a fresh directory */}
       }
-      if(recovered){
-        const evidence=JSON.parse(fs.readFileSync(path.join(o.out,job.directory,job.evidence),'utf8'));
-        await writeKit(job,evidence);save(file,state);completeMemory();publishIndex();continue;
+      if(recoveredEvidence){
+        if(holdMotion(recoveredEvidence))continue;
+        await writeKit(job,recoveredEvidence);job.status='completed';save(file,state);completeMemory();verifiedCompleted.add(i);publishIndex();continue;
       }
       if(!browser||!browser.connected||rendered>=6){
         await browserApi.closeRenderBrowser(browser);browser=await browserApi.createRenderBrowser();rendered=0;
@@ -236,12 +264,13 @@ async function runBatch(o,deps={}){
       try{
         const result=await runMarbleLabRender({...base,seed:job.seed,out:path.join(o.out,job.directory),strictQuality:true,browser});
         job.video=path.basename(result.mp4Path);job.evidence=path.basename(result.evidencePath);job.sha256=result.validation.sha256;
-        verifyCompleted(o.out,job,source);
-        const evidence=JSON.parse(fs.readFileSync(result.evidencePath,'utf8'));
+        const evidence=verifyCompleted(o.out,job,source);
         const actual=evidence.conceptSpec;
         if(hashJSON(actual)!==hashJSON(claim.payload))throw new Error('Render differs from reserved creative concept');
+        rendered++;
+        if(holdMotion(evidence))continue;
         await writeKit(job,evidence);
-        job.status='completed';delete job.error;rendered++;save(file,state);completeMemory();publishIndex();
+        job.status='completed';delete job.error;save(file,state);completeMemory();verifiedCompleted.add(i);publishIndex();
       }catch(error){
         job.status='failed';job.error=String(error.message||error).slice(0,500);save(file,state);
         await browserApi.closeRenderBrowser(browser);browser=null;rendered=0;

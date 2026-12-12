@@ -86,21 +86,30 @@ class MediaValidator {
     return values.length?Number(values.at(-1).split('=')[1]):null;
   }
 
-  // Both detectors are pass-through filters. Share one decode when both are requested.
-  static scanVisualDiagnostics(filePath, { black = false, motion = false, videoDuration, fps } = {}) {
+  static parseLoudness(log){
+    const loud=String(log||'').match(/Integrated loudness:\s+I:\s+([-0-9.]+)\s+LUFS/i);
+    const peak=String(log||'').match(/True peak:\s+Peak:\s+([-0-9.]+)\s+dBFS/i);
+    return {loudnessLufs:loud?Number(loud[1]):null,truePeakDbtp:peak?Number(peak[1]):null,loudnessStatus:loud?'MEASURED':'NOT_MEASURED'};
+  }
+
+  // Both detectors are pass-through filters. For an exact one-video/one-audio
+  // container, decode both streams and measure loudness in that same strict pass.
+  static scanVisualDiagnostics(filePath, { black = false, motion = false, videoDuration, fps, audio = false } = {}) {
     if (!black && !motion) return { blackFrameScan: null, lowMotionScan: null };
     const filters = [];
     if (black) filters.push('blackdetect=d=0:pix_th=0.025:pic_th=0.98');
     if (motion) filters.push('freezedetect=n=-50dB:d=0.7');
-    const res = spawnSync('ffmpeg', ['-hide_banner','-nostdin','-xerror', '-nostats', '-loglevel', 'info', '-i', filePath,
-      '-map', '0:v:0', '-an', '-vf', filters.join(','), '-progress','pipe:1','-f', 'null', '-'],
+    const res = spawnSync('ffmpeg', ['-hide_banner','-nostdin','-xerror', '-nostats', '-loglevel', 'level+info', '-i', filePath,
+      '-map', '0:v:0', ...(audio?['-map','0:a:0','-af','ebur128=peak=true:framelog=verbose']:['-an']),
+      '-vf', filters.join(','), '-progress','pipe:1','-f', 'null', '-'],
       { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, timeout: 180000 });
-    if (res.status !== 0 || res.error) throw new Error('Visual diagnostics scan failed: ' + (res.error?.message || res.stderr || res.status));
+    if (res.status !== 0 || res.error || /\[(?:error|fatal|panic)\]/i.test(res.stderr||'')) throw new Error('Visual diagnostics scan failed: ' + (res.error?.message || res.stderr || res.status));
     const exactFrameCount=this.parseProgressFrames(res.stdout);
     if(!Number.isInteger(exactFrameCount)||exactFrameCount<1)throw new Error('Visual diagnostics missing completed frame count');
     if(!Number.isFinite(videoDuration)&&Number.isFinite(fps)&&fps>0)videoDuration=exactFrameCount/fps;
     return {
       exactFrameCount,
+      ...(audio?{audioDiagnostics:this.parseLoudness(res.stderr)}:{}),
       blackFrameScan: black ? { verified: true, intervals: this.parseBlackIntervals(res.stderr),
         pixelThreshold: 0.025, pictureThreshold: 0.98 } : null,
       lowMotionScan: motion ? { verified: true, intervals: this.parseLowMotionIntervals(res.stderr, videoDuration),
@@ -109,7 +118,7 @@ class MediaValidator {
   }
 
   // Inspects FFmpeg container metadata, streams, exact decoded frames, and loudness
-  static inspectMedia(filePath,{black=false,motion=false}={}) {
+  static inspectMedia(filePath,{black=false,motion=false,combine=false}={}) {
     if (!fs.existsSync(filePath)) {
       throw new Error(`Cannot inspect non-existent media: ${filePath}`);
     }
@@ -212,10 +221,14 @@ class MediaValidator {
     }
 
     // A strict visual scan already decodes all video frames; count those same frames.
-    // The separate full bitstream verification still checks video and audio corruption.
+    // Only a known simple stream layout is eligible for the combined decode.
+    // Unknown/multiple streams retain the legacy independent integrity pass.
+    const streams=ffprobeJson?.streams;
+    const combined=combine&&(black||motion)&&Array.isArray(streams)&&streams.length===(hasAudio?2:1)&&
+      streams.filter(s=>s.codec_type==='video').length===1&&streams.filter(s=>s.codec_type==='audio').length===(hasAudio?1:0);
     let exactFrameCount=null,fullDecodeVerified=false,visual=null;
     if(black||motion){
-      visual=this.scanVisualDiagnostics(filePath,{black,motion,fps});
+      visual=this.scanVisualDiagnostics(filePath,{black,motion,fps,audio:combined&&hasAudio});
       exactFrameCount=visual.exactFrameCount;fullDecodeVerified=true;
     }else{
       const counted=spawnSync('ffmpeg',['-nostdin','-xerror','-v','error','-nostats','-i',filePath,
@@ -227,24 +240,16 @@ class MediaValidator {
       }
     }
 
-    // 3. Measure Integrated Loudness (EBU R128)
-    let loudnessLufs = null;
-    let truePeakDbtp = null;
-    let loudnessStatus = 'NOT_MEASURED';
-    try {
-      const loudRes = spawnSync(
-        'ffmpeg',
-        ['-nostdin','-nostats','-i', filePath, '-map','0:a:0','-vn','-af', 'ebur128=peak=true:framelog=verbose', '-f', 'null', '-'],
-        { encoding: 'utf8',timeout:180000,maxBuffer:8*1024*1024 }
-      );
-      const loudMatch = (loudRes.stderr || '').match(/Integrated loudness:\s+I:\s+([-0-9.]+)\s+LUFS/i);
-      const peakMatch = (loudRes.stderr || '').match(/True peak:\s+Peak:\s+([-0-9.]+)\s+dBFS/i);
-      if (peakMatch && loudRes.status===0 && !loudRes.error) truePeakDbtp = Number(peakMatch[1]);
-      if (loudMatch && loudRes.status === 0 && !loudRes.error) {
-        loudnessLufs = parseFloat(loudMatch[1]);
-        loudnessStatus = 'MEASURED';
-      }
-    } catch (e) {}
+    // EBU R128 is unchanged. Avoid redundant audio processing for the combined
+    // path; no-audio files need no audio-only FFmpeg invocation.
+    let loud=visual?.audioDiagnostics||this.parseLoudness('');
+    if(hasAudio&&!combined){
+      try{
+        const res=spawnSync('ffmpeg',['-nostdin','-xerror','-nostats','-i',filePath,'-map','0:a:0','-vn',
+          '-af','ebur128=peak=true:framelog=verbose','-f','null','-'],{encoding:'utf8',timeout:180000,maxBuffer:8*1024*1024});
+        if(res.status===0&&!res.error)loud=this.parseLoudness(res.stderr);
+      }catch{}
+    }
 
     return {
       durationSeconds,
@@ -254,6 +259,8 @@ class MediaValidator {
       fps,
       exactFrameCount,
       fullDecodeVerified,
+      fullBitstreamVerified:!!combined&&fullDecodeVerified,
+      validationPass:combined?'combined_av':'separate',
       ...(visual?{blackFrameScan:visual.blackFrameScan,lowMotionScan:visual.lowMotionScan}:{}),
       containerFormat,
       timeBase,
@@ -262,9 +269,7 @@ class MediaValidator {
       audioCodec,
       audioRate,
       audioChannels,
-      loudnessLufs,
-      truePeakDbtp,
-      loudnessStatus
+      ...loud
     };
   }
 
@@ -279,12 +284,11 @@ class MediaValidator {
       throw new Error(`Media validation failed: File size too small (${stat.size} bytes).`);
     }
 
-    const bitstream = this.verifyBitstream(filePath);
-    if (!bitstream.decodable) {
-      throw new Error(`Media validation failed: Corrupted bitstream: ${bitstream.error}`);
+    const info=this.inspectMedia(filePath,{black:!!expected.rejectBlackFrames,motion:!!expected.scanLowMotion,combine:true});
+    if(!info.fullBitstreamVerified){
+      const bitstream=this.verifyBitstream(filePath);
+      if(!bitstream.decodable)throw new Error('Media validation failed: Corrupted bitstream: '+bitstream.error);
     }
-
-    const info = this.inspectMedia(filePath,{black:!!expected.rejectBlackFrames,motion:!!expected.scanLowMotion});
     if(!info.fullDecodeVerified)throw new Error('Media validation failed: incomplete decoded frame count');
 
     // Strict Frame Rate Verification (Never defaulted)
@@ -393,6 +397,7 @@ class MediaValidator {
       loudnessStatus: info.loudnessStatus,
       sha256,
       bitstreamVerified: true,
+      validationPass:info.validationPass,
       ...(blackFrameScan ? { blackFrameScan } : {}),
       ...(lowMotionScan ? { lowMotionScan } : {})
     };
