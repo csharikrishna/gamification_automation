@@ -760,7 +760,8 @@
     return { x: finiteMarbleValue(x, v.x), y: finiteMarbleValue(y, v.y), left, top,
       scale: Math.max(0.01, finiteMarbleValue(scale, fit)),
       relativeZoom: finiteMarbleValue(scale / Math.max(0.0001, base), 1), focus,
-      pan: finiteMarbleValue(Math.hypot(x - centeredX, y - centeredY), 0), viewport: v };
+      pan: finiteMarbleValue(Math.hypot(x - centeredX, y - centeredY), 0), viewport: v,
+      ...(hasStoryFocus&&!state.isFinished?{storyFocus}: {}) };
   }
 
   function smoothMarbleFocus(current, target, state, dt) {
@@ -783,6 +784,10 @@
     const y = current.y + (target.y - current.y) * a;
     const b = boundsOfBalls((state.balls || []).filter(ball => !ball.eliminated && ball.active !== false));
     if (!b) return target;
+    if(target.storyFocus){
+      b.left=Math.min(b.left,target.storyFocus.x-35);b.right=Math.max(b.right,target.storyFocus.x+35);
+      b.top=Math.min(b.top,target.storyFocus.y-35);b.bottom=Math.max(b.bottom,target.storyFocus.y+35);
+    }
     const v = target.viewport;
     // Never interpolate into a crop that clips an actual marble.
     if (x + (b.left - target.left) * scale < v.x ||
