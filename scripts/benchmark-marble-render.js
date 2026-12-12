@@ -12,13 +12,23 @@ const FIXTURES=Object.freeze([
   {mode:'last_marble_standing',seed:3006,hook:'direct_prediction'},
   {mode:'comeback_machine',seed:5024,hook:'unexpected_mechanics'}
 ]);
+const STORY_BASELINE='3f25d7c625b7627808a512c38e9592be2edf46ed';
+const STORY_BASE_TREE='ca8617f24b123d1165f5beab2435a971c0fa4340';
+const STORY_FIXTURES=Object.freeze([...FIXTURES,
+  {mode:'giant_vs_swarm',seed:2003,hook:'simple_competition'},
+  {mode:'gravity_vs_chaos',seed:4021,hook:'simple_competition'},
+  {mode:'multiplication_vs_speed',experience:'factory_run',seed:1031,hook:'simple_competition'},
+  {mode:'impossible_gate',seed:7011,hook:'simple_competition'},
+  {mode:'split_vs_shield',seed:6002,hook:'simple_competition'}
+]);
+const fixtureKey=f=>f.experience==='factory_run'?f.mode+'_factory_run':f.mode;
 const git=(root,...args)=>execFileSync('git',args,{cwd:root,encoding:'utf8'}).trim();
 function identity(root){
   if(git(root,'status','--porcelain','--untracked-files=normal'))throw Error('Benchmark checkout must be clean: '+root);
   return {commit:git(root,'rev-parse','HEAD'),tree:git(root,'rev-parse','HEAD^{tree}'),dirty:false};
 }
 function parseArgs(args){
-  const opts={base:null,out:null,runs:3,capture:'jpeg',canvasBackend:'auto',mode:null};
+  const opts={base:null,out:null,runs:3,capture:'jpeg',canvasBackend:'auto',mode:null,comparison:'exact'};
   for(let i=0;i<args.length;i++){
     const a=args[i],v=args[++i];
     if(!v||v.startsWith('--'))throw Error('Missing benchmark value: '+a);
@@ -28,17 +38,20 @@ function parseArgs(args){
     else if(a==='--capture')opts.capture=v;
     else if(a==='--canvas-backend')opts.canvasBackend=v;
     else if(a==='--mode')opts.mode=v;
+    else if(a==='--comparison')opts.comparison=v;
     else throw Error('Unknown benchmark option: '+a);
   }
   if(!opts.base||!opts.out||!Number.isInteger(opts.runs)||opts.runs<1||opts.runs>5||
     !['jpeg','rgba'].includes(opts.capture)||!['auto','software'].includes(opts.canvasBackend)||
-    (opts.mode&&!FIXTURES.some(f=>f.mode===opts.mode)))throw Error('Invalid benchmark options');
+    !['exact','story'].includes(opts.comparison)||
+    (opts.comparison==='story'&&(opts.capture!=='jpeg'||opts.canvasBackend!=='auto'))||
+    (opts.mode&&!(opts.comparison==='story'?STORY_FIXTURES:FIXTURES).some(f=>fixtureKey(f)===opts.mode)))throw Error('Invalid benchmark options');
   return opts;
 }
 function validateEvidence(e,fixture,source){
   const v=e.validation,quality=e.qualityReport;
   if(!e.source||e.source.commit!==source.commit||e.source.tree!==source.tree||e.source.dirty!==false||
-    e.mode!==fixture.mode||e.seed!==fixture.seed||e.experience!=='arena'||quality?.profile!=='QUICK'||
+    e.mode!==fixture.mode||e.seed!==fixture.seed||e.experience!==(fixture.experience||'arena')||quality?.profile!=='QUICK'||
     e.conceptSpec?.openingHook?.style!==fixture.hook||e.presentation!=='cinematic'||e.musicPolicy!=='subtle'||
     e.fps!==60||v?.width!==1080||v?.height!==1920||!Number.isInteger(e.frameCount)||e.frameCount<=0||
     v.exactFrameCount!==e.frameCount||v.valid!==true||v.bitstreamVerified!==true||!v.hasAudio||v.videoCodec!=='h264'||v.audioCodec!=='aac'||v.fps!==60||!Number.isFinite(v.loudnessLufs)||
@@ -57,10 +70,35 @@ function assertComparable(a,b){
   }
   if(a.performance.encoder!==b.performance.encoder)throw Error('Unmatched encoder');
 }
+// Creative A/B deliberately changes timing, but not a single simulation input,
+// outcome or trace. Every other timeline/audio field must remain equal.
+function assertStoryComparable(before,after){
+  const allowed=new Set(['segments','targetOutputSeconds','coverFrameSeconds','coverFrameVideoSeconds',
+    'cameraMarkers','audioCues','captionOverlays','finishVideoTime','protectedWindows','coverPolicy','storyMix','loopTransition']);
+  const strip=e=>({...e,frameCount:null,timeline:Object.fromEntries(Object.entries(e.timeline||{}).filter(([k])=>!allowed.has(k))),
+    audioDirection:Object.fromEntries(Object.entries(e.audioDirection||{}).filter(([k])=>k!=='mix'))});
+  assertComparable(strip(before),strip(after));
+  for(const e of [before,after]){
+    const t=e.timeline;
+    if(!Number.isFinite(t?.finishVideoTime)||t.loopTransition?.enabled!==false||!Array.isArray(t.segments)||!t.segments.length||
+      t.segments[0].simStart!==0||t.segments.at(-1).simEnd!==t.totalSimSeconds||
+      t.segments.some((s,i)=>!Number.isFinite(s.playbackRate)||s.playbackRate<=0||s.simEnd<=s.simStart||(i&&s.simStart!==t.segments[i-1].simEnd)))
+      throw Error('Invalid creative timeline');
+    const duration=t.segments.reduce((sum,s)=>sum+(s.simEnd-s.simStart)/s.playbackRate,0);
+    if(Math.abs(duration-t.targetOutputSeconds)>1e-5||e.frameCount!==Math.ceil(duration*e.fps))
+      throw Error('Creative timeline/frame count mismatch');
+  }
+  const c=after.cover,m=after.audioDirection?.mix;
+  if(after.timeline.coverPolicy!=='live_opening_no_spoiler'||!c||!portableName(c.file)||
+    !/^[a-f0-9]{64}$/.test(c.sha256||'')||!Number.isInteger(c.frameIndex)||c.frameIndex<0||
+    c.frameIndex>=after.frameCount||c.videoTime!==c.frameIndex/after.fps||c.videoTime>=after.timeline.finishVideoTime||
+    m?.policy!=='story-priority'||!Number.isInteger(m.rawDirectiveCount)||!Number.isInteger(m.selectedDirectiveCount)||
+    m.selectedDirectiveCount>m.rawDirectiveCount||m.payoffCount!==1)throw Error('Missing creative cover/audio proof');
+}
 function median(values){const a=[...values].sort((a,b)=>a-b);return (a[(a.length-1)>>1]+a[a.length>>1])/2;}
 function runOne(root,source,fixture,folder,variant,options){
   fs.mkdirSync(folder,{recursive:true});
-  const args=['scripts/render-marble-lab.js','--mode',fixture.mode,'--seed',String(fixture.seed),'--profile','QUICK','--experience','arena',
+  const args=['scripts/render-marble-lab.js','--mode',fixture.mode,'--seed',String(fixture.seed),'--profile','QUICK','--experience',fixture.experience||'arena',
     '--fps','60','--quality','0.84','--presentation','cinematic','--music','subtle','--music-style','auto','--strict-quality','--out',folder];
   if(variant==='after')args.push('--capture',options.capture,'--canvas-backend',options.canvasBackend);
   const log=path.join(folder,'native.log'),fd=fs.openSync(log,'wx');
@@ -76,6 +114,7 @@ function runOne(root,source,fixture,folder,variant,options){
   validateEvidence(e,fixture,source);
   const video=path.join(folder,path.basename(e.validation.filePath));
   if(sha256(video)!==e.validation.sha256)throw Error('Benchmark media checksum mismatch');
+  if(e.cover&&(!portableName(e.cover.file)||sha256(path.join(folder,e.cover.file))!==e.cover.sha256))throw Error('Benchmark cover checksum mismatch');
   const capture=e.performance.captureSettings;
   if(variant==='after'&&(!capture||capture.capture!==options.capture||capture.canvasBackend!==options.canvasBackend||capture.jpegQuality!==(options.capture==='jpeg'?.84:null)))throw Error('Capture settings mismatch');
   if(variant==='before'&&capture&&(capture.capture!=='jpeg'||capture.canvasBackend!=='auto'||capture.jpegQuality!==.84))throw Error('Baseline capture settings mismatch');
@@ -85,12 +124,14 @@ function runOne(root,source,fixture,folder,variant,options){
 }
 function benchmark(options){
   const current=path.resolve(__dirname,'..'),base=identity(options.base),after=identity(current);
+  const story=options.comparison==='story';
+  if(story&&(base.commit!==STORY_BASELINE||base.tree!==STORY_BASE_TREE))throw Error('Story comparison requires qualified PR #10 main');
   const captureOnly=base.tree===after.tree;
   if(captureOnly&&options.capture==='jpeg'&&options.canvasBackend==='auto')throw Error('Identical source and capture settings; no comparison to perform');
   if(fs.existsSync(options.out))throw Error('Benchmark output must be new');
   fs.mkdirSync(options.out,{recursive:true});
   const report={schemaVersion:1,beforeRevision:base.commit,afterRevision:after.commit,beforeTree:base.tree,afterTree:after.tree,
-    comparisonScope:captureOnly?'CAPTURE_ONLY':'SOURCE_AND_CAPTURE',
+    comparisonScope:story?'STORY_EDITORIAL':captureOnly?'CAPTURE_ONLY':'SOURCE_AND_CAPTURE',
     environment:{platform:process.platform,release:os.release(),node:process.version,cpu:os.cpus()[0]?.model,logicalCpus:os.cpus().length,
       totalRam:os.totalmem(),ffmpeg:execFileSync('ffmpeg',['-version'],{encoding:'utf8'}).split('\n')[0]},
     settings:{profile:'QUICK',fps:60,resolution:'1080x1920',quality:.84,presentation:'cinematic',musicPolicy:'subtle',musicStyle:'auto',
@@ -100,25 +141,32 @@ function benchmark(options){
   const save=()=>fs.writeFileSync(file,JSON.stringify(report,null,2)+'\n');
   save();
   try{
-    for(const fixture of FIXTURES.filter(f=>!options.mode||f.mode===options.mode)){
-      let reference=null;
+    for(const fixture of (story?STORY_FIXTURES:FIXTURES).filter(f=>!options.mode||fixtureKey(f)===options.mode)){
+      const references={};
+      const pairs=story&&!FIXTURES.some(f=>fixtureKey(f)===fixtureKey(fixture))?1:options.runs;
       const workload={...fixture,runs:[]};report.workloads.push(workload);
-      for(let i=0;i<options.runs;i++){
+      for(let i=0;i<pairs;i++){
         for(const variant of (i%2?['after','before']:['before','after'])){
-          const folder=path.join(options.out,fixture.mode,String(i+1)+'-'+variant);
+          const folder=path.join(options.out,fixtureKey(fixture),String(i+1)+'-'+variant);
           const result=runOne(variant==='before'?options.base:current,variant==='before'?base:after,fixture,folder,variant,options);
-          if(reference)assertComparable(reference,result.e);else reference=result.e;
+          if(references[variant])assertComparable(references[variant],result.e);else references[variant]=result.e;
+          if(references.before&&references.after)(story?assertStoryComparable:assertComparable)(references.before,references.after);
           workload.runs.push(result.record);save();
         }
       }
       const before=workload.runs.filter(r=>r.variant==='before').map(r=>r.wallMs);
       const afterMs=workload.runs.filter(r=>r.variant==='after').map(r=>r.wallMs);
       workload.beforeMs=before;workload.afterMs=afterMs;workload.medianBeforeMs=median(before);workload.medianAfterMs=median(afterMs);
-      workload.observedSpeedup=workload.medianBeforeMs/workload.medianAfterMs;save();
+      if(story){
+        workload.observedWallTimeRatio=workload.medianBeforeMs/workload.medianAfterMs;
+        workload.medianBeforeMsPerFrame=median(workload.runs.filter(r=>r.variant==='before').map(r=>r.wallMs/r.frames));
+        workload.medianAfterMsPerFrame=median(workload.runs.filter(r=>r.variant==='after').map(r=>r.wallMs/r.frames));
+      }else workload.observedSpeedup=workload.medianBeforeMs/workload.medianAfterMs;
+      save();
     }
     if(JSON.stringify(identity(options.base))!==JSON.stringify(base)||JSON.stringify(identity(current))!==JSON.stringify(after))throw Error('Source changed during benchmark');
     report.status=options.runs>=3?'MATCHED_TIMINGS_PENDING_VISUAL_REVIEW':'SMOKE_TIMINGS_ONLY';save();return report;
   }catch(error){report.error=String(error.message);save();throw error;}
 }
 if(require.main===module){try{benchmark(parseArgs(process.argv.slice(2)));}catch(e){console.error(e.message);process.exitCode=1;}}
-module.exports={parseArgs,assertComparable,validateEvidence,median,benchmark,FIXTURES};
+module.exports={parseArgs,assertComparable,assertStoryComparable,validateEvidence,median,benchmark,FIXTURES,STORY_FIXTURES,STORY_BASELINE,STORY_BASE_TREE,fixtureKey};
