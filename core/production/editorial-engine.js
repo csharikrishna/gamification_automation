@@ -179,7 +179,7 @@
 
       const climaxWindow = this._findClimaxWindow(sortedEvents, beats, totalSimSeconds, opts);
       const storyPacing = conceptSpec.rules?.arenaRevision === 4 && opts.storyPacing !== false;
-      const protectedWindows = storyPacing ? this._storyWindows(sortedEvents, totalSimSeconds) : [];
+      const protectedWindows = storyPacing ? this._storyWindows(sortedEvents, totalSimSeconds, conceptSpec.mode) : [];
       let segments = this._buildSegments(totalSimSeconds, beats, deadZones, climaxWindow, opts, protectedWindows);
 
       if (opts.fitTargetDuration && requestedTargetOutput > 0) {
@@ -272,11 +272,14 @@
       return { start: roundTime(start), end: roundTime(end) };
     }
 
-    _storyWindows(events, totalSimSeconds) {
-      const weights = { comeback_trigger: 5, barrier_break: 4, tile_break: 3, gravity_shift: 3, course_stage: 2, shield_block: 2, multiplication: 2, elimination: 2, near_miss: 2, gate: 1 };
+    _storyWindows(events, totalSimSeconds, mode) {
+      const weights = { comeback_trigger: 5, barrier_break: 4, tile_break: 3, gravity_shift: 3, course_stage: 2, shield_block: 2, multiplication: 2, elimination: 2, near_miss: 2, tile_boost: 2, gate: 3 };
       const finish = events.find(e => e.type === 'finish');
       const end = clamp(finish?.time ?? totalSimSeconds, 0, totalSimSeconds);
-      const candidates = events.filter(e => weights[e.type] && e.time >= 0 && e.time < end);
+      const candidates = events.filter(e => weights[e.type] && e.time >= 0 && e.time < end &&
+        (e.type !== 'gate' || (typeof e.data?.gateId === 'string' &&
+          (e.data.gateId.startsWith('narrow_gate_') && Number.isFinite(e.data.newWidth) ||
+            mode==='impossible_gate'&&e.data.gateId==='finish_gate'))));
       const first = candidates[0];
       const highlight = candidates.filter(e => e.time >= 1.5 && e.time < end - 1.5)
         .sort((a,b) => weights[b.type] - weights[a.type] || (b.intensity || 0) - (a.intensity || 0) || a.time - b.time)[0];
