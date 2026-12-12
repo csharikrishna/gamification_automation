@@ -528,14 +528,6 @@
 
         ctx.save();
         if (isLoserBall) ctx.globalAlpha = 0.52;
-        if (isWinnerBall) {
-          const r = b.radius || 14;
-          ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
-          ctx.lineWidth = Math.max(2.5, r * 0.22);
-          ctx.beginPath();
-          ctx.arc(b.x, b.y, r + 4.5, 0, Math.PI * 2);
-          ctx.stroke();
-        }
 
         if (_Materials && typeof _Materials.drawMarble === 'function') {
           const material = _Materials.resolveBallMaterial(b, teamMap);
@@ -580,6 +572,14 @@
           ctx.lineWidth = 1.6;
           ctx.beginPath();
           ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        if (isWinnerBall) {
+          const r = b.radius || 14;
+          ctx.strokeStyle = 'rgba(250, 204, 21, 0.92)';
+          ctx.lineWidth = Math.max(3, r * 0.25);
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, r + 5.5, 0, Math.PI * 2);
           ctx.stroke();
         }
         ctx.restore();
