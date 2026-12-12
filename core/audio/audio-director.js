@@ -352,6 +352,11 @@
       const directives = options.editorialTimeline?.storyMix === true
         ? selectStoryMix(rawDirectives) : rawDirectives;
 
+      this.lastMixStats = {
+        policy: options.editorialTimeline?.storyMix === true ? 'story-priority' : 'legacy',
+        rawDirectiveCount: rawDirectives.length, selectedDirectiveCount: directives.length,
+        payoffCount: directives.filter(d=>d.cue==='payoff').length
+      };
       const safeDuration = Math.max(0.25, Number(durationSec) || 10);
 
       if (engine === 'synthesizer') {
