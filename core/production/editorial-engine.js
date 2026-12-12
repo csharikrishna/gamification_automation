@@ -188,7 +188,7 @@
       const coverFrameSeconds = this._selectCoverFrameSeconds(sortedEvents, beats, totalSimSeconds);
       const coverFrameVideoSeconds = roundTime(computeVideoTimeFromSegments(segments, coverFrameSeconds));
 
-      const cameraMarkers = this._buildCameraMarkers(sortedEvents, beats, segments);
+      const cameraMarkers = this._buildCameraMarkers(sortedEvents, beats, segments, conceptSpec.rules?.arenaRevision===4 && opts.storyCamera!==false);
       const audioCues = this._buildAudioCues(sortedEvents, segments, opts);
       const finishEvent = sortedEvents.find(e => e.type === 'finish');
       const finishVideoTime = finishEvent ? computeVideoTimeFromSegments(segments, finishEvent.time) : null;
@@ -410,10 +410,14 @@
       return roundTime(clamp(bestTime, 0, totalSimSeconds));
     }
 
-    _buildCameraMarkers(events, beats, segments) {
+    _buildCameraMarkers(events, beats, segments, storyCamera=false) {
       const markers = [];
       let lastMarkerVideoTime = -1;
-
+      const priorities={finish:100,comeback_trigger:90,barrier_break:80,tile_break:70,gravity_shift:65,
+        elimination:60,course_stage:55,near_miss:50,shield_block:45,multiplication:40,lead:35,gate:15};
+      const finish=events.find(e=>e.type==='finish');
+      // The result and actual high-value activations win over nearby routine
+      // gates. Preserve chronological output and original playback mapping.
       for (const ev of events) {
         const isMajor =
           ev.type === 'finish' ||
@@ -425,10 +429,12 @@
           (ev.type === 'multiplication' && (ev.intensity || 0) >= 0.6) ||
           (ev.type === 'lead' && (ev.intensity || 0) >= 0.5);
 
-        if (!isMajor) continue;
+        if (!isMajor && !(storyCamera&&['course_stage','near_miss','shield_block'].includes(ev.type))) continue;
+        if(storyCamera&&finish&&ev!==finish&&ev.time>=finish.time)continue;
 
         const videoTime = roundTime(computeVideoTimeFromSegments(segments, ev.time));
-        if (videoTime - lastMarkerVideoTime < CAMERA_MARKER_MIN_GAP_SEC) continue;
+        if (!storyCamera && videoTime - lastMarkerVideoTime < CAMERA_MARKER_MIN_GAP_SEC) continue;
+        if(storyCamera&&ev.type!=='finish'&&videoTime<.65)continue;
 
         const intensity = clamp(ev.intensity || 0.7, 0.1, 1.0);
         const x = Number.isFinite(ev.x) ? ev.x : CANVAS_CENTER_X;
@@ -448,10 +454,24 @@
             ? roundTime(clamp(0.35 + intensity * 0.5, 0, 1.0))
             : roundTime(clamp(intensity * 0.25, 0, 1.0)),
           focusTeam: ev.teamId || null,
-          reason: `${ev.type}_impact`
+          reason: `${ev.type}_impact`,
+          ...(storyCamera?{priority:priorities[ev.type]||10,sourceEventId:ev.id??null}: {})
         });
 
         lastMarkerVideoTime = videoTime;
+      }
+
+      if(storyCamera){
+        const selected=[];
+        for(const m of markers.slice().sort((a,b)=>b.priority-a.priority||a.time-b.time)){
+          if(selected.some(other=>Math.abs(other.time-m.time)<.65))continue;
+          // A routine contact does not get the same visual emphasis as a
+          // genuine turning point. Keep the existing visibility-safe framing.
+          if(m.priority<50){m.shake=0;m.zoom=Math.min(m.zoom,1.10);m.duration=Math.min(m.duration,.7);}
+          else m.shake=Math.min(m.shake,.35);
+          selected.push(m);
+        }
+        markers.splice(0,markers.length,...selected.sort((a,b)=>a.time-b.time));
       }
 
       // Ensure at least an opening establishing camera marker if none generated
