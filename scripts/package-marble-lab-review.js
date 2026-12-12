@@ -7,6 +7,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { hashJSON } = require('../games/marble-lab/production/render-evidence');
 const { validateReleaseEvidence, sha256, portableName } = require('./lib/marble-release-evidence');
+const {assessMotion}=require('../core/production/creative-motion-review');
 
 const MODES = ['multiplication_vs_speed', 'giant_vs_swarm', 'gravity_vs_chaos', 'last_marble_standing', 'comeback_machine'];
 const EXPERIENCE_MODES = [...MODES, 'impossible_gate', 'split_vs_shield'];
@@ -161,6 +162,7 @@ function parseCliArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--artifacts-dir' && argv[i + 1]) options.artifactsDir = path.resolve(argv[++i]);
+    else if (a === '--matched-benchmark-dir' && argv[i + 1] && !argv[i + 1].startsWith('--')) options.matchedBenchmarkDir=path.resolve(argv[++i]);
     else if (a === '--audio-audit' && argv[i + 1]) options.audioAuditPath = path.resolve(argv[++i]);
     else if (a === '--strict-v3') options.requireCompleteV3 = true;
     else if (a === '--experience-review') { options.experienceReview = true; options.requireCompleteV3 = true; }
@@ -178,6 +180,7 @@ function reviewSlots(experienceReview = false) {
   return slots;
 }
 function packageReview(destination, evidencePaths, options = {}) {
+  if(options.matchedBenchmarkDir&&!options.releaseReview)throw Error('--matched-benchmark-dir requires --release-review');
   if (options.releaseReview) options = { ...options, experienceReview: true, requireCompleteV3: true };
   const slots=reviewSlots(options.experienceReview);
   requireCondition(Array.isArray(evidencePaths)&&evidencePaths.length===slots.length,'Expected '+slots.length+' evidence files');
@@ -188,8 +191,10 @@ function packageReview(destination, evidencePaths, options = {}) {
     return matches[0];
   });
   if(options.experienceReview) for(const {evidence:e} of ordered){
-    if (options.releaseReview) requireCondition(e.validation.lowMotionScan?.verified === true &&
-      Array.isArray(e.validation.lowMotionScan.intervals), 'Missing encoded low-motion diagnostics');
+    if (options.releaseReview){
+      requireCondition(e.validation.lowMotionScan?.verified===true&&Array.isArray(e.validation.lowMotionScan.intervals),'Missing encoded low-motion diagnostics');
+      requireCondition(assessMotion(e).status==='PASS_MOTION_SCREEN','Video held for creative motion review: '+e.mode);
+    }
     requireCondition(e.presentation==='cinematic'&&e.validation.blackFrameScan?.verified&&
       e.validation.blackFrameScan.intervals.length===0&&e.frameTransport?.finished&&
       !e.frameTransport.failed&&e.frameTransport.acceptedCount===e.frameCount,'Missing V5 production proof');
@@ -325,6 +330,12 @@ function packageReview(destination, evidencePaths, options = {}) {
       requireCondition(hasAudioAudit, 'Missing code_review/AUDIO_AUDIT.md');
     }
 
+    if(options.matchedBenchmarkDir){
+      require('./lib/matched-release').stageMatchedRelease(options.matchedBenchmarkDir,staged,entries,source);
+      for(const dir of ['benchmarks','before_after'])supplementalCounts[dir]=fs.readdirSync(path.join(staged,dir)).length;
+    }else if(options.releaseReview&&fs.existsSync(path.join(staged,'benchmarks','matched-release.json'))){
+      throw Error('Supply original --matched-benchmark-dir to verify all source benchmark media');
+    }
     const releaseEvidence = options.releaseReview
       ? validateReleaseEvidence(staged, entries, source)
       : { status: 'TECHNICAL_REVIEW_ONLY', manualReviewRequired: true };
