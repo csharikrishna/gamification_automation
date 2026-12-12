@@ -292,10 +292,21 @@ test('semantic comparison accepts changed congestion only with complete bounded 
       congestionZones:[],loopTransition:{enabled:false}},audioDirection:{style:'auto'}};
   const after={...before,timeline:{...before.timeline,congestionZones:[{startTime:3,endTime:4}],coverPolicy:'live_opening_no_spoiler',coverFrameVideoSeconds:.95},
     cover:{file:'x_cover.jpg',frameIndex:57,videoTime:.95,sha256:'a'.repeat(64),
-      selectionPolicy:'bounded_opening_composition_v1',candidates:[0,12,27,42,57,69].map(frameIndex=>({frameIndex,score:frameIndex===57?.8:.5}))},
+      selectionPolicy:'bounded_opening_composition_v1',candidates:[0,12,27,42,57,69].map(frameIndex=>{const v=frameIndex===57?.8:.5;return {frameIndex,score:v,visibility:v,balance:v,focus:v,detail:v,color:v};})},
     audioDirection:{...before.audioDirection,mix:{policy:'story-priority',rawDirectiveCount:10,selectedDirectiveCount:5,payoffCount:1}}};
   assert.doesNotThrow(()=>assertStoryComparable(before,after,true));
   assert.throws(()=>assertStoryComparable(before,after),/Unmatched/);
   assert.throws(()=>assertStoryComparable(before,{...after,cover:{...after.cover,candidates:after.cover.candidates.slice(1)}},true),/opening selection/);
   assert.throws(()=>assertStoryComparable(before,{...after,cover:{...after.cover,frameIndex:27,videoTime:.45}},true),/opening selection/);
+});
+
+test('cover evidence rejects inconsistent components and arbitrary tie selection',()=>{
+  const {validateOpeningSelection}=require('../scripts/lib/opening-cover');
+  const options={fps:60,frameCount:100,finishVideoTime:1.2};
+  const candidates=[0,12,27,42,57,69].map(frameIndex=>({frameIndex,score:.5,visibility:.5,balance:.5,focus:.5,detail:.5,color:.5}));
+  const cover={selectionPolicy:'bounded_opening_composition_v1',frameIndex:27,videoTime:.45,candidates};
+  assert.equal(validateOpeningSelection(cover,options),true);
+  assert.throws(()=>validateOpeningSelection({...cover,frameIndex:42,videoTime:.7},options),/opening selection/);
+  assert.throws(()=>validateOpeningSelection({...cover,candidates:candidates.map(c=>({...c,score:.7}))},options),/opening selection/);
+  assert.throws(()=>validateOpeningSelection({...cover,candidates:[...candidates.slice(0,5),{...candidates[5],detail:NaN}]},options),/opening selection/);
 });
