@@ -105,6 +105,15 @@ function assertStoryComparable(before,after,semantic=false){
       c.candidates.some(x=>!Number.isFinite(x.score)||x.score<0||x.score>1)||
       !c.candidates.some(x=>x.frameIndex===c.frameIndex&&x.score===Math.max(...c.candidates.map(y=>y.score)))||
       after.timeline.coverFrameVideoSeconds!==c.videoTime)throw Error('Missing bounded opening selection evidence');
+    const highlight=(after.timeline.protectedWindows||[]).find(w=>w.reason==='mechanical_highlight'&&w.sourceEventId!=null);
+    if(highlight){
+      const event=after.events?.find(e=>e.id===highlight.sourceEventId);
+      const retained=m.protectedStoryBeats?.find(d=>d.sourceEventId===highlight.sourceEventId);
+      const {TimelineExporter}=require('../core/production/timeline-exporter');
+      if(!event||!retained||!Number.isFinite(retained.time)||
+        Math.abs(retained.time-TimelineExporter.simTimeToVideoTime(after.timeline,event.time))>1e-5)
+        throw Error('Missing synchronized turning-point audio evidence');
+    }
   }
 }
 function median(values){const a=[...values].sort((a,b)=>a-b);return (a[(a.length-1)>>1]+a[a.length>>1])/2;}
