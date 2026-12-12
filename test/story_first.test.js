@@ -87,3 +87,26 @@ test('sprite cache retains artwork and bounds estimated pixel storage with LRU',
     cache.clear();assert.equal(cache.getStats().estimatedBytes,0);
   }finally{if(original===undefined)delete global.document;else global.document=original;}
 });
+
+test('story pacing preserves opening, first payoff, mechanical highlight and result against compression',()=>{
+  const engine=new EditorialEngine();
+  const events=[{id:'first',type:'multiplication',time:2},{id:'unlock',type:'comeback_trigger',time:5},{id:'finish',type:'finish',time:9,data:{winner:'LEFT'}}];
+  const concept={rules:{arenaRevision:4}};
+  const narrative={deadZones:[{startTime:0,endTime:10,recommendedSpeed:2}]};
+  const opts={totalSimSeconds:10,enableLoopTransition:false};
+  const next=engine.buildTimeline(concept,events,narrative,opts);
+  const legacy=engine.buildTimeline(concept,events,narrative,{...opts,storyPacing:false});
+  const rate=(t,time)=>t.segments.find(s=>s.simStart<=time&&s.simEnd>time).playbackRate;
+  assert.equal(rate(next,.5),1);
+  assert.equal(rate(next,2),1);
+  assert.equal(rate(next,5),.85);
+  assert.equal(rate(next,9.8),1);
+  assert.equal(rate(next,3.5),2);
+  assert.equal(rate(legacy,5),2);
+  assert.ok(next.protectedWindows.some(w=>w.reason==='mechanical_highlight'&&w.sourceEventId==='unlock'));
+  assert.ok(next.audioCues.find(c=>c.cue==='payoff').time>=next.finishVideoTime-1e-6);
+  assert.ok(next.captionOverlays.find(c=>c.requiresFinish).startTime>=next.finishVideoTime);
+  assert.equal(next.segments[0].simStart,0);
+  assert.equal(next.segments.at(-1).simEnd,10);
+  for(let i=1;i<next.segments.length;i++)assert.equal(next.segments[i-1].simEnd,next.segments[i].simStart);
+});
