@@ -86,13 +86,13 @@ test('cinematic HUD keeps scores authoritative and does not reveal a future winn
   const a=game(concept()),state=a.observe(),m=mock();
   state.result={winnerId:'left'};
   new HUDRenderer().render(m.ctx,state,{presentation:'cinematic',videoTime:0});
-  assert.ok(!m.texts.includes('FINAL RESULT'));
+  assert.ok(!m.texts.includes('FINAL RESULT') && !m.texts.some(s=>/WINS BY|LAST SURVIVOR|MORE (SURVIVOR|FINISHER)/.test(s)));
   assert.ok(m.texts.includes(String(state.teams[0].initialCount)) || m.texts.some(s=>s.includes(String(state.teams[0].initialCount))));
   assert.ok(m.texts.includes('THREE STAGES · MOST COMPLETED RUNS WIN'));
   while(!a.isFinished())a.step(1/60);
   const final=mock();
   new HUDRenderer().render(final.ctx,a.observe(),{presentation:'cinematic',videoTime:15});
-  assert.ok(final.texts.includes('FINAL RESULT'));
+  assert.ok(final.texts.includes('FINAL RESULT') || final.texts.some(s=>/^WINS BY |^LAST SURVIVOR$|MORE (SURVIVOR|FINISHER)/.test(s)));
   assert.ok(final.texts.includes(String(a.getResult().winningScore)));
 });
 test('no future course stage caption is displayed',()=>{
