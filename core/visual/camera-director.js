@@ -152,12 +152,12 @@
         return null;
       }
 
-      const leadIn = 0.08;
       let chosenIdx = -1;
       let chosenTime = 0;
       for (let i = 0; i < this.editorialMarkers.length; i++) {
         const m = this.editorialMarkers[i];
         const mTime = (useSimTime && Number.isFinite(m.simTime)) ? m.simTime : m.time;
+        const leadIn = m.priority >= 50 && m.reason !== 'finish_impact' ? .22 : .08;
         if (time >= mTime - leadIn && time <= mTime + m.duration) {
           if(chosenIdx<0||m.priority>=this.editorialMarkers[chosenIdx].priority){
             chosenIdx=i;chosenTime=mTime;
@@ -171,6 +171,7 @@
       }
 
       const marker = this.editorialMarkers[chosenIdx];
+      const leadIn = marker.priority >= 50 && marker.reason !== 'finish_impact' ? .22 : .08;
       const safeDur = Math.max(0.15, Number.isFinite(marker.duration) ? marker.duration : 0.65);
       let env = 0;
       if (time < chosenTime) {
@@ -181,7 +182,7 @@
       }
       if (!Number.isFinite(env)) env = 0;
 
-      const isNewHit = !this._hitMarkerIndices.has(chosenIdx);
+      const isNewHit = time >= chosenTime && !this._hitMarkerIndices.has(chosenIdx);
       if (isNewHit) {
         this._hitMarkerIndices.add(chosenIdx);
         if (marker.shake > 0) {
@@ -685,16 +686,28 @@
     let scale = Math.min(fit, base * clamp(finiteMarbleValue(directive.zoom, 1), 0.98, 1.18));
     let focus = false;
     const bounds = boundsOfBalls(balls);
+    // Establish the live competitors at a larger scale when they really fit.
+    // Maintain the same world and physics; crop only empty arena space.
+    const opening = state.arenaRevision === 4 && Number.isFinite(state.simTime) &&
+      state.simTime < 1.35 && !state.isFinished && bounds;
+    if (opening) {
+      const margin = 90;
+      const focusFit = Math.min(v.width / (bounds.right - bounds.left + margin * 2),
+        v.height / (bounds.bottom - bounds.top + margin * 2));
+      const release = 1 - clamp((state.simTime - .65) / .70, 0, 1);
+      scale = Math.max(scale, Math.min(focusFit, fit * (1 + .32 * release)));
+      focus = scale > fit + .001;
+    }
     // Only the sparse survival climax or intense climax moments can push in slightly.
     // Every surviving ball (and a local margin) remains visible.
-    if (state.winCondition === 'last_standing' && !state.isFinished && bounds && balls.length <= 8 && state.simTime > 3) {
+    if (!opening && state.winCondition === 'last_standing' && !state.isFinished && bounds && balls.length <= 8 && state.simTime > 3) {
       const margin = 112;
       const focusFit = Math.min(v.width / (bounds.right - bounds.left + margin * 2),
         v.height / (bounds.bottom - bounds.top + margin * 2));
       const strength = clamp((9 - balls.length) / 8, 0, 1);
-      scale = Math.max(scale, Math.min(focusFit, fit * (1 + 0.18 * strength)));
+      scale = Math.max(scale, Math.min(focusFit, fit * (1 + (state.arenaRevision === 4 ? .36 : .18) * strength)));
       focus = scale > fit + 0.001;
-    } else if (climaxReason && bounds && !state.isFinished) {
+    } else if (!opening && climaxReason && bounds && !state.isFinished) {
       const margin = 96;
       const focusFit = Math.min(v.width / (bounds.right - bounds.left + margin * 2),
         v.height / (bounds.bottom - bounds.top + margin * 2));
@@ -718,6 +731,16 @@
     } else {
       x = clamp(x + finiteMarbleValue(directive.panX, 0) * scale, v.x, v.x + v.width - aw * scale);
       y = clamp(y + finiteMarbleValue(directive.panY, 0) * scale, v.y, v.y + v.height - ah * scale);
+    }
+    // Centering against the arena edge can shift a tight crop. Verify the
+    // final projection, not merely the theoretical fit, before accepting it.
+    if (focus && bounds && (x + (bounds.left-left)*scale < v.x ||
+        x + (bounds.right-left)*scale > v.x+v.width ||
+        y + (bounds.top-top)*scale < v.y ||
+        y + (bounds.bottom-top)*scale > v.y+v.height)) {
+      scale = fit; focus = false;
+      x = v.x + (v.width-aw*scale)/2;
+      y = v.y + (v.height-ah*scale)/2;
     }
     return { x: finiteMarbleValue(x, v.x), y: finiteMarbleValue(y, v.y), left, top,
       scale: Math.max(0.01, finiteMarbleValue(scale, fit)),
