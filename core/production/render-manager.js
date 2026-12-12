@@ -294,6 +294,7 @@ async function renderVideo(options = {}) {
 
   const sampler=require('./resource-profiler').startResourceSampler();
   try {
+    sampler.mark('encoder_and_browser_setup');
     const transport = createFrameTransport(ffmpegVideoProc.stdin,totalFrames);
     server=createStudioServer(rootDir,{frame:(req,res)=>transport.frame(req,res),finish:(req,res)=>transport.finish(req,res)});
     const {port:serverPort}=await listenLocal(server);
@@ -310,6 +311,7 @@ async function renderVideo(options = {}) {
     page=prepared.page;
     endBrowserInit();
 
+    sampler.mark('frame_generation');
     const endFrameStream = startStage('frame_stream');
     // Run deterministic frame generation in browser via GameManager with bounded backpressure streaming
     const finishData=await page.evaluate(async (simConfig, jpegQuality, clipStartSec, clipDurationSec, renderTheme) => {
@@ -379,12 +381,14 @@ async function renderVideo(options = {}) {
     const frameTransport=transport.stats();
     if(frameTransport.failed||!frameTransport.finished||frameTransport.acceptedCount!==totalFrames)throw new Error('Incomplete frame sequence');
     const receivedFrames=frameTransport.acceptedCount;
+    sampler.mark('encoder_drain');
     await ffmpegVideoClosed;
     const browserMetrics=await page.metrics().catch(()=>null);
     await page.close();page=null;
     endFrameStream();
 
     const renderTimeSec = ((Date.now() - startTime) / 1000).toFixed(1);
+    sampler.mark('audio_and_mux');
     const audioEvts = finishData?.events || finishData?.audioEvents || [];
     console.log(`\n✅ Frame rendering complete! Captured ${audioEvts.length} audio events.`);
     console.log(`🏆 Result: ${typeof finishData?.winner === 'object' ? finishData?.winner?.name : finishData?.winner || 'Completed'}`);
