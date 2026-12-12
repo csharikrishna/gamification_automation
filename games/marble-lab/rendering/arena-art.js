@@ -6,6 +6,19 @@
   'use strict';
   const { clamp, hexToRgba, drawRoundedRect, MODE_ENVIRONMENTS } = dependencies;
   const backgroundCache=new WeakMap();
+  // Muted distinct floor palettes preserve team/ball contrast. Geometry and
+  // collision boundaries are unchanged; use the qualified light-theme tokens.
+  const MODE_FLOORS=Object.freeze({
+    multiplication_vs_speed:['#243044','#111c2b'],
+    giant_vs_swarm:['#352c27','#1e191c'],
+    gravity_vs_chaos:['#163a3e','#14212c'],
+    last_marble_standing:['#32283e','#1e182c'],
+    comeback_machine:['#303c32','#192422'],
+    split_vs_shield:['#26354b','#192139'],
+    impossible_gate:['#343027','#202126'],
+    one_life_challenge:['#203546','#142331'],
+    factory_run:['#303e46','#17252f']
+  });
   function _drawBackground(renderer, ctx, w, h, tok) {
       ctx.save();
       // CanvasGradient is reusable; cache only one size/theme per context.
@@ -72,8 +85,10 @@
       // Arena floor with subtle depth gradient
       drawRoundedRect(ctx, leftX, topY, aw, ah, 24);
       const floorGrad = ctx.createLinearGradient(leftX, topY, leftX, bottomY);
-      floorGrad.addColorStop(0, tok.laneBgTop);
-      floorGrad.addColorStop(1, tok.laneBgBottom);
+      const modeFloor=simState.arenaRevision===4 && tok.isDark
+        ? MODE_FLOORS[arena.course?'factory_run':simState.mode] : null;
+      floorGrad.addColorStop(0, modeFloor?.[0] || tok.laneBgTop);
+      floorGrad.addColorStop(1, modeFloor?.[1] || tok.laneBgBottom);
       ctx.fillStyle = floorGrad;
       ctx.fill();
 
@@ -212,7 +227,7 @@
       a.course.stages.forEach((stage,i)=>{
         const x=a.leftX+14,y=stage.startY+18,width=a.rightX-a.leftX-28,sh=stage.endY-stage.startY-36;
         const pal=palettes[i%palettes.length];
-        ctx.fillStyle=hexToRgba(pal.tint,tok.isDark?0.085:0.11);
+        ctx.fillStyle=hexToRgba(pal.tint,tok.isDark?0.14:0.11);
         ctx.fillRect(x,y,width,sh);
         // Subtle architectural floor ribs
         ctx.strokeStyle=pal.band;ctx.lineWidth=1.5;
@@ -399,8 +414,8 @@
           ctx.stroke();
 
           // Vector shaft + dual directional chevrons aligned to actual gravity vector
-          ctx.strokeStyle = hexToRgba(accent, tok && !tok.isDark ? 0.42 : 0.36);
-          ctx.lineWidth = 4.5;
+          ctx.strokeStyle = hexToRgba(accent, tok && !tok.isDark ? 0.50 : 0.60);
+          ctx.lineWidth = 6;
           ctx.lineCap = 'round';
           ctx.beginPath();
           ctx.moveTo(x - ux * 38, y - uy * 38);
