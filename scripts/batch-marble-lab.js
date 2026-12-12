@@ -158,7 +158,8 @@ async function runBatch(o,deps={}){
         jobs:direction.rows.map((r,i)=>({...r,index:i,firstSeed:o.seed+i*o.candidates,candidates:o.candidates,status:'pending'}))};
       save(file,state);
     }
-    const publishIndex=()=>exportPublishingEntries(o.out,'marble_batch',state.jobs.filter(j=>j.status==='completed'&&j.kit).map(j=>({
+    const verifiedCompleted=new Set();
+    const publishIndex=()=>!o.planOnly&&exportPublishingEntries(o.out,'marble_batch',state.jobs.filter(j=>j.status==='completed'&&j.kit&&verifiedCompleted.has(j.index)).map(j=>({
       order:j.index+1,id:j.kit.id,files:{video:j.directory+'/'+j.video,metadata:j.directory+'/post-kit.json',cover:null},
       drive:null,kit:j.kit})));
     const writeKit=async(job,evidence)=>{
@@ -170,6 +171,8 @@ async function runBatch(o,deps={}){
       save(path.join(o.out,job.directory,'post-kit.json'),job.kit);
       fs.writeFileSync(path.join(o.out,job.directory,'post-kit.txt'),postKitText(job.kit));
     };
+    // Rebuild the publishing index using only entries verified in this invocation.
+    publishIndex();
     for(let i=0;i<state.jobs.length;i++){
       const job=state.jobs[i];
       if(job.index!==i||job.firstSeed!==o.seed+i*o.candidates||job.candidates!==o.candidates||
@@ -200,7 +203,7 @@ async function runBatch(o,deps={}){
         const actual=evidence.conceptSpec;
         const row=memory.byJob(jobKey);
         if(!row||hashJSON(row.payload)!==hashJSON(actual))throw new Error('Completed concept differs from durable claim');
-        completeMemory();await writeKit(job,evidence);save(file,state);publishIndex();continue;
+        if(!o.planOnly){completeMemory();await writeKit(job,evidence);save(file,state);verifiedCompleted.add(i);publishIndex();}continue;
       }
       const mode=job.experience==='factory_run'?'multiplication_vs_speed':job.experience;
       const experience=job.experience==='factory_run'?'factory_run':'arena';
@@ -240,7 +243,7 @@ async function runBatch(o,deps={}){
       if(recovered){
         const evidence=JSON.parse(fs.readFileSync(path.join(o.out,job.directory,job.evidence),'utf8'));
         if(holdMotion(evidence))continue;
-        await writeKit(job,evidence);save(file,state);completeMemory();publishIndex();continue;
+        await writeKit(job,evidence);save(file,state);completeMemory();verifiedCompleted.add(i);publishIndex();continue;
       }
       if(!browser||!browser.connected||rendered>=6){
         await browserApi.closeRenderBrowser(browser);browser=await browserApi.createRenderBrowser();rendered=0;
@@ -258,7 +261,7 @@ async function runBatch(o,deps={}){
         rendered++;
         if(holdMotion(evidence))continue;
         await writeKit(job,evidence);
-        job.status='completed';delete job.error;save(file,state);completeMemory();publishIndex();
+        job.status='completed';delete job.error;save(file,state);completeMemory();verifiedCompleted.add(i);publishIndex();
       }catch(error){
         job.status='failed';job.error=String(error.message||error).slice(0,500);save(file,state);
         await browserApi.closeRenderBrowser(browser);browser=null;rendered=0;
