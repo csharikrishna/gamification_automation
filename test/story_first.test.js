@@ -265,3 +265,37 @@ test('survivor stays visible in tighter result hold',()=>{
   assert.ok(layout.y+(b.y-b.radius-layout.top)*layout.scale>=v.y);
   assert.ok(layout.y+(b.y+b.radius-layout.top)*layout.scale<=v.y+v.height);
 });
+
+test('chosen semantic turning point controls camera priority and survives the audio mix at its real timestamp',()=>{
+  const events=[{id:'first',type:'multiplication',time:2,intensity:.8},
+    {id:'highlight',type:'multiplication',time:7,intensity:.8,x:400,y:800},
+    {id:'noise',type:'tile_break',time:7.05,intensity:1},
+    {id:'finish',type:'finish',time:12,data:{winner:'LEFT'}}];
+  const t=new EditorialEngine().buildTimeline({mode:'multiplication_vs_speed',rules:{arenaRevision:4}},events,{},
+    {totalSimSeconds:13,enableLoopTransition:false});
+  const selected=t.protectedWindows.find(w=>w.reason==='mechanical_highlight');
+  assert.equal(selected.sourceEventId,'highlight');
+  assert.ok(t.cameraMarkers.some(m=>m.sourceEventId==='highlight'&&m.priority===95&&m.storyHighlight));
+  const {AudioDirector,selectStoryMix}=require('../core/audio/audio-director');
+  const director=new AudioDirector();
+  const raw=director.direct(events,null,t,{storyMix:true});
+  const protectedCue=raw.find(d=>d.protectedStoryBeat);
+  assert.equal(protectedCue.sourceEventId,'highlight');
+  assert.ok(selectStoryMix(raw).includes(protectedCue));
+  assert.ok(director.verifySync(events,t).synchronized);
+});
+test('semantic comparison accepts changed congestion only with complete bounded opening selection evidence',()=>{
+  const {assertStoryComparable}=require('../scripts/benchmark-marble-render');
+  const before={mode:'impossible_gate',seed:7011,fps:60,frameCount:600,
+    result:{winnerId:'left'},eventHash:'same',traceHash:'same',performance:{encoder:'h264_nvenc'},
+    timeline:{totalSimSeconds:10,targetOutputSeconds:10,segments:[{simStart:0,simEnd:10,playbackRate:1}],finishVideoTime:9,
+      congestionZones:[],loopTransition:{enabled:false}},audioDirection:{style:'auto'}};
+  const after={...before,timeline:{...before.timeline,congestionZones:[{startTime:3,endTime:4}],coverPolicy:'live_opening_no_spoiler',coverFrameVideoSeconds:.95},
+    cover:{file:'x_cover.jpg',frameIndex:57,videoTime:.95,sha256:'a'.repeat(64),
+      selectionPolicy:'bounded_opening_composition_v1',candidates:[0,12,27,42,57,69].map(frameIndex=>({frameIndex,score:frameIndex===57?.8:.5}))},
+    audioDirection:{...before.audioDirection,mix:{policy:'story-priority',rawDirectiveCount:10,selectedDirectiveCount:5,payoffCount:1}}};
+  assert.doesNotThrow(()=>assertStoryComparable(before,after,true));
+  assert.throws(()=>assertStoryComparable(before,after),/Unmatched/);
+  assert.throws(()=>assertStoryComparable(before,{...after,cover:{...after.cover,candidates:after.cover.candidates.slice(1)}},true),/opening selection/);
+  assert.throws(()=>assertStoryComparable(before,{...after,cover:{...after.cover,frameIndex:27,videoTime:.45}},true),/opening selection/);
+});
