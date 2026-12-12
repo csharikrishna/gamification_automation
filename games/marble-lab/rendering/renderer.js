@@ -256,6 +256,7 @@
         camera: this.cameraDirector.getDirective(),
         fx: this.fxEngine.getActiveCounts(),
         cachedSprites: this._spriteCache ? this._spriteCache.size : 0,
+        spriteCache:this._spriteCache?.getStats?.()||null,
         production: JSON.parse(JSON.stringify(this._diagnostics))
       };
     }
@@ -278,6 +279,7 @@
         maxPan: this._diagnostics.maxPan,
         materialTypes: Object.assign({}, this._diagnostics.materialTypes),
         cachedSprites: this._spriteCache ? this._spriteCache.size : 0,
+        spriteCache:this._spriteCache?.getStats?.()||null,
         production: JSON.parse(JSON.stringify(this._diagnostics)),
         materials: matDiag ? Object.assign({}, matDiag) : {
           materialDraws: this._diagnostics.materialDraws,
