@@ -358,7 +358,7 @@ async function renderVideo(options = {}) {
           }
 
           work.backpressureMs+=performance.now()-measuredAt;
-          pendingUpload = fetch('/frame', { method: 'POST', headers:{'X-Frame-Index':String(f-startFrame)}, body: blob })
+          pendingUpload = fetch('/frame', { method: 'POST', headers:{'X-Frame-Index':String(f-startFrame)}, body: blob,signal:AbortSignal.timeout(60000) })
             .then(res=>{if(!res.ok)throw new Error('Frame upload failed: '+res.status);});
           pendingUpload.catch(()=>{});
         }
@@ -370,7 +370,7 @@ async function renderVideo(options = {}) {
       }
       work.finalUploadMs=performance.now()-drainStarted;
 
-      const response=await fetch('/finish',{method:'POST',body:'{}'});
+      const response=await fetch('/finish',{method:'POST',body:'{}',signal:AbortSignal.timeout(60000)});
       if(!response.ok)throw new Error('Finish upload failed: '+response.status);
       return {
         work,
