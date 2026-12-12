@@ -8,6 +8,10 @@
     gravity_vs_chaos: 'NORMAL vs CHAOS GRAVITY', comeback_machine: 'UNDERDOG vs FAVORITE',
     last_marble_standing: 'SURVIVAL ARENA', split_vs_shield: 'SPLIT vs SHIELD',
     impossible_gate: 'SHRINKING GATES', one_life_challenge: 'ONE LIFE ONLY' };
+  const PREMISES = Object.freeze({ multiplication_vs_speed:'CLONE OR OUTRUN?', giant_vs_swarm:'SIZE OR NUMBERS?',
+    gravity_vs_chaos:'WHICH GRAVITY WINS?', comeback_machine:'CAN THE UNDERDOG CATCH UP?',
+    last_marble_standing:'WHO SURVIVES?', split_vs_shield:'SPLIT OR BLOCK?',
+    impossible_gate:'WHO GETS THROUGH?', one_life_challenge:'WHO SURVIVES?' });
   const NAMES = { multiplication_vs_speed: ['CLONES','SPEED'], giant_vs_swarm: ['GIANT','SWARM'],
     gravity_vs_chaos: ['NORMAL','CHAOS'], comeback_machine: ['UNDERDOG','FAVORITE'],
     split_vs_shield: ['SPLIT','SHIELD'] };
@@ -294,20 +298,42 @@
 
   // A visual key for the real starting populations. This is a HUD diagram,
   // not extra simulated marbles. Cap symbols so large swarms remain readable.
-  function drawOpeningPopulation(ctx, team, x, y, width, uiScale) {
+  function drawOpeningPopulation(ctx, state, team, x, y, width, uiScale) {
     const count = team.initialCount;
     if (!Number.isInteger(count) || count < 1) return;
-    const shown = Math.min(count, 12);
-    const radius = Math.min(12 * uiScale, width / (shown * 2.8));
+    const specs = state.concept?.competitors || [];
+    const actualRadius = specs.find(t=>t.id===team.id)?.radius;
+    const maxRadius = Math.max(1,...specs.map(t=>Number.isFinite(t.radius)?t.radius:0));
+    // Shared scale for the schematic; a giant really looks larger. The count
+    // is exact in the headline; the overflow notation explains the omitted dots.
+    const shown = Math.min(count, 10);
+    const overflow = count - shown;
+    const dotsWidth = width * (overflow > 0 ? .67 : 1);
+    const radius = Math.min(22 * uiScale * (Number.isFinite(actualRadius)?actualRadius/maxRadius: .65),
+      dotsWidth / (shown * 2.8));
     const step = radius * 2.8;
+    const cx = x - (overflow > 0 ? width*.15 : 0);
     ctx.save();
-    ctx.fillStyle = team.color;
     for (let i = 0; i < shown; i++) {
-      ctx.beginPath();
-      ctx.arc(x + (i - (shown - 1) / 2) * step, y, radius, 0, Math.PI * 2);
-      ctx.fill();
+      const px=cx+(i-(shown-1)/2)*step;
+      ctx.fillStyle=team.color;ctx.beginPath();ctx.arc(px,y,radius,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='rgba(255,255,255,.65)';ctx.beginPath();
+      ctx.arc(px-radius*.27,y-radius*.30,radius*.20,0,Math.PI*2);ctx.fill();
     }
+    if (overflow > 0) text(ctx,'+'+overflow,x+width*.34,y,width*.32,30,team.color,'center',uiScale);
     ctx.restore();
+  }
+
+  function payoffDetail(state) {
+    if (!state.isFinished || !state.result?.winnerId) return null;
+    const a=state.result.winningScore,b=state.result.losingScore;
+    if (!Number.isFinite(a)||!Number.isFinite(b)||a<=b) return null;
+    const gap=Number((a-b).toFixed(1));
+    if (state.winCondition==='last_standing') return a===1&&b===0?'LAST SURVIVOR':shortScore(gap)+' MORE SURVIVORS';
+    if (state.winCondition==='most_laps') return 'WINS BY '+shortScore(gap)+(state.arena?.course?(gap===1?' RUN':' RUNS'):(gap===1?' LAP':' LAPS'));
+    if (state.winCondition==='barrier_damage') return 'WINS BY '+shortScore(gap)+' DAMAGE';
+    if (state.winCondition==='first_to_finish') return shortScore(gap)+(gap===1?' MORE FINISHER':' MORE FINISHERS');
+    return null;
   }
 
   function drawCinematicMarbleHUD(ctx,state,w,h,videoTime,theme,opts,meta) {
@@ -320,11 +346,7 @@
     const hasCourse=!!state.arena?.course;
     const stageCount=hasCourse?(state.arena.course.stages?.length||3):0;
     const countText=left.initialCount+' vs '+right.initialCount;
-    const premise = { multiplication_vs_speed:'CLONE OR OUTRUN?', giant_vs_swarm:'SIZE OR NUMBERS?',
-      gravity_vs_chaos:'WHICH GRAVITY WINS?', comeback_machine:'CAN THE UNDERDOG CATCH UP?',
-      last_marble_standing:'WHO SURVIVES?', split_vs_shield:'SPLIT OR BLOCK?',
-      impossible_gate:'WHO GETS THROUGH?', one_life_challenge:'WHO SURVIVES ONE LIFE?' };
-    const hook=premise[state.mode]||state.concept?.openingHook?.headline||headline;
+    const hook=PREMISES[state.mode]||state.concept?.openingHook?.headline||headline;
     const topText=done?headline:opening?countText:TITLES[state.mode]||headline;
     ctx.save();
     if(opening||done)kineticWords(ctx,topText,center,h*0.052,v.width,done?86:90,primary,
@@ -336,12 +358,13 @@
     teams.slice(0,2).forEach((team,i)=>{
       const x=v.x+i*(cw+22*uiScale);
       const val=teamScore(state,team);
-      ctx.fillStyle=team.color;ctx.fillRect(x,y+rowH-3*uiScale,cw,Math.max(2,3*uiScale));
+      if(done&&winner?.id===team.id){ctx.save();ctx.globalAlpha=.16;ctx.fillStyle=team.color;ctx.fillRect(x,y,cw,rowH);ctx.restore();}
+      ctx.fillStyle=team.color;ctx.fillRect(x,y+rowH-3*uiScale,cw,Math.max(2,(done&&winner?.id===team.id?7:3)*uiScale));
       const identityAge=opening?openingAge:done?Math.max(0,videoTime-finishVideo):1;
       kineticText(ctx,name(team,i),x+cw/2,y+14*uiScale,cw-12*uiScale,36,team.color,identityAge,uiScale);
       if (opening) {
         // Schematic starting populations; exact counts remain in the headline.
-        drawOpeningPopulation(ctx,team,x+cw/2,y+rowH*.62,cw*.65,uiScale);
+        drawOpeningPopulation(ctx,state,team,x+cw/2,y+rowH*.62,cw*.82,uiScale);
       } else {
         kineticScoreText(ctx,shortScore(val),x+cw/2,y+rowH*0.64,cw-10*uiScale,76,primary,
           opts.scoreMotion?.[team.id]??1,'center',uiScale);
@@ -350,12 +373,12 @@
     const courseRule=(stageCount===3&&state.winCondition==='most_laps')
       ? 'THREE STAGES · MOST COMPLETED RUNS WIN'
       : stageCount+' STAGES · '+rulesText(state);
-    const rule=done?'FINAL RESULT':opening
+    const rule=done?(payoffDetail(state)||'FINAL RESULT'):opening
       ? (hasCourse?courseRule:state.mode==='comeback_machine'?comebackRule(state):rulesText(state))
       : scoreUnit(state)+' · '+Math.ceil(Math.max(0,state.durationSeconds-state.simTime))+'s';
     kineticText(ctx,rule,center,h*0.151,v.width,36,primary,opening?openingAge:done?Math.max(0,videoTime-finishVideo):1,uiScale);
     if (done) text(ctx,scoreUnit(state),center,h*0.174,v.width,31,muted,'center',uiScale);
-    else if (opening && hook !== countText) text(ctx,hook,center,h*0.174,v.width,31,primary,'center',uiScale);
+    else if (opening && hook !== countText) text(ctx,hook,center,h*0.174,v.width,40,primary,'center',uiScale);
     else if (moment) kineticWords(ctx,moment.text,center,h*0.172,v.width,moment.priority>=6?36:32,moment.color,moment.age,null,uiScale,moment.motion||'normal');
     else if (hasCourse && !done) {
       const stage=state.arena.course.stages.find(s=>s.id===opts.layout?.stageId);
@@ -387,5 +410,5 @@
     ctx.restore();
   }
 
-  return { drawMobileMarbleHUD, currentMoment, competitionStakes, teamScore, scoreUnit, comebackRule, kineticPose, kineticWords, scorePopPose, layoutStats, clearLayouts };
+  return { drawMobileMarbleHUD, currentMoment, competitionStakes, payoffDetail, teamScore, scoreUnit, comebackRule, kineticPose, kineticWords, scorePopPose, layoutStats, clearLayouts };
 });
