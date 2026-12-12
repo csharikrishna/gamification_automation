@@ -700,11 +700,13 @@
     }
     // Only the sparse survival climax or intense climax moments can push in slightly.
     // Every surviving ball (and a local margin) remains visible.
-    if (!opening && state.winCondition === 'last_standing' && !state.isFinished && bounds && balls.length <= 8 && state.simTime > 3) {
+    if (!opening && state.winCondition === 'last_standing' && (!state.isFinished || state.arenaRevision === 4) && bounds && balls.length <= 8 && state.simTime > 3) {
       const margin = state.arenaRevision === 4 ? 84 : 112;
       const focusFit = Math.min(v.width / (bounds.right - bounds.left + margin * 2),
         v.height / (bounds.bottom - bounds.top + margin * 2));
       const strength = clamp((9 - balls.length) / 8, 0, 1);
+      // Keep the genuine survivor visible during the result hold rather than
+      // snapping back to an empty arena at the finish.
       scale = Math.max(scale, Math.min(focusFit, fit * (1 + (state.arenaRevision === 4 ? .65 : .18) * strength)));
       focus = scale > fit + 0.001;
     } else if (!opening && climaxReason && bounds && !state.isFinished) {
