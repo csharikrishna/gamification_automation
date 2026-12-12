@@ -99,7 +99,7 @@ test('story pacing preserves opening, first payoff, mechanical highlight and res
   const rate=(t,time)=>t.segments.find(s=>s.simStart<=time&&s.simEnd>time).playbackRate;
   assert.equal(rate(next,.5),1);
   assert.equal(rate(next,2),1);
-  assert.equal(rate(next,5),.85);
+  assert.equal(rate(next,5),.78);
   assert.equal(rate(next,9.8),1);
   assert.equal(rate(next,3.5),2);
   assert.equal(rate(legacy,5),2);
@@ -216,4 +216,52 @@ test('creative comparison permits only intentional editorial differences and req
   assert.equal(STORY_FIXTURES.length,8);
   assert.equal(new Set(STORY_FIXTURES.map(fixtureKey)).size,8);
   assert.throws(()=>parseArgs(['--base','base','--out','out','--comparison','story','--capture','rgba']),/Invalid/);
+});
+
+test('semantic highlight prefers the genuine later mode payoff over equal routine early events',()=>{
+  const engine=new EditorialEngine();
+  const events=[{type:'barrier_break',id:'early',time:2,intensity:1},
+    {type:'barrier_break',id:'late',time:8,intensity:.8},{type:'finish',id:'finish',time:12,data:{winner:'LEFT'}}];
+  const trace=[{time:1,teams:[{score:0},{score:0}]},{time:3,teams:[{score:2},{score:2}]},
+    {time:7,teams:[{score:4},{score:8}]},{time:9,teams:[{score:9},{score:8}]}];
+  const t=engine.buildTimeline({mode:'giant_vs_swarm',rules:{arenaRevision:4}},events,{},
+    {totalSimSeconds:13,competitionTrace:trace,enableLoopTransition:false});
+  const w=t.protectedWindows.find(w=>w.reason==='mechanical_highlight');
+  assert.equal(w.sourceEventId,'late');assert.equal(w.rate,.78);
+  assert.ok(t.finishVideoTime>0);
+});
+test('gate congestion ignores narrative-only chatter but protects actual near misses and crossings',()=>{
+  const {gatePacingZones}=require('../core/production/editorial-engine');
+  const trace=Array.from({length:11},(_,i)=>({time:2+i*.5,active:20,stalled:14,teams:[{id:'left',score:1},{id:'right',score:2}]}));
+  const events=[{type:'tension',time:3},{type:'bounce',time:3.5},{type:'near_miss',time:4},
+    {type:'gate',time:5.5},{type:'finish',time:10}];
+  const zones=gatePacingZones(trace,events);
+  assert.ok(zones.some(z=>z.startTime<3&&z.endTime>3));
+  assert.ok(zones.every(z=>z.recommendedSpeed===1.7));
+  assert.ok(zones.every(z=>![4,5.5].some(t=>z.startTime<t&&z.endTime>t)));
+});
+test('bounded opening candidates exclude finish and composition rewards visible distinct team colors',()=>{
+  const {openingFrames,scoreFrame}=require('../scripts/lib/opening-cover');
+  assert.deepEqual(openingFrames(60,100,1.2),[0,12,27,42,57,69]);
+  assert.deepEqual(openingFrames(60,100,.45),[0,12]);
+  const w=100,h=100, blank=new Uint8Array(w*h*3), populated=blank.slice();
+  for(let y=35;y<65;y++)for(let x=20;x<75;x++){
+    const p=(y*w+x)*3;populated[p+(x<47?0:2)]=255;
+  }
+  const a=scoreFrame(blank,['#ff0000','#0000ff'],w,h);
+  const b=scoreFrame(populated,['#ff0000','#0000ff'],w,h);
+  assert.ok(b.score>a.score);assert.ok(b.balance>.9);assert.ok(b.visibility>.9);
+  assert.throws(()=>scoreFrame(blank.slice(1),['#ff0000','#0000ff'],w,h),/Invalid opening/);
+});
+test('survivor stays visible in tighter result hold',()=>{
+  const state={arenaRevision:4,winCondition:'last_standing',isFinished:true,simTime:11,
+    arena:{leftX:48,rightX:1032,topY:256,bottomY:1740},
+    balls:[{x:500,y:800,radius:15,teamId:'left'}]};
+  const layout=CameraDirector.marbleLayout(state,1080,1920,{zoom:1});
+  const v=layout.viewport,b=state.balls[0];
+  assert.ok(layout.focus);
+  assert.ok(layout.x+(b.x-b.radius-layout.left)*layout.scale>=v.x);
+  assert.ok(layout.x+(b.x+b.radius-layout.left)*layout.scale<=v.x+v.width);
+  assert.ok(layout.y+(b.y-b.radius-layout.top)*layout.scale>=v.y);
+  assert.ok(layout.y+(b.y+b.radius-layout.top)*layout.scale<=v.y+v.height);
 });
