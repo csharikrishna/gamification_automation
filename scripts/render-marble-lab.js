@@ -375,7 +375,7 @@ async function runMarbleLabRender(options = {}) {
       let ticks = 0;
       let pendingUpload = null;
       const work={simulationMs:0,drawMs:0,blankCheckMs:0,jpegMs:0,readbackMs:0,backpressureMs:0,jpegBytes:0,maxJpegBytes:0,frameBytes:0,maxFrameBytes:0};
-      const windows=[];let previous={...work};const stride=Math.max(60,Math.ceil(frameCount/240));
+      const windows=[];const loopStarted=performance.now();let previous={...work};const stride=Math.max(60,Math.ceil(frameCount/240));
       for (let f = 0; f < frameCount; f++) {
         const videoTime = f * baseDt;
         // Sample only physics ticks already reached at this presentation time.
@@ -436,13 +436,15 @@ async function runMarbleLabRender(options = {}) {
         });
         if((f+1)%stride===0||f+1===frameCount){
           const delta={};for(const key of ['simulationMs','drawMs','blankCheckMs','jpegMs','readbackMs','backpressureMs','frameBytes'])delta[key]=work[key]-previous[key];
-          windows.push({throughFrame:f+1,videoSeconds:(f+1)/outFps,wallMs:performance.now(),...delta});
+          windows.push({throughFrame:f+1,videoSeconds:(f+1)/outFps,elapsedMs:performance.now()-loopStarted,...delta});
           previous={...work};
         }
         pendingUpload.catch(()=>{});
       }
 
+      const drainStarted=performance.now();
       if (pendingUpload) await pendingUpload;
+      work.finalUploadMs=performance.now()-drainStarted;
       const finishResponse = await fetch('/finish', { method: 'POST', body: '{}' });
       if (!finishResponse.ok) throw new Error('Finish upload failed');
       const digestJSON = async value => {
