@@ -47,6 +47,25 @@
     return state.winCondition === 'last_standing' ? team.activeCount :
       state.winCondition === 'first_to_finish' ? team.finishedCount : team.metric;
   }
+  // Only factual current-state stakes, never a prediction derived from the
+  // offline winner or an artificially fabricated tension event.
+  function competitionStakes(state){
+    if(state.isFinished||!Array.isArray(state.teams)||state.teams.length!==2)return null;
+    const [left,right]=state.teams;
+    const a=teamScore(state,left),b=teamScore(state,right);
+    if(!Number.isFinite(a)||!Number.isFinite(b)||a<=0||b<=0)return null;
+    if(state.winCondition==='last_standing'){
+      return a===1&&b===1?'FINAL TWO':null;
+    }
+    const remaining=state.durationSeconds-state.simTime;
+    if(!Number.isFinite(remaining)||remaining<0||remaining>Math.min(5,state.durationSeconds*.4))return null;
+    if(a===b)return 'TIED';
+    const gap=Math.abs(a-b);
+    if(state.winCondition==='most_laps'&&gap===1)return state.arena?.course?'1 RUN APART':'1 LAP APART';
+    if(state.winCondition==='first_to_finish'&&gap===1)return '1 FINISH APART';
+    if(state.winCondition==='barrier_damage'&&gap>=.1&&gap/Math.max(a,b)<=.1)return shortScore(gap)+' DAMAGE APART';
+    return null;
+  }
   function rulesText(state) {
     if (state.winCondition === 'last_standing') return 'MOST SURVIVORS WIN';
     if (state.winCondition === 'barrier_damage') return 'MOST DAMAGE WINS';
@@ -322,6 +341,10 @@
       const stage=state.arena.course.stages.find(s=>s.id===opts.layout?.stageId);
       if(stage)kineticWords(ctx,stage.label,center,h*0.174,v.width,30,primary,opts.stageAge??1,left.color,uiScale,'stage');
     }
+    else if(!opening&&!done){
+      const stakes=competitionStakes(state);
+      if(stakes)text(ctx,stakes,center,h*0.174,v.width,32,primary,'center',uiScale);
+    }
     // Show population separately from completed runs; never conflate them.
     if(!hasCourse&&!opening&&!done&&state.winCondition==='most_laps'&&['multiplication_vs_speed','comeback_machine'].includes(state.mode)) {
       teams.slice(0,2).forEach((team,i)=>kineticScoreText(ctx,team.activeCount+' BALLS IN PLAY',v.x+cw/2+i*(cw+22*uiScale),h*0.855,cw-10*uiScale,26,team.color,opts.populationMotion?.[team.id]??1,'center',uiScale));
@@ -344,5 +367,5 @@
     ctx.restore();
   }
 
-  return { drawMobileMarbleHUD, currentMoment, teamScore, scoreUnit, comebackRule, kineticPose, kineticWords, scorePopPose, layoutStats, clearLayouts };
+  return { drawMobileMarbleHUD, currentMoment, competitionStakes, teamScore, scoreUnit, comebackRule, kineticPose, kineticWords, scorePopPose, layoutStats, clearLayouts };
 });
