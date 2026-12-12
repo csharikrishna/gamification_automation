@@ -98,13 +98,9 @@ function assertStoryComparable(before,after,semantic=false){
     m?.policy!=='story-priority'||!Number.isInteger(m.rawDirectiveCount)||!Number.isInteger(m.selectedDirectiveCount)||
     m.selectedDirectiveCount>m.rawDirectiveCount||m.payoffCount!==1)throw Error('Missing creative cover/audio proof');
   if(semantic){
-    const {openingFrames}=require('./lib/opening-cover');
-    const expected=openingFrames(after.fps,after.frameCount,after.timeline.finishVideoTime);
-    if(c.selectionPolicy!=='bounded_opening_composition_v1'||!Array.isArray(c.candidates)||
-      JSON.stringify(c.candidates.map(x=>x.frameIndex))!==JSON.stringify(expected)||
-      c.candidates.some(x=>!Number.isFinite(x.score)||x.score<0||x.score>1)||
-      !c.candidates.some(x=>x.frameIndex===c.frameIndex&&x.score===Math.max(...c.candidates.map(y=>y.score)))||
-      after.timeline.coverFrameVideoSeconds!==c.videoTime)throw Error('Missing bounded opening selection evidence');
+    const {validateOpeningSelection}=require('./lib/opening-cover');
+    validateOpeningSelection(c,{fps:after.fps,frameCount:after.frameCount,finishVideoTime:after.timeline.finishVideoTime});
+    if(after.timeline.coverFrameVideoSeconds!==c.videoTime)throw Error('Timeline cover selection mismatch');
     const highlight=(after.timeline.protectedWindows||[]).find(w=>w.reason==='mechanical_highlight'&&w.sourceEventId!=null);
     if(highlight){
       const event=after.events?.find(e=>e.id===highlight.sourceEventId);
