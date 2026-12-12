@@ -234,7 +234,13 @@ async function runMarbleLabRender(options = {}) {
     enableLoopTransition: false
   });
 
-  const baseName = `${conceptSpec.id || opts.mode}_seed${opts.seed}_${conceptSpec.openingHook.style}${opts.presentation === 'classic' ? '_classic' : '_cinematic'}_music_${opts.music || 'subtle'}${musicStyle==='classic'?'':'_'+musicStyle}${opts.capture==='jpeg'&&opts.canvasBackend==='auto'?'':'_'+opts.capture+'_'+opts.canvasBackend}`;
+  const baseName = `${conceptSpec.id || opts.mode}_seed${opts.seed}_${opts.profile.toLowerCase()}_${opts.fps}fps_${conceptSpec.openingHook.style}${opts.presentation === 'classic' ? '_classic' : '_cinematic'}_music_${opts.music || 'subtle'}${musicStyle==='classic'?'':'_'+musicStyle}${opts.capture==='jpeg'&&opts.canvasBackend==='auto'?'':'_'+opts.capture+'_'+opts.canvasBackend}`;
+  // The same seed with a different profile is a different competition. Do not
+  // overwrite already verified footage or its sidecars during another review.
+  const finalMp4Path=path.join(opts.out,baseName+'.mp4');
+  const evidencePath=path.join(opts.out,baseName+'_evidence.json');
+  const reportPath=path.join(opts.out,baseName+'_report.json');
+  if([finalMp4Path,evidencePath,reportPath].some(p=>fs.existsSync(p)))throw Error('Render output already exists; choose a fresh --out directory');
   const timelinePath = path.join(opts.out, `${baseName}_timeline.json`);
   TimelineExporter.exportToFile(timeline, timelinePath);
   const outputDuration = TimelineExporter.getOutputDuration(timeline);
@@ -269,7 +275,6 @@ async function runMarbleLabRender(options = {}) {
     throw new Error(`FFmpeg is required for MP4 rendering: ${err.message}`);
   }
 
-  const finalMp4Path = path.join(opts.out, `${baseName}.mp4`);
   const renderStarted=performance.now();
   const tempVideoMp4 = path.join(opts.out, `.tmp_${baseName}_video.mp4`);
   const tempWavPath = path.join(opts.out, `.tmp_${baseName}_audio.wav`);
@@ -518,8 +523,6 @@ async function runMarbleLabRender(options = {}) {
 
     if (validation.exactFrameCount !== totalOutputFrames) throw new Error('Unexpected decoded frame count');
     validation.filePath = finalMp4Path;
-    const reportPath = path.join(opts.out, `${baseName}_report.json`);
-    const evidencePath = path.join(opts.out, `${baseName}_evidence.json`);
     const finalIdentity = sourceIdentity(path.resolve(__dirname, '..'));
     if (JSON.stringify(identity) !== JSON.stringify(finalIdentity)) throw new Error('Source changed during render');
     const completedAt=performance.now();
