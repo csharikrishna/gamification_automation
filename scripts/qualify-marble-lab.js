@@ -29,25 +29,28 @@ function parseQualificationArgs(argv) {
   }
   const options = { ...parseArgs(renderArgs), count, allModes };
   validateOptions(options);
+  if(allModes&&options.arenaRevision!==4)throw Error('--all-modes requires arena revision 4');
   return options;
 }
 
 async function main(argv = process.argv.slice(2)) {
   const options = parseQualificationArgs(argv);
   if(options.allModes){
+    if(fs.existsSync(path.join(options.out,'cross-mode-qualification.json')))throw Error('Discovery output already exists; use a fresh --out directory');
     const reports=[];
     for(const fixture of DISCOVERY_MODES){
       const out=path.join(options.out,fixture.mode+'_'+fixture.experience);
       const report=await qualifyCandidates({...options,...fixture,out},runMarbleLabRender);
       fs.mkdirSync(out,{recursive:true});
-      fs.writeFileSync(path.join(out,'qualification.json'),JSON.stringify(report,null,2)+'\\n');
+      fs.writeFileSync(path.join(out,'qualification.json'),JSON.stringify(report,null,2)+'\n');
       reports.push({...fixture,requested:report.requested,passedCount:report.passedCount,
-        recommendedSeed:report.recommendedSeed,top:report.candidates.slice(0,3).map(c=>({seed:c.seed,passed:c.passed,score:c.heuristicScore,story:c.metrics?.story})),
+        recommendedSeed:report.recommendedSeed,top:report.candidates.filter(c=>c.passed).slice(0,3).map(c=>({seed:c.seed,passed:c.passed,score:c.heuristicScore,story:c.metrics?.story})),
+        lowestQualified:report.candidates.filter(c=>c.passed).at(-1)?.seed??null,
         failures:report.candidates.filter(c=>!c.passed).map(c=>({seed:c.seed,issues:c.issues}))});
     }
     const summary={schemaVersion:1,seed:options.seed,countPerMode:options.count,profile:options.profile,
       workloads:reports,disclaimer:'Cross-mode dry-run discovery only; inspect top and lower ranked footage. Scores are not comparable retention predictions.'};
-    fs.writeFileSync(path.join(options.out,'cross-mode-qualification.json'),JSON.stringify(summary,null,2)+'\\n');
+    fs.writeFileSync(path.join(options.out,'cross-mode-qualification.json'),JSON.stringify(summary,null,2)+'\n');
     if(reports.some(r=>r.recommendedSeed===null))process.exitCode=2;
     return summary;
   }
