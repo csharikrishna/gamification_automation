@@ -15,6 +15,7 @@ const {exportPublishingEntries}=require('../core/publishing/batch-index');
 const {loadPolicy}=require('../core/ai-director/content-policy');
 const {sourceIdentity,hashJSON}=require('../games/marble-lab/production/render-evidence');
 const {qualifyCandidates}=require('../games/marble-lab/production/candidate-selector');
+const {assessMotion}=require('../core/production/creative-motion-review');
 const {sha256,portableName}=require('./lib/marble-release-evidence');
 
 const EXPERIENCES=Object.freeze(['multiplication_vs_speed','last_marble_standing','comeback_machine',
@@ -182,10 +183,20 @@ async function runBatch(o,deps={}){
         if(row.status==='qualified')memory.transition(row.id,'qualified','completed',{video:job.video,sha256:job.sha256,qualification:row.result},row.score);
         else if(row.status!=='completed')throw new Error('Unexpected creative claim state');
       };
+      const holdMotion=(evidence)=>{
+        const review=assessMotion(evidence);
+        job.motionReview=review;
+        if(review.status!=='HOLD_FOR_CREATIVE_REVIEW')return false;
+        const claim=memory.byJob(jobKey);
+        if(!claim||!['qualified','rejected'].includes(claim.status))throw new Error('Cannot hold unclaimed or completed creative record');
+        if(claim.status==='qualified'&&!memory.transition(claim.id,'qualified','rejected',{reason:'motion review',review,qualification:claim.result},claim.score))throw new Error('Could not record creative hold');
+        job.status='rejected';job.error=review.reasons.join(', ');delete job.kit;save(file,state);return true;
+      };
       if(job.status==='completed'){
         if(typeof job.directory!=='string'||!new RegExp('^'+prefix+'-attempt-[1-9][0-9]*$').test(job.directory))throw new Error('Invalid job directory');
         verifyCompleted(o.out,job,source);
         const evidence=JSON.parse(fs.readFileSync(path.join(o.out,job.directory,job.evidence),'utf8'));
+        if(assessMotion(evidence).status!=='PASS_MOTION_SCREEN')throw new Error('Completed entry failed creative motion screen');
         const actual=evidence.conceptSpec;
         const row=memory.byJob(jobKey);
         if(!row||hashJSON(row.payload)!==hashJSON(actual))throw new Error('Completed concept differs from durable claim');
@@ -206,6 +217,9 @@ async function runBatch(o,deps={}){
       if(o.planOnly||job.status==='rejected')continue;
       if(!Number.isInteger(job.seed)||job.seed<job.firstSeed||job.seed>=job.firstSeed+o.candidates)throw new Error('Invalid qualified seed');
       const claim=memory.byJob(jobKey);
+      if(claim?.id===job.ideaId&&claim.status==='rejected'&&claim.result?.reason==='motion review'){
+        job.motionReview=claim.result.review;job.status='rejected';job.error='Motion review hold';delete job.kit;save(file,state);continue;
+      }
       if(!claim||claim.id!==job.ideaId||claim.payload.seed!==job.seed||claim.payload.openingHook?.style!==job.hook||claim.payload.mode!==mode||!['qualified','completed'].includes(claim.status))throw new Error('Missing durable creative claim');
       // Recover a complete orphaned render if the process stopped before the final manifest write.
       const attempts=fs.readdirSync(o.out).filter(name=>new RegExp('^'+prefix+'-attempt-[1-9][0-9]*$').test(name));
@@ -225,6 +239,7 @@ async function runBatch(o,deps={}){
       }
       if(recovered){
         const evidence=JSON.parse(fs.readFileSync(path.join(o.out,job.directory,job.evidence),'utf8'));
+        if(holdMotion(evidence))continue;
         await writeKit(job,evidence);save(file,state);completeMemory();publishIndex();continue;
       }
       if(!browser||!browser.connected||rendered>=6){
@@ -240,6 +255,7 @@ async function runBatch(o,deps={}){
         const evidence=JSON.parse(fs.readFileSync(result.evidencePath,'utf8'));
         const actual=evidence.conceptSpec;
         if(hashJSON(actual)!==hashJSON(claim.payload))throw new Error('Render differs from reserved creative concept');
+        if(holdMotion(evidence))continue;
         await writeKit(job,evidence);
         job.status='completed';delete job.error;rendered++;save(file,state);completeMemory();publishIndex();
       }catch(error){
