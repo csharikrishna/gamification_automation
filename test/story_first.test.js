@@ -110,3 +110,89 @@ test('story pacing preserves opening, first payoff, mechanical highlight and res
   assert.equal(next.segments.at(-1).simEnd,10);
   for(let i=1;i<next.segments.length;i++)assert.equal(next.segments[i-1].simEnd,next.segments[i].simStart);
 });
+
+test('live cover never shows the finish; routine gates do not steal protected mechanical windows',()=>{
+  const engine=new EditorialEngine();
+  const events=[{type:'gate',id:'lap',time:.2,data:{gateId:'finish_gate'}},
+    {type:'multiplication',id:'clone',time:1.8},{type:'finish',id:'f',time:9,data:{winner:'LEFT'}}];
+  const opts={totalSimSeconds:10,enableLoopTransition:false};
+  const t=engine.buildTimeline({mode:'multiplication_vs_speed',rules:{arenaRevision:4}},events,{},opts);
+  assert.equal(t.coverPolicy,'live_opening_no_spoiler');
+  assert.equal(t.coverFrameSeconds,.45);
+  assert.ok(t.coverFrameVideoSeconds<t.finishVideoTime);
+  assert.equal(t.protectedWindows.find(w=>w.reason==='first_mechanical_payoff').sourceEventId,'clone');
+  const legacy=engine.buildTimeline({mode:'multiplication_vs_speed',rules:{arenaRevision:4}},events,{}, {...opts,storyPacing:false});
+  assert.equal(legacy.coverPolicy,undefined);
+});
+test('opening and survival projection safely frame actual competitors; anticipation does not pre-shake',()=>{
+  const arena={leftX:48,rightX:1032,topY:256,bottomY:1740};
+  const state={arena,arenaRevision:4,simTime:.45,balls:[
+    {x:280,y:340,radius:18,teamId:'left'},{x:720,y:360,radius:12,teamId:'right'}]};
+  const full=CameraDirector.marbleLayout({...state,simTime:2},1080,1920,{zoom:1});
+  const opening=CameraDirector.marbleLayout(state,1080,1920,{zoom:1});
+  assert.ok(opening.scale>full.scale);
+  const check=(layout,balls)=>{const v=layout.viewport;
+    for(const b of balls){assert.ok(layout.x+(b.x-b.radius-layout.left)*layout.scale>=v.x-1e-6);
+      assert.ok(layout.x+(b.x+b.radius-layout.left)*layout.scale<=v.x+v.width+1e-6);
+      assert.ok(layout.y+(b.y-b.radius-layout.top)*layout.scale>=v.y-1e-6);
+      assert.ok(layout.y+(b.y+b.radius-layout.top)*layout.scale<=v.y+v.height+1e-6);}
+  };
+  check(opening,state.balls);
+  const spread={...state,balls:[{x:70,y:280,radius:18},{x:1010,y:1718,radius:12}]};
+  check(CameraDirector.marbleLayout(spread,1080,1920,{zoom:1}),spread.balls);
+  const survival={...state,simTime:8,winCondition:'last_standing'};
+  check(CameraDirector.marbleLayout(survival,1080,1920,{zoom:1}),survival.balls);
+  const camera=new CameraDirector();
+  camera.setEditorialMarkers([{time:2,priority:80,reason:'barrier_break_impact',duration:1,zoom:1.2,shake:.3}]);
+  assert.equal(camera.applyEditorialHint(1.85).shake,0);
+  assert.equal(camera.applyEditorialHint(2).shake,.3);
+});
+test('payoff margin is authoritative and unavailable before finish',()=>{
+  const state={winCondition:'most_laps',result:{winnerId:'left',winningScore:98,losingScore:97}};
+  assert.equal(hud.payoffDetail(state),null);
+  assert.equal(hud.payoffDetail({...state,isFinished:true}),'WINS BY 1 LAP');
+  assert.equal(hud.payoffDetail({...state,isFinished:true,arena:{course:{}}}),'WINS BY 1 RUN');
+  assert.equal(hud.payoffDetail({isFinished:true,winCondition:'last_standing',result:{winnerId:'right',winningScore:1,losingScore:0}}),'LAST SURVIVOR');
+  assert.equal(hud.payoffDetail({...state,isFinished:true,result:{winnerId:null,winningScore:8,losingScore:8}}),null);
+});
+test('audio mix thins routine contacts without shifting mechanical or finish timestamps',()=>{
+  const {AudioDirector,selectStoryMix}=require('../core/audio/audio-director');
+  const director=new AudioDirector();
+  const events=Array.from({length:60},(_,i)=>({type:'gate',time:i/100,data:{gateId:'finish_gate'}}));
+  events.push({type:'barrier_break',time:.15,intensity:1},{type:'comeback_trigger',time:.35,intensity:1},
+    {type:'finish',time:1,intensity:1});
+  const raw=director.direct(events,null,null,{storyMix:true});
+  assert.ok(raw.filter(d=>d.eventType==='gate').every(d=>d.cue==='click'));
+  const narrow=director.direct([{type:'gate',time:.1,data:{gateId:'narrow_gate_0',newWidth:100}}],null,null,{storyMix:true});
+  assert.equal(narrow[0].cue,'barrier_break');
+  const chosen=selectStoryMix(raw);
+  assert.ok(chosen.length<raw.length/2);
+  assert.ok(chosen.some(d=>d.eventType==='barrier_break'&&d.time===.15));
+  assert.ok(chosen.some(d=>d.eventType==='comeback_trigger'&&d.time===.35));
+  assert.ok(chosen.some(d=>d.cue==='payoff'&&d.time===1));
+  assert.ok(chosen.every(d=>raw.includes(d)));
+  assert.ok(director.verifySync(events).synchronized);
+});
+test('mode premise requires actual demonstrated mechanics and ignores routine gate spam',()=>{
+  const scores=[[0,0],[1,2],[3,3],[5,4],[7,6]];
+  const trace=scores.map(([a,b],time)=>({time,finished:time===4,teams:[{id:'left',score:a},{id:'right',score:b}]}));
+  const input={concept:{mode:'multiplication_vs_speed',rules:{winCondition:'most_laps'}},trace,timeline,
+    result:{isFinished:true,winnerId:'left',winningScore:7,losingScore:6}};
+  const finish={type:'finish',time:4};
+  const base=analyzeStory({...input,events:[finish]});
+  const spam=analyzeStory({...input,events:Array.from({length:200},(_,i)=>({type:'gate',time:i/100,data:{gateId:'finish_gate'}})).concat(finish)});
+  assert.equal(base.score,spam.score);
+  assert.equal(spam.premiseFulfillment,0);
+  const fulfilled=analyzeStory({...input,events:[{type:'multiplication',time:1},{type:'tile_boost',time:2},finish]});
+  assert.equal(fulfilled.premiseFulfillment,1);
+  assert.ok(fulfilled.score>spam.score);
+});
+test('sensor artwork does not react to a future timestamp',()=>{
+  const {drawSensor}=require('../games/marble-lab/rendering/machine-renderer');
+  const labels=[];
+  const ctx=new Proxy({fillText(label){labels.push(label);}}, {get:(o,k)=>k in o?o[k]:(()=>{})});
+  const gate={kind:'multiply',x:500,y:600,width:200,machine:{lastTime:2,lastAction:'clone',amount:3}};
+  drawSensor(ctx,gate,1,false);
+  drawSensor(ctx,gate,2.1,false);
+  assert.deepEqual(labels,['CLONE','+3']);
+});
