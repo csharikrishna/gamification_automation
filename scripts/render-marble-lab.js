@@ -54,7 +54,8 @@ function parseArgs(argv = process.argv.slice(2)) {
     music: 'subtle',
     musicStyle: 'auto',
     capture:'jpeg',
-    canvasBackend:'auto'
+    canvasBackend:'auto',
+    storyCamera:'priority'
   };
 
   for (let i = 0; i < argv.length; i++) {
@@ -77,6 +78,7 @@ function parseArgs(argv = process.argv.slice(2)) {
     else if (a === '--hook-style' && argv[i + 1]) opts.hookStyle = argv[++i];
     else if (a === '--capture' && argv[i + 1]) opts.capture = argv[++i];
     else if (a === '--canvas-backend' && argv[i + 1]) opts.canvasBackend = argv[++i];
+    else if (a === '--story-camera' && argv[i + 1]) opts.storyCamera = argv[++i];
     else throw new Error('Unknown option or missing value: '+a);
   }
 
@@ -200,6 +202,7 @@ async function runMarbleLabRender(options = {}) {
   if (!['off','subtle','full'].includes(opts.music || 'subtle')) throw new Error('Unknown music policy');
   const musicStyle=selectMusicStyle(opts.musicStyle||'auto',opts.experience==='factory_run'?'factory_run':opts.mode,opts.seed);
   const audioDirection={style:opts.noAudio||opts.music==='off'?'off':musicStyle,seed:opts.seed,source:'original_procedural',musicPolicy:opts.noAudio?'off':opts.music||'subtle'};
+  if(!['priority','legacy'].includes(opts.storyCamera))throw new Error('Unknown story camera treatment');
   if(!['jpeg','rgba'].includes(opts.capture)||!['auto','software'].includes(opts.canvasBackend))throw new Error('Unknown capture or Canvas backend');
   if (![2, 3, 4].includes(opts.arenaRevision)) throw new Error('Unknown arena revision');
   if (![30, 60].includes(opts.fps)) throw new Error('fps must be 30 or 60');
@@ -229,12 +232,13 @@ async function runMarbleLabRender(options = {}) {
   const timeline = editorial.buildTimeline(conceptSpec, events, narrativePlan, {
     totalSimSeconds: simDuration,
     competitionTrace,
+    storyCamera:opts.storyCamera==='priority',
     durationProfile: opts.profile,
     // Both presentation profiles share the same ending for controlled A/B.
     enableLoopTransition: false
   });
 
-  const baseName = `${conceptSpec.id || opts.mode}_seed${opts.seed}_${opts.profile.toLowerCase()}_${opts.fps}fps_${conceptSpec.openingHook.style}${opts.presentation === 'classic' ? '_classic' : '_cinematic'}_music_${opts.music || 'subtle'}${musicStyle==='classic'?'':'_'+musicStyle}${opts.capture==='jpeg'&&opts.canvasBackend==='auto'?'':'_'+opts.capture+'_'+opts.canvasBackend}`;
+  const baseName = `${conceptSpec.id || opts.mode}_seed${opts.seed}_${opts.profile.toLowerCase()}_${opts.fps}fps_${conceptSpec.openingHook.style}${opts.presentation === 'classic' ? '_classic' : '_cinematic'}_music_${opts.music || 'subtle'}${musicStyle==='classic'?'':'_'+musicStyle}${opts.capture==='jpeg'&&opts.canvasBackend==='auto'?'':'_'+opts.capture+'_'+opts.canvasBackend}${opts.storyCamera==='legacy'?'_legacy_camera':''}`;
   // The same seed with a different profile is a different competition. Do not
   // overwrite already verified footage or its sidecars during another review.
   const finalMp4Path=path.join(opts.out,baseName+'.mp4');
