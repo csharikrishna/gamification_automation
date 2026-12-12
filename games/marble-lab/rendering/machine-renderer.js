@@ -344,10 +344,20 @@
         ctx.beginPath();ctx.moveTo(edge+side*15,gy-9);ctx.lineTo(edge+side*5,gy);ctx.lineTo(edge+side*15,gy+9);ctx.stroke();
       }
     }
-    ctx.fillStyle = tok.gateText || '#f8fafc';
-    ctx.font = '800 20px Arial, sans-serif';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-    ctx.fillText(Math.round(gw) + 'px', gx, gy - gh * 0.5 - 4);
+    // Place aperture width readout on the solid left jaw instead of over the gap
+    // so passing marbles and central obstacles never collide with text.
+    if (leftWallW >= 68) {
+      const badgeW = 54, badgeH = 22;
+      const bx = arenaLeft + leftWallW - badgeW - 10;
+      const by = gy - badgeH * 0.5;
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
+      rounded(ctx, bx, by, badgeW, badgeH, 6);
+      ctx.fill();
+      ctx.fillStyle = tok.gateText || '#f8fafc';
+      ctx.font = '800 17px Arial, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(Math.round(gw)), bx + badgeW * 0.5, gy + 1);
+    }
     ctx.restore();
     return true;
   }

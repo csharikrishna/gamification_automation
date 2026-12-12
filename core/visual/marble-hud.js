@@ -388,8 +388,8 @@
       const stakes=competitionStakes(state);
       if(stakes)text(ctx,stakes,center,h*0.174,v.width,32,primary,'center',uiScale);
     }
-    // Show population separately from completed runs; never conflate them.
-    if(!hasCourse&&!opening&&!done&&state.winCondition==='most_laps'&&['multiplication_vs_speed','comeback_machine'].includes(state.mode)) {
+    // Show population separately from completed runs; keep visible at finish for payoff clarity.
+    if(!hasCourse&&!opening&&state.winCondition==='most_laps'&&['multiplication_vs_speed','comeback_machine'].includes(state.mode)) {
       teams.slice(0,2).forEach((team,i)=>kineticScoreText(ctx,team.activeCount+' BALLS IN PLAY',v.x+cw/2+i*(cw+22*uiScale),h*0.855,cw-10*uiScale,26,team.color,opts.populationMotion?.[team.id]??1,'center',uiScale));
     }
     // Course visibility ledger, outside gameplay viewport. Restrained: only show

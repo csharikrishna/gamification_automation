@@ -407,12 +407,17 @@
           ctx.fillStyle = hpColor;
           ctx.fillRect(x0 + 6, y0 + oh - 8, Math.max(0, (ow - 12) * fraction), 4);
 
-          // Crisp HP label
-          ctx.fillStyle = tok.gateText;
-          ctx.font = '800 28px "Inter", "Segoe UI", Arial, sans-serif';
+          // Crisp HP label centered inside the solid block so piling marbles never obscure it
+          const hpLabel = String(Math.ceil(ob.hp));
+          ctx.font = '800 24px "Inter", "Segoe UI", Arial, sans-serif';
           ctx.textAlign = 'center';
-          ctx.textBaseline = 'bottom';
-          ctx.fillText(String(Math.ceil(ob.hp)), ob.x, y0 - 5);
+          ctx.textBaseline = 'middle';
+          const labelY = ob.y - 3;
+          ctx.fillStyle = 'rgba(2, 6, 23, 0.74)';
+          drawRoundedRect(ctx, ob.x - 28, labelY - 13, 56, 26, 7);
+          ctx.fill();
+          ctx.fillStyle = tok.gateText;
+          ctx.fillText(hpLabel, ob.x, labelY + 1, Math.max(24, ow - 16));
         }
       }
 

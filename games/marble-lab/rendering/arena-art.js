@@ -236,9 +236,9 @@
         ctx.stroke();
         ctx.strokeStyle=hexToRgba(pal.tint,0.72);ctx.lineWidth=4;
         ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+width,y);ctx.stroke();
-        ctx.font='800 36px Inter, Arial, sans-serif';ctx.textAlign='center';ctx.textBaseline='top';
-        ctx.fillStyle=tok.isDark?'#aabccb':'#41576b';
-        ctx.fillText(stage.label,a.centerX,y+12,width-35);
+        ctx.font='800 24px Inter, Arial, sans-serif';ctx.textAlign='center';ctx.textBaseline='top';
+        ctx.fillStyle=tok.isDark?'rgba(170, 188, 203, 0.42)':'rgba(65, 87, 107, 0.45)';
+        ctx.fillText(stage.label,a.centerX,y+16,width-48);
       });
       ctx.restore();
     }
