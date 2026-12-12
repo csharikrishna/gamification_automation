@@ -16,8 +16,8 @@ function openingFrames(fps,frameCount,finishVideoTime){
     .filter(n=>n<frameCount&&n/fps<finishVideoTime))];
 }
 function scoreFrame(bytes,colors,w=W,h=H){
-  if(bytes.length!==w*h*3)throw Error('Invalid opening RGB frame');
-  const palette=colors.map(rgb);
+  if(!Number.isInteger(w)||!Number.isInteger(h)||w<16||h<16||bytes?.length!==w*h*3)throw Error('Invalid opening RGB frame');
+  const palette=Array.isArray(colors)?colors.map(rgb):[];
   const valid=palette.length===2&&palette.every(Boolean);
   let n=0,edges=0,contrast=0,occupied=0,centered=0;
   const team=[0,0];
@@ -46,18 +46,31 @@ function scoreFrame(bytes,colors,w=W,h=H){
   return {score:round(.32*visibility+.24*balance+.19*focus+.15*detail+.10*color),
     visibility:round(visibility),balance:round(balance),focus:round(focus),detail:round(detail),color:round(color)};
 }
+function bestOpeningCandidate(candidates,fps){
+  return candidates.slice().sort((a,b)=>b.score-a.score||Math.abs(a.frameIndex/fps-.45)-Math.abs(b.frameIndex/fps-.45)||a.frameIndex-b.frameIndex)[0];
+}
+function validateOpeningSelection(cover,{fps,frameCount,finishVideoTime}){
+  const expected=openingFrames(fps,frameCount,finishVideoTime), candidates=cover?.candidates;
+  if(cover?.selectionPolicy!=='bounded_opening_composition_v1'||!Array.isArray(candidates)||
+    candidates.length!==expected.length||candidates.some((c,i)=>!c||c.frameIndex!==expected[i]||
+      ['score','visibility','balance','focus','detail','color'].some(k=>!Number.isFinite(c[k])||c[k]<0||c[k]>1)||
+      Math.abs(c.score-(.32*c.visibility+.24*c.balance+.19*c.focus+.15*c.detail+.10*c.color))>2e-6)||
+    bestOpeningCandidate(candidates,fps)?.frameIndex!==cover.frameIndex||cover.videoTime!==cover.frameIndex/fps)
+    throw Error('Missing or invalid bounded opening selection evidence');
+  return true;
+}
 function chooseOpeningCover(video,{fps,frameCount,finishVideoTime,colors}){
   const indices=openingFrames(fps,frameCount,finishVideoTime);
   if(!indices.length)throw Error('No pre-finish opening frame');
   const expression=indices.map(n=>'eq(n\\,'+n+')').join('+');
-  const raw=execFileSync('ffmpeg',['-v','error','-i',video,'-vf',
+  const raw=execFileSync('ffmpeg',['-v','error','-nostdin','-i',video,'-map','0:v:0','-an','-vf',
     'select='+expression+',scale='+W+':'+H+':flags=area','-fps_mode','passthrough','-frames:v',String(indices.length),
     '-pix_fmt','rgb24','-f','rawvideo','pipe:1'],{maxBuffer:W*H*3*indices.length+65536,timeout:30000});
   const size=W*H*3;
   if(raw.length!==size*indices.length)throw Error('Opening candidate decode count mismatch');
   const candidates=indices.map((frameIndex,i)=>({frameIndex,...scoreFrame(raw.subarray(i*size,(i+1)*size),colors)}));
   // Stable tie-break avoids changing cover solely from floating point ordering.
-  const best=candidates.slice().sort((a,b)=>b.score-a.score||Math.abs(a.frameIndex/fps-.45)-Math.abs(b.frameIndex/fps-.45)||a.frameIndex-b.frameIndex)[0];
+  const best=bestOpeningCandidate(candidates,fps);
   return {frameIndex:best.frameIndex,policy:'bounded_opening_composition_v1',candidates};
 }
-module.exports={openingFrames,scoreFrame,chooseOpeningCover};
+module.exports={openingFrames,scoreFrame,chooseOpeningCover,validateOpeningSelection};
