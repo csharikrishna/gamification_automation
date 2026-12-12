@@ -129,7 +129,8 @@
             zoom: Number.isFinite(m.zoom) ? clamp(Number(m.zoom), this.minZoom, this.maxZoom) : 1.05,
             shake: Number.isFinite(m.shake) ? clamp(Number(m.shake), 0, 1) : 0,
             focusTeam: m.focusTeam || null,
-            reason: m.reason || 'editorial_marker'
+            reason: m.reason || 'editorial_marker',
+            priority: Number.isFinite(m.priority)?m.priority:0
           }))
           .sort((a, b) => a.time - b.time);
       }
@@ -158,8 +159,9 @@
         const m = this.editorialMarkers[i];
         const mTime = (useSimTime && Number.isFinite(m.simTime)) ? m.simTime : m.time;
         if (time >= mTime - leadIn && time <= mTime + m.duration) {
-          chosenIdx = i;
-          chosenTime = mTime;
+          if(chosenIdx<0||m.priority>=this.editorialMarkers[chosenIdx].priority){
+            chosenIdx=i;chosenTime=mTime;
+          }
         }
       }
 
