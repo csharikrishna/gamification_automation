@@ -17,6 +17,7 @@ const {sourceIdentity,hashJSON}=require('../games/marble-lab/production/render-e
 const {qualifyCandidates}=require('../games/marble-lab/production/candidate-selector');
 const {assessMotion}=require('../core/production/creative-motion-review');
 const {sha256,portableName}=require('./lib/marble-release-evidence');
+const {validateOpeningSelection}=require('./lib/opening-cover');
 
 const EXPERIENCES=Object.freeze(['multiplication_vs_speed','last_marble_standing','comeback_machine',
   'giant_vs_swarm','gravity_vs_chaos','impossible_gate','split_vs_shield','factory_run','one_life_challenge']);
@@ -96,6 +97,15 @@ function verifyCompleted(root,job,source){
       !Number.isFinite(evidence.validation.truePeakDbtp)||evidence.validation.truePeakDbtp>-1||
       evidence.validation.sha256!==job.sha256||sha256(videoPath)!==job.sha256)
     throw new Error('Completed video evidence mismatch: '+job.directory);
+  if(evidence.timeline?.coverPolicy==='live_opening_no_spoiler'||evidence.cover){
+    const cover=evidence.cover;
+    if(!cover||!portableName(cover.file)||!cover.file.endsWith('_cover.jpg')||
+      evidence.timeline?.coverFrameVideoSeconds!==cover.videoTime||
+      !fs.lstatSync(path.join(folder,cover.file)).isFile()||sha256(path.join(folder,cover.file))!==cover.sha256)
+      throw Error('Completed opening cover mismatch: '+job.directory);
+    validateOpeningSelection(cover,{fps:evidence.fps,frameCount:evidence.frameCount,finishVideoTime:evidence.timeline.finishVideoTime});
+    if(job.cover!=null&&job.cover!==cover.file)throw Error('Stored opening cover identity mismatch');
+  }else if(job.cover!=null)throw Error('Unexpected stored opening cover');
   return evidence;
 }
 // Sort only qualified candidates. A preference never overrides the preflight.
@@ -164,9 +174,10 @@ async function runBatch(o,deps={}){
     }
     const verifiedCompleted=new Set();
     const publishIndex=()=>!o.planOnly&&exportPublishingEntries(o.out,'marble_batch',state.jobs.filter(j=>j.status==='completed'&&j.kit&&verifiedCompleted.has(j.index)).map(j=>({
-      order:j.index+1,id:j.kit.id,files:{video:j.directory+'/'+j.video,metadata:j.directory+'/post-kit.json',cover:null},
+      order:j.index+1,id:j.kit.id,files:{video:j.directory+'/'+j.video,metadata:j.directory+'/post-kit.json',cover:j.cover?j.directory+'/'+j.cover:null},
       drive:null,kit:j.kit})));
     const writeKit=async(job,evidence)=>{
+      job.cover=evidence.cover?.file??null;
       if(!job.kit){
         trend=await refreshTrend({dataDir:deps.dataDir});
         job.kit=buildMarblePostKit({id:state.batchId+'-'+(job.index+1),evidence,direction:job.publishing||{},trend,
@@ -291,4 +302,4 @@ async function main(){
   if(state.jobs.some(j=>j.status==='failed'||j.status==='rejected'))process.exitCode=2;
 }
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1;});
-module.exports={parseArgs,directions,applyDirection,planDirections,creativeCandidates,reserveCandidate,runBatch};
+module.exports={parseArgs,directions,applyDirection,planDirections,creativeCandidates,reserveCandidate,runBatch,verifyCompleted};
