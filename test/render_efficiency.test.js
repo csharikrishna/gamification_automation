@@ -68,3 +68,67 @@ test('native combined validation decodes video/audio and rejects actual black fo
   const truncated=path.join(dir,'broken.mp4');const bytes=fs.readFileSync(valid);fs.writeFileSync(truncated,bytes.subarray(0,Math.floor(bytes.length/2)));
   await assert.rejects(MediaValidator.validateVideoFile(truncated,opts));
 });
+
+test('qualified QUICK release seeds reproduce the original truthful outcomes',async t=>{
+  const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+  const {runMarbleLabRender,parseArgs:renderArgs}=require('../scripts/render-marble-lab');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'release-planning-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  assert.equal(renderArgs([]).profile,'QUICK');
+  for(const [mode,seed,experience,hook,winner,winningScore,losingScore] of [
+    ['multiplication_vs_speed',1027,'arena','unexpected_mechanics','left',197,139],
+    ['last_marble_standing',3006,'arena','direct_prediction','right',1,0],
+    ['comeback_machine',5024,'arena','unexpected_mechanics','left',98,97],
+    ['giant_vs_swarm',2003,'arena','simple_competition','left',623.8,605.7],
+    ['gravity_vs_chaos',4021,'arena','simple_competition','left',37,33],
+    ['multiplication_vs_speed',1031,'factory_run','simple_competition','right',57,55],
+    ['impossible_gate',7011,'arena','simple_competition','left',7,3],
+    ['split_vs_shield',6002,'arena','simple_competition','left',4,2]
+  ]){
+    const p=await runMarbleLabRender({mode,seed,experience,profile:'QUICK',out:dir,dryRun:true,strictQuality:true});
+    assert.equal(p.qualityReport.passed,true);
+    assert.equal(p.conceptSpec.openingHook.style,hook);
+    assert.equal(p.result.winnerId,winner);
+    assert.deepEqual([p.result.winningScore,p.result.losingScore],[winningScore,losingScore]);
+  }
+});
+test('direct release proof requires matched native evidence, alternating pairs and final candidate hash',()=>{
+  const {inspectReport,BASELINE}=require('../scripts/lib/matched-release');
+  const {FIXTURES,median}=require('../scripts/benchmark-marble-render');
+  const {createHash}=require('node:crypto');
+  const hash=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
+  const source={commit:'a'.repeat(40),tree:'b'.repeat(40)},beforeTree='c'.repeat(40),entries=[],byRun=new Map();
+  const report={schemaVersion:1,status:'MATCHED_TIMINGS_PENDING_VISUAL_REVIEW',comparisonScope:'SOURCE_AND_CAPTURE',beforeRevision:BASELINE,beforeTree,
+    afterRevision:source.commit,afterTree:source.tree,environment:{node:'synthetic',ffmpeg:'synthetic'},settings:{profile:'QUICK',fps:60,
+      resolution:'1080x1920',quality:.84,presentation:'cinematic',musicPolicy:'subtle',musicStyle:'auto',baselineCapture:'jpeg',baselineCanvasBackend:'auto',
+      capture:'jpeg',canvasBackend:'auto'},workloads:[]};
+  for(const fixture of FIXTURES){
+    const w={...fixture,runs:[]};
+    for(let i=0;i<6;i++){
+      const variant=['before','after','after','before','before','after'][i],isAfter=variant==='after',events=[{type:'finish'}],trace=[{time:0},{time:1}];
+      const performance={totalMs:100+i,renderMs:90+i,encoder:'h264_nvenc',...(isAfter?{captureSettings:{capture:'jpeg',canvasBackend:'auto',jpegQuality:.84}}:{})};
+      const e={source:{commit:isAfter?source.commit:BASELINE,tree:isAfter?source.tree:beforeTree,dirty:false},mode:fixture.mode,seed:fixture.seed,
+        experience:'arena',conceptSpec:{openingHook:{style:fixture.hook}},qualityReport:{profile:'QUICK',passed:true,issues:[]},presentation:'cinematic',musicPolicy:'subtle',
+        fps:60,frameCount:600,result:{isFinished:true,winnerId:'left',isDraw:false},timeline:{finishVideoTime:9},events,competitionTrace:trace,
+        eventHash:hash(events),browserEventHash:hash(events),traceHash:hash(trace),browserTraceHash:hash(trace),
+        frameTransport:{finished:true,failed:false,acceptedCount:600},performance,
+        validation:{width:1080,height:1920,exactFrameCount:600,fps:60,valid:true,bitstreamVerified:true,hasAudio:true,videoCodec:'h264',audioCodec:'aac',
+          loudnessLufs:-13.5,truePeakDbtp:-3,blackFrameScan:{verified:true,intervals:[]},lowMotionScan:{verified:true,intervals:[]},
+          filePath:'fixture.mp4',sha256:hash([fixture.mode,i])}};
+      const r={variant,wallMs:200+i,totalMs:performance.totalMs,renderMs:performance.renderMs,frames:600,encoder:performance.encoder,performance,sha256:e.validation.sha256};
+      byRun.set(r,e);w.runs.push(r);
+    }
+    w.beforeMs=w.runs.filter(r=>r.variant==='before').map(r=>r.wallMs);
+    w.afterMs=w.runs.filter(r=>r.variant==='after').map(r=>r.wallMs);
+    w.medianBeforeMs=median(w.beforeMs);w.medianAfterMs=median(w.afterMs);w.observedSpeedup=w.medianBeforeMs/w.medianAfterMs;
+    report.workloads.push(w);
+    entries.push({mode:fixture.mode,seed:fixture.seed,experience:'arena',sha256:w.runs[1].sha256});
+  }
+  const verify=()=>inspectReport(report,entries,source,r=>byRun.get(r));
+  assert.equal(verify().length,3);
+  const run=report.workloads[0].runs[1],e=byRun.get(run);
+  e.qualityReport.profile='STANDARD';assert.throws(verify,/mismatched/);e.qualityReport.profile='QUICK';
+  const saved=entries[0].sha256;entries[0].sha256='f'.repeat(64);assert.throws(verify,/reuse/);entries[0].sha256=saved;
+  report.workloads[0].medianBeforeMs++;assert.throws(verify,/timing summary/);report.workloads[0].medianBeforeMs--;
+  run.variant='before';assert.throws(verify,/run order/);run.variant='after';
+  assert.equal(verify().length,3);
+});
