@@ -360,7 +360,10 @@
       this.lastMixStats = {
         policy: options.editorialTimeline?.storyMix === true ? 'story-priority' : 'legacy',
         rawDirectiveCount: rawDirectives.length, selectedDirectiveCount: directives.length,
-        payoffCount: directives.filter(d=>d.cue==='payoff').length
+        payoffCount: directives.filter(d=>d.cue==='payoff').length,
+        ...(options.editorialTimeline?.storyMix===true?{
+          protectedStoryBeats:directives.filter(d=>d.protectedStoryBeat).map(d=>({sourceEventId:d.sourceEventId,time:d.time,cue:d.cue}))
+        }:{})
       };
       const safeDuration = Math.max(0.25, Number(durationSec) || 10);
 
