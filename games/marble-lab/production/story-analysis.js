@@ -13,7 +13,7 @@ function analyzeStory({concept={},events=[],trace,timeline,result}={}){
   const finish=events.find(e=>e?.type==='finish'&&Number.isFinite(e.time));
   if(!finish||finish.time<=0||trace[0]?.time!==0||!trace.at(-1)?.finished||
     Math.abs(trace.at(-1).time-finish.time)>.05)return unavailable('INVALID_BOUNDARY');
-  const ids=trace[0]?.teams?.map(t=>t.id);
+  const ids=Array.isArray(trace[0]?.teams)?trace[0].teams.map(t=>t.id):null;
   if(!ids||ids.length!==2||new Set(ids).size!==2||!ids.includes(result.winnerId))return unavailable('INVALID_TEAMS');
   const toVideo=t=>TimelineExporter.simTimeToVideoTime(timeline,t);
   const end=toVideo(finish.time);
@@ -33,7 +33,8 @@ function analyzeStory({concept={},events=[],trace,timeline,result}={}){
   if(final.a!==result.winningScore||final.b!==result.losingScore)return unavailable('RESULT_MISMATCH');
   let close=0,lateClose=0,lateObserved=0,observed=0,deficit=0,deficitStart=null,recovery=null;
   const progressWindows=new Set();
-  let reversals=0,stableLeader=0,challenger=0,challengerSince=0;
+  let reversals=0,stableLeader=0,challenger=0,challengerSince=0,bestRecovery=0;
+  let deficitAt=null;
   const survival=concept.rules?.winCondition==='last_standing';
   // Piecewise constant time weighting avoids rewarding denser trace sampling.
   // Zero-zero before scoring is not competitive progress.
@@ -49,8 +50,9 @@ function analyzeStory({concept={},events=[],trace,timeline,result}={}){
     if((r.a!==prev.a||r.b!==prev.b)&&!r.finished)progressWindows.add(Math.floor(r.time));
     if(prev.gap<=-.20){
       if(deficitStart===null)deficitStart=prev.time;
-      if(r.time-deficitStart>=.5)deficit=Math.max(deficit,-prev.gap);
+      if(r.time-deficitStart>=.5&&-prev.gap>deficit){deficit=-prev.gap;deficitAt=prev.time;bestRecovery=0;}
     }else deficitStart=null;
+    if(deficitAt!==null&&!r.finished&&r.time>deficitAt)bestRecovery=Math.max(bestRecovery,clamp((r.gap+deficit)/deficit));
     const leader=prev.gap>=.10?1:prev.gap<=-.10?-1:0;
     if(!leader){challenger=0;continue;}
     if(leader!==challenger){challenger=leader;challengerSince=prev.time;}
@@ -85,14 +87,15 @@ function analyzeStory({concept={},events=[],trace,timeline,result}={}){
   // Survival finishes at one versus zero by design; measure actual competing
   // time and population change rather than penalizing its necessary final margin.
   const tension=clamp((closeFraction*.45+lateFraction*.40)*Math.min(1,progressFraction*3)+Math.min(2,reversals)*.075);
-  const comeback=recovery!==null?clamp(deficit/.6):0;
+  const comeback=clamp(deficit/.6)*bestRecovery;
   const progression=clamp(progressFraction*.6+density*.4);
   const score=100*(.18*early+.20*continuity+.10*variety+.22*progression+.25*tension+.05*comeback);
   return {version:1,status:'MEASURED_TRACE',score:round(score),format:survival?'survival':'competitive',
     activeSeconds:round(end),firstBeatSeconds:beats.length?round(beats[0].time):null,longestBeatGapSeconds:round(longestGap),
     distinctBeatTypes:types.size,beatWindows:beats.length,scoreProgressFraction:round(progressFraction),progressWindowSeconds:1,
     competitiveFraction:round(closeFraction),lateCompetitiveFraction:round(lateFraction),sustainedReversals:reversals,
-    winnerSustainedDeficit:round(deficit),recoverySeconds:recovery===null?null:round(recovery),
+    winnerSustainedDeficit:round(deficit),preFinishRecoveryFraction:round(bestRecovery),
+    sustainedRecoverySeconds:recovery===null?null:round(recovery),
     // Bounded evidence: only strongest actual events, never synthetic captions.
     highlights:beats.slice().sort((a,b)=>b.weight-a.weight||a.time-b.time).slice(0,8).sort((a,b)=>a.time-b.time),
     disclaimer:'Deterministic story heuristic, not audience retention or visual certification.'};
