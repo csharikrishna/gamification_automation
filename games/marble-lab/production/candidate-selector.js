@@ -68,7 +68,7 @@ function candidateRecord(seed, plan) {
   const issues = report.issues.map(issue => ({ code: issue.code, severity: issue.severity }));
   // A draw can be intentional in other formats. Competitive winner-reveal
   // episodes require an unambiguous outcome.
-  if (draw) issues.push({ code: 'DRAW', severity: 'warning' });
+  if (draw && !issues.some(issue=>issue.code==='DRAW')) issues.push({ code: 'DRAW', severity: 'warning' });
   const passed = report.passed === true && issues.length === 0;
   return {
     seed,
