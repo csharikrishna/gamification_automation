@@ -196,3 +196,24 @@ test('sensor artwork does not react to a future timestamp',()=>{
   drawSensor(ctx,gate,2.1,false);
   assert.deepEqual(labels,['CLONE','+3']);
 });
+
+test('creative comparison permits only intentional editorial differences and requires genuine cover and audio proof',()=>{
+  const {assertComparable,assertStoryComparable,STORY_FIXTURES,fixtureKey,parseArgs}=require('../scripts/benchmark-marble-render');
+  const before={mode:'multiplication_vs_speed',seed:1027,fps:60,frameCount:600,
+    result:{winnerId:'left'},eventHash:'same',traceHash:'same',performance:{encoder:'h264_nvenc'},
+    timeline:{totalSimSeconds:10,targetOutputSeconds:10,segments:[{simStart:0,simEnd:10,playbackRate:1}],finishVideoTime:9,loopTransition:{enabled:false}},
+    audioDirection:{style:'auto'}};
+  const after={...before,frameCount:675,timeline:{...before.timeline,targetOutputSeconds:11.25,finishVideoTime:10,
+    segments:[{simStart:0,simEnd:5,playbackRate:1},{simStart:5,simEnd:10,playbackRate:.8}],coverPolicy:'live_opening_no_spoiler'},
+    cover:{file:'episode_cover.jpg',frameIndex:27,videoTime:.45,sha256:'a'.repeat(64)},
+    audioDirection:{...before.audioDirection,mix:{policy:'story-priority',rawDirectiveCount:100,selectedDirectiveCount:50,payoffCount:1}}};
+  assert.doesNotThrow(()=>assertStoryComparable(before,after));
+  assert.throws(()=>assertComparable(before,after),/Unmatched/);
+  assert.throws(()=>assertStoryComparable(before,{...after,result:{winnerId:'right'}}),/Unmatched/);
+  assert.throws(()=>assertStoryComparable(before,{...after,timeline:{...after.timeline,unexpected:true}}),/Unmatched/);
+  assert.throws(()=>assertStoryComparable(before,{...after,frameCount:600}),/frame count/);
+  assert.throws(()=>assertStoryComparable(before,{...after,cover:{...after.cover,frameIndex:600,videoTime:10}}),/cover\/audio/);
+  assert.equal(STORY_FIXTURES.length,8);
+  assert.equal(new Set(STORY_FIXTURES.map(fixtureKey)).size,8);
+  assert.throws(()=>parseArgs(['--base','base','--out','out','--comparison','story','--capture','rgba']),/Invalid/);
+});
