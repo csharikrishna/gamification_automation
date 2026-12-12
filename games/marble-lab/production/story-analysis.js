@@ -1,0 +1,99 @@
+'use strict';
+// Editorial evidence, not a model of viewer psychology or retention probability.
+// Compare score trajectories in video time. Nothing here mutates the simulation.
+const {TimelineExporter}=require('../../../core/production/timeline-exporter');
+const clamp=n=>Math.max(0,Math.min(1,n));
+const round=n=>Number(n.toFixed(4));
+const weights=Object.freeze({comeback_trigger:5,barrier_break:4,elimination:3,shield_block:2,
+  multiplication:2,tile_break:3,tile_boost:1,gravity_shift:3,course_stage:3,near_miss:2,gate:1});
+function analyzeStory({concept={},events=[],trace,timeline,result}={}){
+  const unavailable=reason=>({version:1,status:'UNAVAILABLE',reason,score:null});
+  if(!Array.isArray(trace)||trace.length<2||!Array.isArray(events)||!result?.isFinished||
+    !Array.isArray(timeline?.segments)||!timeline.segments.length)return unavailable('MISSING_EVIDENCE');
+  const finish=events.find(e=>e?.type==='finish'&&Number.isFinite(e.time));
+  if(!finish||finish.time<=0||trace[0]?.time!==0||!trace.at(-1)?.finished||
+    Math.abs(trace.at(-1).time-finish.time)>.05)return unavailable('INVALID_BOUNDARY');
+  const ids=trace[0]?.teams?.map(t=>t.id);
+  if(!ids||ids.length!==2||new Set(ids).size!==2||!ids.includes(result.winnerId))return unavailable('INVALID_TEAMS');
+  const toVideo=t=>TimelineExporter.simTimeToVideoTime(timeline,t);
+  const end=toVideo(finish.time);
+  if(!Number.isFinite(end)||end<=0)return unavailable('INVALID_TIMELINE');
+  const winIndex=ids.indexOf(result.winnerId),loseIndex=1-winIndex;
+  const rows=[];
+  for(const r of trace){
+    if(!Number.isFinite(r?.time)||r.time<0||!Array.isArray(r.teams)||r.teams.length!==2||
+      r.teams.some((t,i)=>t.id!==ids[i]||!Number.isFinite(t.score)||t.score<0)||
+      (rows.length&&r.time<=rows.at(-1).simTime))return unavailable('INVALID_TRACE');
+    const a=r.teams[winIndex].score,b=r.teams[loseIndex].score;
+    const t=toVideo(r.time);
+    if(!Number.isFinite(t)||(rows.length&&t<=rows.at(-1).time))return unavailable('INVALID_TIME_MAPPING');
+    rows.push({time:t,simTime:r.time,a,b,gap:(a-b)/Math.max(1,a,b),alive:r.active,finished:!!r.finished});
+  }
+  const final=rows.at(-1);
+  if(final.a!==result.winningScore||final.b!==result.losingScore)return unavailable('RESULT_MISMATCH');
+  let close=0,lateClose=0,lateObserved=0,progress=0,observed=0,deficit=0,deficitStart=null,recovery=null;
+  let reversals=0,stableLeader=0,challenger=0,challengerSince=0;
+  const survival=concept.rules?.winCondition==='last_standing';
+  // Piecewise constant time weighting avoids rewarding denser trace sampling.
+  // Zero-zero before scoring is not competitive progress.
+  for(let i=1;i<rows.length;i++){
+    const prev=rows[i-1],r=rows[i],dt=Math.min(end,r.time)-prev.time;
+    if(dt<=0||prev.finished)continue;
+    observed+=dt;
+    const hasStake=prev.a>0||prev.b>0;
+    const competitive=hasStake&&prev.a>0&&prev.b>0&&Math.abs(prev.gap)<=.25;
+    if(competitive)close+=dt;
+    const lateDt=Math.max(0,Math.min(end,r.time)-Math.max(prev.time,end*.65));
+    lateObserved+=lateDt;if(competitive)lateClose+=lateDt;
+    if(r.a!==prev.a||r.b!==prev.b)progress+=dt;
+    if(prev.gap<=-.20){
+      if(deficitStart===null)deficitStart=prev.time;
+      if(r.time-deficitStart>=.5)deficit=Math.max(deficit,-prev.gap);
+    }else deficitStart=null;
+    if(deficit>0&&recovery===null&&r.gap>=.10&&!r.finished)recovery=r.time;
+    const leader=prev.gap>=.10?1:prev.gap<=-.10?-1:0;
+    if(!leader){challenger=0;continue;}
+    if(leader!==challenger){challenger=leader;challengerSince=prev.time;}
+    if(r.time-challengerSince>=.5&&stableLeader!==leader){
+      if(stableLeader)reversals++;
+      stableLeader=leader;
+    }
+  }
+  // Repeated contacts in one half-second bin are one beat, not dozens of rewards.
+  const bins=new Map(),types=new Set();
+  for(const e of events){
+    if(!e||!Object.hasOwn(weights,e.type)||!Number.isFinite(e.time)||e.time<0||e.time>=finish.time)continue;
+    // Generic gates do not qualify unless they describe a real scoring/mechanical gate.
+    if(e.type==='gate'&&typeof e.data?.gateId!=='string')continue;
+    const time=toVideo(e.time);if(!Number.isFinite(time)||time<0||time>=end)continue;
+    const k=Math.floor(time/.5),w=weights[e.type];
+    types.add(e.type);
+    const old=bins.get(k);
+    if(!old||w>old.weight)bins.set(k,{time,weight:w,type:e.type,eventId:e.id??null});
+  }
+  const beats=[...bins.values()].sort((a,b)=>a.time-b.time);
+  let longestGap=0,last=0;
+  for(const b of beats){longestGap=Math.max(longestGap,b.time-last);last=b.time;}
+  longestGap=Math.max(longestGap,end-last);
+  const closeFraction=observed?close/observed:0,lateFraction=lateObserved?lateClose/lateObserved:0;
+  const progressFraction=observed?progress/observed:0;
+  const early=beats.length?clamp(1-beats[0].time/3):0;
+  const continuity=clamp(1-longestGap/Math.min(5,end));
+  const variety=clamp(types.size/4);
+  const density=clamp(beats.length/Math.max(1,end/1.2));
+  // Survival finishes at one versus zero by design; measure actual competing
+  // time and population change rather than penalizing its necessary final margin.
+  const tension=clamp(closeFraction*.45+lateFraction*.40+Math.min(2,reversals)*.075);
+  const comeback=recovery!==null?clamp(deficit/.6):0;
+  const progression=clamp(progressFraction*.6+density*.4);
+  const score=100*(.18*early+.20*continuity+.10*variety+.22*progression+.25*tension+.05*comeback);
+  return {version:1,status:'MEASURED_TRACE',score:round(score),format:survival?'survival':'competitive',
+    activeSeconds:round(end),firstBeatSeconds:beats.length?round(beats[0].time):null,longestBeatGapSeconds:round(longestGap),
+    distinctBeatTypes:types.size,beatWindows:beats.length,scoreProgressFraction:round(progressFraction),
+    competitiveFraction:round(closeFraction),lateCompetitiveFraction:round(lateFraction),sustainedReversals:reversals,
+    winnerSustainedDeficit:round(deficit),recoverySeconds:recovery===null?null:round(recovery),
+    // Bounded evidence: only strongest actual events, never synthetic captions.
+    highlights:beats.slice().sort((a,b)=>b.weight-a.weight||a.time-b.time).slice(0,8).sort((a,b)=>a.time-b.time),
+    disclaimer:'Deterministic story heuristic, not audience retention or visual certification.'};
+}
+module.exports={analyzeStory};
