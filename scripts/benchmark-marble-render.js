@@ -14,6 +14,8 @@ const FIXTURES=Object.freeze([
 ]);
 const STORY_BASELINE='3f25d7c625b7627808a512c38e9592be2edf46ed';
 const STORY_BASE_TREE='ca8617f24b123d1165f5beab2435a971c0fa4340';
+const SEMANTIC_BASELINE='4400aa02a3303a01af3e407ef4d4026d02daf35a';
+const SEMANTIC_BASE_TREE='8d4fc7745f561d2b24a585b9e2dfd7ba7c494549';
 const STORY_FIXTURES=Object.freeze([...FIXTURES,
   {mode:'giant_vs_swarm',seed:2003,hook:'simple_competition'},
   {mode:'gravity_vs_chaos',seed:4021,hook:'simple_competition'},
@@ -43,9 +45,9 @@ function parseArgs(args){
   }
   if(!opts.base||!opts.out||!Number.isInteger(opts.runs)||opts.runs<1||opts.runs>5||
     !['jpeg','rgba'].includes(opts.capture)||!['auto','software'].includes(opts.canvasBackend)||
-    !['exact','story'].includes(opts.comparison)||
-    (opts.comparison==='story'&&(opts.capture!=='jpeg'||opts.canvasBackend!=='auto'))||
-    (opts.mode&&!(opts.comparison==='story'?STORY_FIXTURES:FIXTURES).some(f=>fixtureKey(f)===opts.mode)))throw Error('Invalid benchmark options');
+    !['exact','story','semantic'].includes(opts.comparison)||
+    (opts.comparison!=='exact'&&(opts.capture!=='jpeg'||opts.canvasBackend!=='auto'))||
+    (opts.mode&&!(opts.comparison!=='exact'?STORY_FIXTURES:FIXTURES).some(f=>fixtureKey(f)===opts.mode)))throw Error('Invalid benchmark options');
   return opts;
 }
 function validateEvidence(e,fixture,source){
@@ -72,9 +74,10 @@ function assertComparable(a,b){
 }
 // Creative A/B deliberately changes timing, but not a single simulation input,
 // outcome or trace. Every other timeline/audio field must remain equal.
-function assertStoryComparable(before,after){
+function assertStoryComparable(before,after,semantic=false){
   const allowed=new Set(['segments','targetOutputSeconds','coverFrameSeconds','coverFrameVideoSeconds',
     'cameraMarkers','audioCues','captionOverlays','finishVideoTime','protectedWindows','coverPolicy','storyMix','loopTransition']);
+  if(semantic)allowed.add('congestionZones');
   const strip=e=>({...e,frameCount:null,timeline:Object.fromEntries(Object.entries(e.timeline||{}).filter(([k])=>!allowed.has(k))),
     audioDirection:Object.fromEntries(Object.entries(e.audioDirection||{}).filter(([k])=>k!=='mix'))});
   assertComparable(strip(before),strip(after));
@@ -94,6 +97,15 @@ function assertStoryComparable(before,after){
     c.frameIndex>=after.frameCount||c.videoTime!==c.frameIndex/after.fps||c.videoTime>=after.timeline.finishVideoTime||
     m?.policy!=='story-priority'||!Number.isInteger(m.rawDirectiveCount)||!Number.isInteger(m.selectedDirectiveCount)||
     m.selectedDirectiveCount>m.rawDirectiveCount||m.payoffCount!==1)throw Error('Missing creative cover/audio proof');
+  if(semantic){
+    const {openingFrames}=require('./lib/opening-cover');
+    const expected=openingFrames(after.fps,after.frameCount,after.timeline.finishVideoTime);
+    if(c.selectionPolicy!=='bounded_opening_composition_v1'||!Array.isArray(c.candidates)||
+      JSON.stringify(c.candidates.map(x=>x.frameIndex))!==JSON.stringify(expected)||
+      c.candidates.some(x=>!Number.isFinite(x.score)||x.score<0||x.score>1)||
+      !c.candidates.some(x=>x.frameIndex===c.frameIndex&&x.score===Math.max(...c.candidates.map(y=>y.score)))||
+      after.timeline.coverFrameVideoSeconds!==c.videoTime)throw Error('Missing bounded opening selection evidence');
+  }
 }
 function median(values){const a=[...values].sort((a,b)=>a-b);return (a[(a.length-1)>>1]+a[a.length>>1])/2;}
 function runOne(root,source,fixture,folder,variant,options){
@@ -124,14 +136,14 @@ function runOne(root,source,fixture,folder,variant,options){
 }
 function benchmark(options){
   const current=path.resolve(__dirname,'..'),base=identity(options.base),after=identity(current);
-  const story=options.comparison==='story';
-  if(story&&(base.commit!==STORY_BASELINE||base.tree!==STORY_BASE_TREE))throw Error('Story comparison requires qualified PR #10 main');
+  const semantic=options.comparison==='semantic',story=options.comparison==='story'||semantic;
+  if(story&&(base.commit!==(semantic?SEMANTIC_BASELINE:STORY_BASELINE)||base.tree!==(semantic?SEMANTIC_BASE_TREE:STORY_BASE_TREE)))throw Error('Creative comparison requires qualified immediate baseline');
   const captureOnly=base.tree===after.tree;
   if(captureOnly&&options.capture==='jpeg'&&options.canvasBackend==='auto')throw Error('Identical source and capture settings; no comparison to perform');
   if(fs.existsSync(options.out))throw Error('Benchmark output must be new');
   fs.mkdirSync(options.out,{recursive:true});
   const report={schemaVersion:1,beforeRevision:base.commit,afterRevision:after.commit,beforeTree:base.tree,afterTree:after.tree,
-    comparisonScope:story?'STORY_EDITORIAL':captureOnly?'CAPTURE_ONLY':'SOURCE_AND_CAPTURE',
+    comparisonScope:semantic?'SEMANTIC_EDITORIAL':story?'STORY_EDITORIAL':captureOnly?'CAPTURE_ONLY':'SOURCE_AND_CAPTURE',
     environment:{platform:process.platform,release:os.release(),node:process.version,cpu:os.cpus()[0]?.model,logicalCpus:os.cpus().length,
       totalRam:os.totalmem(),ffmpeg:execFileSync('ffmpeg',['-version'],{encoding:'utf8'}).split('\n')[0]},
     settings:{profile:'QUICK',fps:60,resolution:'1080x1920',quality:.84,presentation:'cinematic',musicPolicy:'subtle',musicStyle:'auto',
@@ -150,7 +162,7 @@ function benchmark(options){
           const folder=path.join(options.out,fixtureKey(fixture),String(i+1)+'-'+variant);
           const result=runOne(variant==='before'?options.base:current,variant==='before'?base:after,fixture,folder,variant,options);
           if(references[variant])assertComparable(references[variant],result.e);else references[variant]=result.e;
-          if(references.before&&references.after)(story?assertStoryComparable:assertComparable)(references.before,references.after);
+          if(references.before&&references.after)(story?assertStoryComparable:assertComparable)(references.before,references.after,semantic);
           workload.runs.push(result.record);save();
         }
       }
@@ -169,4 +181,4 @@ function benchmark(options){
   }catch(error){report.error=String(error.message);save();throw error;}
 }
 if(require.main===module){try{benchmark(parseArgs(process.argv.slice(2)));}catch(e){console.error(e.message);process.exitCode=1;}}
-module.exports={parseArgs,assertComparable,assertStoryComparable,validateEvidence,median,benchmark,FIXTURES,STORY_FIXTURES,STORY_BASELINE,STORY_BASE_TREE,fixtureKey};
+module.exports={parseArgs,assertComparable,assertStoryComparable,validateEvidence,median,benchmark,FIXTURES,STORY_FIXTURES,STORY_BASELINE,STORY_BASE_TREE,SEMANTIC_BASELINE,SEMANTIC_BASE_TREE,fixtureKey};
