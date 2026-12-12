@@ -3,7 +3,7 @@
 // an unmatched duration, outcome, encoder, or one convenient timing sample.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {spawnSync,execFileSync}=require('node:child_process');
-const {sha256}=require('./lib/marble-release-evidence');
+const {sha256,portableName}=require('./lib/marble-release-evidence');
 const {createHash}=require('node:crypto');
 const hashJSON=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const {assessMotion}=require('../core/production/creative-motion-review');
@@ -47,7 +47,7 @@ function validateEvidence(e,fixture,source){
     !Array.isArray(e.events)||!Array.isArray(e.competitionTrace)||hashJSON(e.events)!==e.eventHash||hashJSON(e.competitionTrace)!==e.traceHash||
     !e.eventHash||e.eventHash!==e.browserEventHash||!e.traceHash||e.traceHash!==e.browserTraceHash||
     !e.frameTransport?.finished||e.frameTransport.failed||e.frameTransport.acceptedCount!==e.frameCount||
-    !Number.isFinite(e.performance?.totalMs)||e.performance.totalMs<=0||!e.performance.encoder)
+    !Number.isFinite(e.performance?.totalMs)||e.performance.totalMs<=0||!Number.isFinite(e.performance.renderMs)||e.performance.renderMs<=0||!['h264_nvenc','libx264'].includes(e.performance.encoder)||!portableName(v.filePath)||!v.filePath.endsWith('.mp4'))
     throw Error('Benchmark evidence not strict or mismatched: '+fixture.mode);
   if(assessMotion(e).status!=='PASS_MOTION_SCREEN')throw Error('Benchmark video held for creative motion review');
 }
@@ -61,7 +61,7 @@ function median(values){const a=[...values].sort((a,b)=>a-b);return (a[(a.length
 function runOne(root,source,fixture,folder,variant,options){
   fs.mkdirSync(folder,{recursive:true});
   const args=['scripts/render-marble-lab.js','--mode',fixture.mode,'--seed',String(fixture.seed),'--profile','QUICK','--experience','arena',
-    '--hook-style',fixture.hook,'--fps','60','--quality','0.84','--presentation','cinematic','--music','subtle','--music-style','auto','--strict-quality','--out',folder];
+    '--fps','60','--quality','0.84','--presentation','cinematic','--music','subtle','--music-style','auto','--strict-quality','--out',folder];
   if(variant==='after')args.push('--capture',options.capture,'--canvas-backend',options.canvasBackend);
   const log=path.join(folder,'native.log'),fd=fs.openSync(log,'wx');
   let r;const start=performance.now();
@@ -76,22 +76,25 @@ function runOne(root,source,fixture,folder,variant,options){
   validateEvidence(e,fixture,source);
   const video=path.join(folder,path.basename(e.validation.filePath));
   if(sha256(video)!==e.validation.sha256)throw Error('Benchmark media checksum mismatch');
-  if(variant==='after'&&(e.performance.captureSettings?.capture!==options.capture||e.performance.captureSettings?.canvasBackend!==options.canvasBackend))
-    throw Error('Capture settings mismatch');
+  const capture=e.performance.captureSettings;
+  if(variant==='after'&&(!capture||capture.capture!==options.capture||capture.canvasBackend!==options.canvasBackend||capture.jpegQuality!==(options.capture==='jpeg'?.84:null)))throw Error('Capture settings mismatch');
+  if(variant==='before'&&capture&&(capture.capture!=='jpeg'||capture.canvasBackend!=='auto'||capture.jpegQuality!==.84))throw Error('Baseline capture settings mismatch');
   return {e,record:{variant,wallMs,totalMs:e.performance.totalMs,renderMs:e.performance.renderMs,frames:e.frameCount,encoder:e.performance.encoder,
     performance:e.performance,video:path.relative(options.out,video).replaceAll(path.sep,'/'),sha256:e.validation.sha256,
     evidence:path.relative(options.out,evidencePath).replaceAll(path.sep,'/'),evidenceSha256:sha256(evidencePath),log:path.relative(options.out,log).replaceAll(path.sep,'/'),logSha256:sha256(log)}};
 }
 function benchmark(options){
   const current=path.resolve(__dirname,'..'),base=identity(options.base),after=identity(current);
-  if(base.commit===after.commit)throw Error('Use distinct baseline and candidate checkouts');
+  const captureOnly=base.tree===after.tree;
+  if(captureOnly&&options.capture==='jpeg'&&options.canvasBackend==='auto')throw Error('Identical source and capture settings; no comparison to perform');
   if(fs.existsSync(options.out))throw Error('Benchmark output must be new');
   fs.mkdirSync(options.out,{recursive:true});
-  const report={schemaVersion:1,beforeRevision:base.commit,afterRevision:after.commit,
+  const report={schemaVersion:1,beforeRevision:base.commit,afterRevision:after.commit,beforeTree:base.tree,afterTree:after.tree,
+    comparisonScope:captureOnly?'CAPTURE_ONLY':'SOURCE_AND_CAPTURE',
     environment:{platform:process.platform,release:os.release(),node:process.version,cpu:os.cpus()[0]?.model,logicalCpus:os.cpus().length,
       totalRam:os.totalmem(),ffmpeg:execFileSync('ffmpeg',['-version'],{encoding:'utf8'}).split('\n')[0]},
     settings:{profile:'QUICK',fps:60,resolution:'1080x1920',quality:.84,presentation:'cinematic',musicPolicy:'subtle',musicStyle:'auto',
-      processPolicy:'cold per render; alternate AB/BA; optional resource sampling disabled',capture:options.capture,canvasBackend:options.canvasBackend},
+      processPolicy:'cold per render; alternate AB/BA; optional resource sampling disabled',baselineCapture:'jpeg',baselineCanvasBackend:'auto',capture:options.capture,canvasBackend:options.canvasBackend},
     status:'INCOMPLETE',workloads:[]};
   const file=path.join(options.out,'matched-benchmark.json');
   const save=()=>fs.writeFileSync(file,JSON.stringify(report,null,2)+'\n');
