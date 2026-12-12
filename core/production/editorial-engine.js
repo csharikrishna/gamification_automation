@@ -178,9 +178,11 @@
       const deadZones = [...(Array.isArray(narrativePlan.deadZones) ? narrativePlan.deadZones : []), ...congestionZones];
 
       const climaxWindow = this._findClimaxWindow(sortedEvents, beats, totalSimSeconds, opts);
-      let segments = this._buildSegments(totalSimSeconds, beats, deadZones, climaxWindow, opts);
+      const storyPacing = conceptSpec.rules?.arenaRevision === 4 && opts.storyPacing !== false;
+      const protectedWindows = storyPacing ? this._storyWindows(sortedEvents, totalSimSeconds) : [];
+      let segments = this._buildSegments(totalSimSeconds, beats, deadZones, climaxWindow, opts, protectedWindows);
 
-      if (opts.fitTargetDuration && requestedTargetOutput > 0) {
+      if (opts.fitTargetDuration && requestedTargetOutput > 0 && !protectedWindows.length) {
         segments = this._scaleSegmentsToTarget(segments, requestedTargetOutput);
       }
 
@@ -211,6 +213,7 @@
         coverFrameSeconds,
         coverFrameVideoSeconds,
         segments,
+        ...(protectedWindows.length ? { protectedWindows } : {}),
         ...(congestionZones.length ? { congestionZones } : {}),
         cameraMarkers,
         audioCues,
@@ -264,7 +267,29 @@
       return { start: roundTime(start), end: roundTime(end) };
     }
 
-    _buildSegments(totalSimSeconds, beats, deadZones, climaxWindow, opts) {
+    _storyWindows(events, totalSimSeconds) {
+      const weights = { comeback_trigger: 5, barrier_break: 4, tile_break: 3, gravity_shift: 3, course_stage: 2, shield_block: 2, multiplication: 2, elimination: 2, near_miss: 2, gate: 1 };
+      const finish = events.find(e => e.type === 'finish');
+      const end = Math.min(totalSimSeconds, finish?.time ?? totalSimSeconds);
+      const candidates = events.filter(e => weights[e.type] && e.time >= 0 && e.time < end);
+      if (!candidates.length) return [];
+      const first = candidates[0];
+      const highlight = candidates.filter(e => e.time >= 1.5 && e.time < end - 1.5)
+        .sort((a,b) => weights[b.type] - weights[a.type] || (b.intensity || 0) - (a.intensity || 0) || a.time - b.time)[0];
+      const windows = [{start: 0, end: Math.min(end, 1), rate: 1, reason: 'opening'}];
+      const add = (event, before, after, rate, reason) => {
+        if (!event) return;
+        const start = roundTime(Math.max(0, event.time - before));
+        const stop = roundTime(Math.min(end, event.time + after));
+        if (stop > start) windows.push({start, end: stop, rate, reason, sourceEventId: event.id ?? null});
+      };
+      add(first, .3, .45, 1, 'first_mechanical_payoff');
+      add(highlight, .25, .4, .85, 'mechanical_highlight');
+      if (finish) windows.push({start: roundTime(Math.max(0,end-.5)), end: totalSimSeconds, rate: 1, reason: 'result'});
+      return windows;
+    }
+
+    _buildSegments(totalSimSeconds, beats, deadZones, climaxWindow, opts, protectedWindows = []) {
       const points = new Set([0, totalSimSeconds]);
 
       for (const b of beats) {
@@ -280,6 +305,10 @@
         points.add(climaxWindow.end);
       }
 
+      for (const w of protectedWindows) {
+        points.add(roundTime(w.start));
+        points.add(roundTime(w.end));
+      }
       const sortedPoints = Array.from(points).sort((a, b) => a - b);
       const deduped = [];
       for (const p of sortedPoints) {
@@ -313,6 +342,10 @@
         } else if (dz) {
           const rec = Number.isFinite(dz.recommendedSpeed) ? dz.recommendedSpeed : opts.deadZoneSpeed;
           playbackRate = clamp(rec, 1.15, 3.5);
+        }
+
+        for (const w of protectedWindows) {
+          if (mid >= w.start && mid < w.end) playbackRate = Math.min(playbackRate, w.rate);
         }
 
         rawSegments.push({
