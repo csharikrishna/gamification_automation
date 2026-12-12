@@ -30,7 +30,8 @@ function readBounded(req,maxBytes){
     });
   });
 }
-function createFrameTransport(stream,expectedCount){
+function createFrameTransport(stream,expectedCount,{rawFrameBytes=null}={}){
+  if(rawFrameBytes!==null&&(!Number.isSafeInteger(rawFrameBytes)||rawFrameBytes<4||rawFrameBytes>MAX_FRAME_BYTES||rawFrameBytes%4!==0))throw new Error('Invalid RGBA frame size');
   if(!Number.isInteger(expectedCount)||expectedCount<1)throw new Error('Invalid expected frame count');
   let count=0,busy=false,finished=false,failed=false;
   let bytes=0,maxFrameBytes=0,readMs=0,encoderWriteMs=0;
@@ -43,9 +44,10 @@ function createFrameTransport(stream,expectedCount){
       busy=true;
       try{
         const readAt=performance.now();
-        const buffer=await readBounded(req,MAX_FRAME_BYTES);
+        const buffer=await readBounded(req,rawFrameBytes??MAX_FRAME_BYTES);
         readMs+=performance.now()-readAt;
-        validateJpeg(buffer);
+        if(rawFrameBytes===null)validateJpeg(buffer);
+        else if(buffer.length!==rawFrameBytes)throw new Error('Incomplete RGBA frame');
         if(failed)throw new Error('Transport already failed');
         const writeAt=performance.now();
         await new Promise((resolve,reject)=>stream.write(buffer,error=>error?reject(error):resolve()));
