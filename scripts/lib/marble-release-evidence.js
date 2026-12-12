@@ -123,12 +123,18 @@ function validateReleaseEvidence(root, entries, source) {
   need(vulnerabilities && severities.every(key=>Number.isInteger(vulnerabilities[key]) && vulnerabilities[key]>=0) &&
     vulnerabilities.total===severities.reduce((sum,key)=>sum+vulnerabilities[key],0) &&
     vulnerabilities.high===0 && vulnerabilities.critical===0,'dependency audit reports high/critical or invalid metadata');
-  validateBaseline(root,entries,source,V5_REVISION,'v5','flagship-comparisons.json','baseline-comparison.json');
-  validateBaseline(root,entries,source,V61_REVISION,'v61','recent-comparisons.json','recent-baseline-comparison.json');
+  const matched=fs.existsSync(path.join(root,'benchmarks','matched-release.json'));
+  let flagshipComparisons;
+  if(matched)flagshipComparisons=require('./matched-release').validateMatchedRelease(root,entries,source);
+  else{
+    validateBaseline(root,entries,source,V5_REVISION,'v5','flagship-comparisons.json','baseline-comparison.json');
+    validateBaseline(root,entries,source,V61_REVISION,'v61','recent-comparisons.json','recent-baseline-comparison.json');
+    flagshipComparisons=FLAGSHIPS.length*2;
+  }
   const required = ['component-audit.json', 'component-classification.md', 'runtime-coverage.md', 'studio-chromium.md', 'creative-review.md', 'engineering-report.md', 'pr.diff'];
   for (const name of required) artifact(root, 'code_review', name);
   validateCreativeReview(json(root, 'code_review', 'creative-rubric.json'), entries, source);
   // These reports still need independent semantic review. Presence is not proof.
-  return { status: 'EVIDENCE_PRESENT_PENDING_INDEPENDENT_REVIEW', nativeChecks: CHECKS.length, flagshipComparisons: FLAGSHIPS.length*2, manualReviewRequired: true };
+  return { status: 'EVIDENCE_PRESENT_PENDING_INDEPENDENT_REVIEW', nativeChecks: CHECKS.length, flagshipComparisons, comparisonContract:matched?'DIRECT_PR9_MATCHED':'LEGACY_V5_V61', manualReviewRequired: true };
 }
 module.exports = { CHECKS, FLAGSHIPS, V5_REVISION, V61_REVISION, CREATIVE_RUBRIC, validateCreativeReview, validateReleaseEvidence, sha256, portableName };
