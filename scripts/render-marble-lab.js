@@ -292,6 +292,7 @@ async function runMarbleLabRender(options = {}) {
   const sampler=require('../core/production/resource-profiler').startResourceSampler();
 
   try {
+    sampler.mark('encoder_and_browser_setup');
     ffmpegProc = spawn('ffmpeg', [
       '-y',
       ...(opts.capture==='rgba'?['-f','rawvideo','-pixel_format','rgba','-video_size',OUTPUT_WIDTH+'x'+OUTPUT_HEIGHT,'-framerate',String(fps)]:
@@ -342,6 +343,7 @@ async function runMarbleLabRender(options = {}) {
       !!window.MarbleLabRenderer && !!window.TimelineExporter?.videoTimeToSimTime);
     if (!ready) throw new Error('Browser production dependencies missing: check games:sync');
 
+    sampler.mark('frame_generation');
     const browserReadyAt=performance.now();
     const browserProof = await page.evaluate(async (cfg, tl, frameCount, outFps, jpegQual, renderTheme, outW, outH, tickEps, presentation,capture,canvasBackend) => {
       const canvas = document.createElement('canvas');
@@ -460,6 +462,7 @@ async function runMarbleLabRender(options = {}) {
     }, adapterConfig, timeline, totalOutputFrames, fps, opts.quality, opts.theme, OUTPUT_WIDTH, OUTPUT_HEIGHT, REPLAY_TICK_EPSILON, opts.presentation || 'cinematic',opts.capture,opts.canvasBackend);
 
     prepared.assertHealthy();
+    sampler.mark('encoder_drain');
     const browserFinishedAt=performance.now();
     await ffmpegClosed;
     const encodedAt=performance.now();
@@ -482,6 +485,7 @@ async function runMarbleLabRender(options = {}) {
       throw new Error('Production material rendering proof missing or fallback detected');
     }
 
+    sampler.mark('audio_and_mux');
     if (!opts.noAudio) {
       console.log(`[6/6] Synthesizing synchronized audio & muxing MP4...`);
       await synthesizeAudio(events, narrativePlan, timeline, frameDuration, tempWavPath, opts.music || 'subtle',musicStyle,opts.seed);
@@ -492,6 +496,7 @@ async function runMarbleLabRender(options = {}) {
       fs.copyFileSync(tempVideoMp4, atomicFinalPath);
     }
 
+    sampler.mark('media_validation');
     const muxedAt=performance.now();
     const validation = await MediaValidator.validateVideoFile(atomicFinalPath, {
       resolution: `${OUTPUT_WIDTH}x${OUTPUT_HEIGHT}`,
