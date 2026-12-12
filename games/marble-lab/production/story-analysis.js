@@ -26,7 +26,7 @@ const PROMISES=Object.freeze({
   one_life_challenge:['elimination']
 });
 function analyzeStory({concept={},events=[],trace,timeline,result}={}){
-  const unavailable=reason=>({version:2,status:'UNAVAILABLE',reason,score:null});
+  const unavailable=reason=>({version:3,status:'UNAVAILABLE',reason,score:null});
   if(!Array.isArray(trace)||trace.length<2||!Array.isArray(events)||!result?.isFinished||
     !Array.isArray(timeline?.segments)||!timeline.segments.length)return unavailable('MISSING_EVIDENCE');
   const finish=events.find(e=>e?.type==='finish'&&Number.isFinite(e.time));
@@ -113,11 +113,18 @@ function analyzeStory({concept={},events=[],trace,timeline,result}={}){
   if(concept.rules?.courseLayout==='factory_run')promised.push('course_stage');
   const fulfilled=promised.filter(type=>demonstrated.has(type));
   const premise=promised.length?fulfilled.length/promised.length:variety;
-  const score=100*(.15*early+.15*continuity+.10*variety+.20*progression+.25*tension+.05*comeback+.10*premise);
-  return {version:2,status:'MEASURED_TRACE',score:round(score),format:survival?'survival':'competitive',
+  // A sustained recovery can be an interesting arc even if the scores are
+  // far apart early. Use the stronger of two evidence-backed trajectories,
+  // not a bonus for a named mode or an invented reversal.
+  const contestArc=(5*tension+comeback)/6;
+  const recoveryArc=(.70*comeback+.30*tension)*Math.min(1,progressFraction*2)*premise;
+  const arc=Math.max(contestArc,recoveryArc);
+  const score=100*(.15*early+.15*continuity+.10*variety+.20*progression+.30*arc+.10*premise);
+  return {version:3,status:'MEASURED_TRACE',score:round(score),format:survival?'survival':'competitive',
     activeSeconds:round(end),firstBeatSeconds:beats.length?round(beats[0].time):null,longestBeatGapSeconds:round(longestGap),
     promisedMechanics:promised,demonstratedMechanics:fulfilled,premiseFulfillment:round(premise),
     distinctBeatTypes:types.size,beatWindows:beats.length,scoreProgressFraction:round(progressFraction),progressWindowSeconds:1,
+    arcType:recoveryArc>contestArc?'sustained_recovery':'competitive_contest',contestArc:round(contestArc),recoveryArc:round(recoveryArc),
     competitiveFraction:round(closeFraction),lateCompetitiveFraction:round(lateFraction),sustainedReversals:reversals,
     winnerSustainedDeficit:round(deficit),preFinishRecoveryFraction:round(bestRecovery),
     sustainedRecoverySeconds:recovery===null?null:round(recovery),
