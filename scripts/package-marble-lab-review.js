@@ -90,7 +90,16 @@ function readSample(evidencePath) {
   requireCondition(fs.existsSync(videoPath) && fs.lstatSync(videoPath).isFile(), 'Missing or non-regular video file: ' + videoPath);
   const hash = sha256(videoPath);
   requireCondition(hash === e.validation.sha256.toLowerCase(), 'Video checksum mismatch: ' + e.mode);
-  return { evidence: e, videoPath, hash };
+  let coverSource=null;
+  if(e.timeline.coverPolicy==='live_opening_no_spoiler'){
+    const c=e.cover;
+    requireCondition(c&&portableName(c.file)&&c.file.endsWith('_cover.jpg')&&
+      Number.isInteger(c.frameIndex)&&c.frameIndex>=0&&c.frameIndex<e.frameCount&&
+      c.videoTime===c.frameIndex/e.fps&&c.videoTime<e.timeline.finishVideoTime,'Missing or invalid opening cover');
+    coverSource=path.join(path.dirname(evidencePath),c.file);
+    requireCondition(fs.lstatSync(coverSource).isFile()&&sha256(coverSource)===c.sha256,'Opening cover checksum mismatch');
+  }
+  return { evidence: e, videoPath, hash, coverSource };
 }
 
 function copyValidatedFile(srcPath, destPath) {
@@ -213,12 +222,19 @@ function packageReview(destination, evidencePaths, options = {}) {
       fs.mkdirSync(path.join(staged, folder), { recursive: true });
     }
     const json = (file, value) => fs.writeFileSync(path.join(staged, file), JSON.stringify(value, null, 2) + '\n');
-    ordered.forEach(({ evidence: e, videoPath, hash }, i) => {
+    ordered.forEach(({ evidence: e, videoPath, hash, coverSource }, i) => {
       const name = String(i + 1).padStart(2, '0') + '_' + e.mode + (e.conceptSpec.rules?.courseLayout ? '_'+e.conceptSpec.rules.courseLayout : '');
       const video = 'videos/' + name + '.mp4';
       const p = e.renderer.production;
       fs.copyFileSync(videoPath, path.join(staged, video));
       requireCondition(sha256(path.join(staged,video))===hash,'Video changed while packaging');
+      let cover=null;
+      if(coverSource){
+        const file='individual_contact_sheets/'+name+'_cover.jpg';
+        fs.copyFileSync(coverSource,path.join(staged,file),fs.constants.COPYFILE_EXCL);
+        requireCondition(sha256(path.join(staged,file))===e.cover.sha256,'Cover changed while packaging');
+        cover={...e.cover,file};
+      }
       json('evidence/' + name + '.json', e);
       json('configs/' + name + '.json', e.normalizedConfig);
       json('timelines/' + name + '.json', e.timeline);
@@ -269,6 +285,7 @@ function packageReview(destination, evidencePaths, options = {}) {
         blackIntervals: e.validation.blackFrameScan?.intervals?.length ?? null,
         lowMotionScan: e.validation.lowMotionScan || null,
         performance: e.performance || null,
+        ...(cover?{cover}:{}),
         evidence: 'evidence/' + name + '.json'
       });
     });
