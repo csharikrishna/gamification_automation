@@ -183,7 +183,9 @@ async function runBatch(o,deps={}){
       const completeMemory=()=>{
         const row=memory.byJob(jobKey);
         if(!row||row.id!==job.ideaId||row.payload.seed!==job.seed)throw new Error('Missing durable creative claim');
-        if(row.status==='qualified')memory.transition(row.id,'qualified','completed',{video:job.video,sha256:job.sha256,qualification:row.result},row.score);
+        if(row.status==='qualified'){
+          if(!memory.transition(row.id,'qualified','completed',{video:job.video,sha256:job.sha256,qualification:row.result},row.score))throw new Error('Could not complete durable creative claim');
+        }
         else if(row.status!=='completed')throw new Error('Unexpected creative claim state');
       };
       const holdMotion=(evidence)=>{
@@ -191,8 +193,9 @@ async function runBatch(o,deps={}){
         job.motionReview=review;
         if(review.status!=='HOLD_FOR_CREATIVE_REVIEW')return false;
         const claim=memory.byJob(jobKey);
-        if(!claim||!['qualified','rejected'].includes(claim.status))throw new Error('Cannot hold unclaimed or completed creative record');
-        if(claim.status==='qualified'&&!memory.transition(claim.id,'qualified','rejected',{reason:'motion review',review,qualification:claim.result},claim.score))throw new Error('Could not record creative hold');
+        if(!claim||claim.id!==job.ideaId||hashJSON(claim.payload)!==hashJSON(evidence.conceptSpec)||claim.status!=='qualified')throw new Error('Cannot hold unclaimed or completed creative record');
+        const artifact={directory:job.directory,video:job.video,evidence:job.evidence,sha256:job.sha256};
+        if(!memory.transition(claim.id,'qualified','rejected',{reason:'motion review',review,artifact,qualification:claim.result},claim.score))throw new Error('Could not record creative hold');
         job.status='rejected';job.error=review.reasons.join(', ');delete job.kit;save(file,state);return true;
       };
       if(job.status==='completed'){
@@ -220,8 +223,14 @@ async function runBatch(o,deps={}){
       if(o.planOnly||job.status==='rejected')continue;
       if(!Number.isInteger(job.seed)||job.seed<job.firstSeed||job.seed>=job.firstSeed+o.candidates)throw new Error('Invalid qualified seed');
       const claim=memory.byJob(jobKey);
-      if(claim?.id===job.ideaId&&claim.status==='rejected'&&claim.result?.reason==='motion review'){
-        job.motionReview=claim.result.review;job.status='rejected';job.error='Motion review hold';delete job.kit;save(file,state);continue;
+      if(claim&&claim.id===job.ideaId&&claim.status==='rejected'&&claim.result?.reason==='motion review'){
+        const a=claim.result.artifact;
+        if(!a||typeof a.directory!=='string'||!new RegExp('^'+prefix+'-attempt-[1-9][0-9]*$').test(a.directory))throw new Error('Missing held artifact identity');
+        const candidate={...job,...a};
+        verifyCompleted(o.out,candidate,source);
+        const evidence=JSON.parse(fs.readFileSync(path.join(o.out,a.directory,a.evidence),'utf8'));
+        if(hashJSON(claim.payload)!==hashJSON(evidence.conceptSpec)||assessMotion(evidence).status!=='HOLD_FOR_CREATIVE_REVIEW')throw new Error('Held artifact proof mismatch');
+        Object.assign(job,a,{motionReview:claim.result.review,status:'rejected',error:'Motion review hold'});delete job.kit;save(file,state);continue;
       }
       if(!claim||claim.id!==job.ideaId||claim.payload.seed!==job.seed||claim.payload.openingHook?.style!==job.hook||claim.payload.mode!==mode||!['qualified','completed'].includes(claim.status))throw new Error('Missing durable creative claim');
       // Recover a complete orphaned render if the process stopped before the final manifest write.
