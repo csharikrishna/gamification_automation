@@ -41,7 +41,7 @@ function parseArgs(argv = process.argv.slice(2)) {
     mode: 'multiplication_vs_speed',
     seed: 1337,
     out: path.resolve('output/marble-lab'),
-    profile: 'STANDARD',
+    profile: 'QUICK',
     theme: 'dark_arcade',
     fps: DEFAULT_FPS,
     quality: DEFAULT_JPEG_QUALITY,
@@ -209,6 +209,7 @@ async function runMarbleLabRender(options = {}) {
   fs.mkdirSync(opts.out, { recursive: true });
 
   const identity = opts.dryRun ? null : sourceIdentity(path.resolve(__dirname, '..'));
+  if(identity?.dirty)throw new Error('Production render requires a clean source revision');
   const ConceptGenerator = loadConceptGenerator();
   const MarbleLabAdapter = loadMarbleLabAdapter();
   const NarrativeDirector = loadNarrativeDirector();
@@ -431,7 +432,7 @@ async function runMarbleLabRender(options = {}) {
         measuredAt=performance.now();
         if(pendingUpload)await pendingUpload;
         work.backpressureMs+=performance.now()-measuredAt;
-        pendingUpload=fetch('/frame',{method:'POST',headers:{'X-Frame-Index':String(f)},body}).then(response=>{
+        pendingUpload=fetch('/frame',{method:'POST',headers:{'X-Frame-Index':String(f)},body,signal:AbortSignal.timeout(60000)}).then(response=>{
           if(!response.ok)throw new Error('Frame upload failed: '+response.status);
         });
         if((f+1)%stride===0||f+1===frameCount){
@@ -445,7 +446,7 @@ async function runMarbleLabRender(options = {}) {
       const drainStarted=performance.now();
       if (pendingUpload) await pendingUpload;
       work.finalUploadMs=performance.now()-drainStarted;
-      const finishResponse = await fetch('/finish', { method: 'POST', body: '{}' });
+      const finishResponse = await fetch('/finish', { method: 'POST', body: '{}', signal:AbortSignal.timeout(60000) });
       if (!finishResponse.ok) throw new Error('Finish upload failed');
       const digestJSON = async value => {
         const bytes = new TextEncoder().encode(JSON.stringify(value));
@@ -528,7 +529,7 @@ async function runMarbleLabRender(options = {}) {
         encoderDrainMs:encodedAt-browserFinishedAt,postEncodeAudioMuxMs:muxedAt-encodedAt,validationAndEvidenceMs:completedAt-muxedAt},
       browserWork:browserProof.work,transportWork:transport.metrics(),browserJsHeapUsedBytes:browserMetrics?.JSHeapUsedSize??null,browserJsHeapTotalBytes:browserMetrics?.JSHeapTotalSize??null,
       nodeResourceUsage:process.resourceUsage(),resourceProfile,
-      frames:totalOutputFrames,framesPerSecond:totalOutputFrames/Math.max(0.001,(performance.now()-renderStarted)/1000),
+      frames:totalOutputFrames,framesPerSecond:totalOutputFrames/Math.max(0.001,(completedAt-renderStarted)/1000),
       nodeRssBytes:process.memoryUsage().rss, nodeHeapUsedBytes:process.memoryUsage().heapUsed,
       captureSettings:{capture:opts.capture,canvasBackend:opts.canvasBackend,jpegQuality:opts.capture==='jpeg'?opts.quality:null},
       encoder:useNvenc?'h264_nvenc':'libx264', scope:'Browser JS heap snapshot excludes GPU/native buffers; Node RSS/end heap and cumulative process resourceUsage are not system peak; draw timings measure JS submission; stages overlap encoder work'};
