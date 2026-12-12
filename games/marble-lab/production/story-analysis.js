@@ -6,8 +6,27 @@ const clamp=n=>Math.max(0,Math.min(1,n));
 const round=n=>Number(n.toFixed(4));
 const weights=Object.freeze({comeback_trigger:5,barrier_break:4,elimination:3,shield_block:2,
   multiplication:2,tile_break:3,tile_boost:1,gravity_shift:3,course_stage:3,near_miss:2,gate:1});
+// A routine lap is already represented in the score trace. Do not reward
+// the same event again as mechanical novelty or an editorial turning point.
+function eventWeight(e, mode) {
+  if (e.type !== 'gate') return weights[e.type] || 0;
+  const gate=e.data?.gateId;
+  if (typeof gate !== 'string') return 0;
+  if (gate.startsWith('narrow_gate_') && Number.isFinite(e.data?.newWidth)) return 3;
+  return mode==='impossible_gate'&&gate==='finish_gate'?3:0;
+}
+const PROMISES=Object.freeze({
+  multiplication_vs_speed:['multiplication','tile_boost'],
+  giant_vs_swarm:['barrier_break'],
+  gravity_vs_chaos:['gravity_shift'],
+  comeback_machine:['comeback_trigger','multiplication'],
+  last_marble_standing:['elimination'],
+  split_vs_shield:['multiplication','shield_block'],
+  impossible_gate:['narrow_gate','finish_gate'],
+  one_life_challenge:['elimination']
+});
 function analyzeStory({concept={},events=[],trace,timeline,result}={}){
-  const unavailable=reason=>({version:1,status:'UNAVAILABLE',reason,score:null});
+  const unavailable=reason=>({version:2,status:'UNAVAILABLE',reason,score:null});
   if(!Array.isArray(trace)||trace.length<2||!Array.isArray(events)||!result?.isFinished||
     !Array.isArray(timeline?.segments)||!timeline.segments.length)return unavailable('MISSING_EVIDENCE');
   const finish=events.find(e=>e?.type==='finish'&&Number.isFinite(e.time));
@@ -32,7 +51,7 @@ function analyzeStory({concept={},events=[],trace,timeline,result}={}){
   const final=rows.at(-1);
   if(final.a!==result.winningScore||final.b!==result.losingScore)return unavailable('RESULT_MISMATCH');
   let close=0,lateClose=0,lateObserved=0,observed=0,deficit=0,deficitStart=null,recovery=null;
-  const progressWindows=new Set();
+  const progressWindows=new Set(), progressTimes=[];
   let reversals=0,stableLeader=0,challenger=0,challengerSince=0,bestRecovery=0;
   let deficitAt=null;
   const survival=concept.rules?.winCondition==='last_standing';
@@ -47,7 +66,7 @@ function analyzeStory({concept={},events=[],trace,timeline,result}={}){
     if(competitive)close+=dt;
     const lateDt=Math.max(0,Math.min(end,r.time)-Math.max(prev.time,end*.65));
     lateObserved+=lateDt;if(competitive)lateClose+=lateDt;
-    if((r.a!==prev.a||r.b!==prev.b)&&!r.finished)progressWindows.add(Math.floor(r.time));
+    if((r.a!==prev.a||r.b!==prev.b)&&!r.finished){progressWindows.add(Math.floor(r.time));progressTimes.push(r.time);}
     if(prev.gap<=-.20){
       if(deficitStart===null)deficitStart=prev.time;
       if(r.time-deficitStart>=.5&&-prev.gap>deficit){deficit=-prev.gap;deficitAt=prev.time;bestRecovery=0;}
@@ -63,20 +82,21 @@ function analyzeStory({concept={},events=[],trace,timeline,result}={}){
     }
   }
   // Repeated contacts in one half-second bin are one beat, not dozens of rewards.
-  const bins=new Map(),types=new Set();
+  const bins=new Map(),types=new Set(), demonstrated=new Set();
   for(const e of events){
-    if(!e||!Object.hasOwn(weights,e.type)||!Number.isFinite(e.time)||e.time<0||e.time>=finish.time)continue;
-    // Generic gates do not qualify unless they describe a real scoring/mechanical gate.
-    if(e.type==='gate'&&typeof e.data?.gateId!=='string')continue;
+    if(!e||!Number.isFinite(e.time)||e.time<0||e.time>=finish.time)continue;
+    const w=eventWeight(e,concept.mode);
+    if(!w)continue;
     const time=toVideo(e.time);if(!Number.isFinite(time)||time<0||time>=end)continue;
-    const k=Math.floor(time/.5),w=weights[e.type];
+    const k=Math.floor(time/.5);
     types.add(e.type);
+    demonstrated.add(e.type==='gate'?(e.data.gateId==='finish_gate'?'finish_gate':'narrow_gate'):e.type);
     const old=bins.get(k);
     if(!old||w>old.weight)bins.set(k,{time,weight:w,type:e.type,eventId:e.id??null});
   }
   const beats=[...bins.values()].sort((a,b)=>a.time-b.time);
   let longestGap=0,last=0;
-  for(const b of beats){longestGap=Math.max(longestGap,b.time-last);last=b.time;}
+  for(const time of progressTimes.concat(beats.map(b=>b.time)).sort((a,b)=>a-b)){longestGap=Math.max(longestGap,time-last);last=time;}
   longestGap=Math.max(longestGap,end-last);
   const closeFraction=observed?close/observed:0,lateFraction=lateObserved?lateClose/lateObserved:0;
   const progressFraction=clamp(progressWindows.size/Math.max(1,Math.ceil(end)));
@@ -89,9 +109,14 @@ function analyzeStory({concept={},events=[],trace,timeline,result}={}){
   const tension=clamp((closeFraction*.45+lateFraction*.40)*Math.min(1,progressFraction*3)+Math.min(2,reversals)*.075);
   const comeback=clamp(deficit/.6)*bestRecovery;
   const progression=clamp(progressFraction*.6+density*.4);
-  const score=100*(.18*early+.20*continuity+.10*variety+.22*progression+.25*tension+.05*comeback);
-  return {version:1,status:'MEASURED_TRACE',score:round(score),format:survival?'survival':'competitive',
+  const promised=[...(PROMISES[concept.mode]||[])];
+  if(concept.rules?.courseLayout==='factory_run')promised.push('course_stage');
+  const fulfilled=promised.filter(type=>demonstrated.has(type));
+  const premise=promised.length?fulfilled.length/promised.length:variety;
+  const score=100*(.15*early+.15*continuity+.10*variety+.20*progression+.25*tension+.05*comeback+.10*premise);
+  return {version:2,status:'MEASURED_TRACE',score:round(score),format:survival?'survival':'competitive',
     activeSeconds:round(end),firstBeatSeconds:beats.length?round(beats[0].time):null,longestBeatGapSeconds:round(longestGap),
+    promisedMechanics:promised,demonstratedMechanics:fulfilled,premiseFulfillment:round(premise),
     distinctBeatTypes:types.size,beatWindows:beats.length,scoreProgressFraction:round(progressFraction),progressWindowSeconds:1,
     competitiveFraction:round(closeFraction),lateCompetitiveFraction:round(lateFraction),sustainedReversals:reversals,
     winnerSustainedDeficit:round(deficit),preFinishRecoveryFraction:round(bestRecovery),
