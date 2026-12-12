@@ -48,3 +48,23 @@ test('combined loudness parser preserves measured values and missing data',()=>{
     {loudnessLufs:-14.5,truePeakDbtp:-4.5,loudnessStatus:'MEASURED'});
   assert.equal(MediaValidator.parseLoudness('no summary').loudnessStatus,'NOT_MEASURED');
 });
+
+test('native combined validation decodes video/audio and rejects actual black footage',async t=>{
+  const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{spawnSync}=require('node:child_process');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'combined-media-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const create=(file,source)=>{
+    const run=spawnSync('ffmpeg',['-nostdin','-v','error','-y','-f','lavfi','-i',source,'-f','lavfi','-i','sine=frequency=440:sample_rate=48000',
+      '-t','1','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac',file],{encoding:'utf8',timeout:30000});
+    assert.equal(run.status,0,run.stderr);
+  };
+  const valid=path.join(dir,'valid.mp4');create(valid,'testsrc2=size=320x240:rate=30');
+  const opts={minSizeBytes:1,resolution:'320x240',fps:30,videoCodec:'h264',requireAudio:true,audioCodec:'aac',
+    requireLoudness:true,requireTruePeak:true,rejectBlackFrames:true,scanLowMotion:true,minFrames:30,targetDuration:1};
+  const proof=await MediaValidator.validateVideoFile(valid,opts);
+  assert.equal(proof.validationPass,'combined_av');assert.equal(proof.exactFrameCount,30);
+  assert.equal(proof.bitstreamVerified,true);assert.equal(proof.blackFrameScan.intervals.length,0);
+  const black=path.join(dir,'black.mp4');create(black,'color=c=black:s=320x240:r=30');
+  await assert.rejects(MediaValidator.validateVideoFile(black,opts),/black frames/i);
+  const truncated=path.join(dir,'broken.mp4');const bytes=fs.readFileSync(valid);fs.writeFileSync(truncated,bytes.subarray(0,Math.floor(bytes.length/2)));
+  await assert.rejects(MediaValidator.validateVideoFile(truncated,opts));
+});
