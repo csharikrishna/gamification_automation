@@ -52,7 +52,9 @@ function parseArgs(argv = process.argv.slice(2)) {
     experience: 'arena',
     presentation: 'cinematic',
     music: 'subtle',
-    musicStyle: 'auto'
+    musicStyle: 'auto',
+    capture:'jpeg',
+    canvasBackend:'auto'
   };
 
   for (let i = 0; i < argv.length; i++) {
@@ -73,6 +75,8 @@ function parseArgs(argv = process.argv.slice(2)) {
     else if (a === '--music' && argv[i + 1]) opts.music = argv[++i];
     else if (a === '--music-style' && argv[i + 1]) opts.musicStyle = argv[++i];
     else if (a === '--hook-style' && argv[i + 1]) opts.hookStyle = argv[++i];
+    else if (a === '--capture' && argv[i + 1]) opts.capture = argv[++i];
+    else if (a === '--canvas-backend' && argv[i + 1]) opts.canvasBackend = argv[++i];
     else throw new Error('Unknown option or missing value: '+a);
   }
 
@@ -196,6 +200,7 @@ async function runMarbleLabRender(options = {}) {
   if (!['off','subtle','full'].includes(opts.music || 'subtle')) throw new Error('Unknown music policy');
   const musicStyle=selectMusicStyle(opts.musicStyle||'auto',opts.experience==='factory_run'?'factory_run':opts.mode,opts.seed);
   const audioDirection={style:opts.noAudio||opts.music==='off'?'off':musicStyle,seed:opts.seed,source:'original_procedural',musicPolicy:opts.noAudio?'off':opts.music||'subtle'};
+  if(!['jpeg','rgba'].includes(opts.capture)||!['auto','software'].includes(opts.canvasBackend))throw new Error('Unknown capture or Canvas backend');
   if (![2, 3, 4].includes(opts.arenaRevision)) throw new Error('Unknown arena revision');
   if (![30, 60].includes(opts.fps)) throw new Error('fps must be 30 or 60');
   if (!Number.isInteger(opts.seed) || opts.seed < 0 || opts.seed > 0xffffffff) throw new Error('seed must be an unsigned 32-bit integer');
@@ -228,7 +233,7 @@ async function runMarbleLabRender(options = {}) {
     enableLoopTransition: false
   });
 
-  const baseName = `${conceptSpec.id || opts.mode}_seed${opts.seed}_${conceptSpec.openingHook.style}${opts.presentation === 'classic' ? '_classic' : '_cinematic'}_music_${opts.music || 'subtle'}${musicStyle==='classic'?'':'_'+musicStyle}`;
+  const baseName = `${conceptSpec.id || opts.mode}_seed${opts.seed}_${conceptSpec.openingHook.style}${opts.presentation === 'classic' ? '_classic' : '_cinematic'}_music_${opts.music || 'subtle'}${musicStyle==='classic'?'':'_'+musicStyle}${opts.capture==='jpeg'&&opts.canvasBackend==='auto'?'':'_'+opts.capture+'_'+opts.canvasBackend}`;
   const timelinePath = path.join(opts.out, `${baseName}_timeline.json`);
   TimelineExporter.exportToFile(timeline, timelinePath);
   const outputDuration = TimelineExporter.getOutputDuration(timeline);
@@ -289,11 +294,12 @@ async function runMarbleLabRender(options = {}) {
   try {
     ffmpegProc = spawn('ffmpeg', [
       '-y',
-      '-f', 'image2pipe',
-      '-vcodec', 'mjpeg',
-      '-r', String(fps),
+      ...(opts.capture==='rgba'?['-f','rawvideo','-pixel_format','rgba','-video_size',OUTPUT_WIDTH+'x'+OUTPUT_HEIGHT,'-framerate',String(fps)]:
+        ['-f','image2pipe','-vcodec','mjpeg','-r',String(fps)]),
       '-i', 'pipe:0',
-      '-vf', 'scale=in_range=pc:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709:flags=bicubic+accurate_rnd+full_chroma_int,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709',
+      '-vf', (opts.capture==='rgba'?'scale=in_range=pc:out_range=tv:out_color_matrix=bt709':
+        'scale=in_range=pc:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709')+
+        ':flags=bicubic+accurate_rnd+full_chroma_int,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709',
       '-pix_fmt', 'yuv420p',
       '-colorspace', 'bt709',
       '-color_primaries', 'bt709',
@@ -319,7 +325,7 @@ async function runMarbleLabRender(options = {}) {
     ffmpegClosed.catch(() => {});
 
     const rootDir = path.resolve(__dirname, '..');
-    const transport = createFrameTransport(ffmpegProc.stdin,totalOutputFrames);
+    const transport = createFrameTransport(ffmpegProc.stdin,totalOutputFrames,{rawFrameBytes:opts.capture==='rgba'?OUTPUT_WIDTH*OUTPUT_HEIGHT*4:null});
     const srv = await startStaticServer(rootDir,
       (req,res)=>transport.frame(req,res),
       (req,res)=>transport.finish(req,res));
@@ -337,14 +343,15 @@ async function runMarbleLabRender(options = {}) {
     if (!ready) throw new Error('Browser production dependencies missing: check games:sync');
 
     const browserReadyAt=performance.now();
-    const browserProof = await page.evaluate(async (cfg, tl, frameCount, outFps, jpegQual, renderTheme, outW, outH, tickEps, presentation) => {
+    const browserProof = await page.evaluate(async (cfg, tl, frameCount, outFps, jpegQual, renderTheme, outW, outH, tickEps, presentation,capture,canvasBackend) => {
       const canvas = document.createElement('canvas');
       canvas.width = outW;
       canvas.height = outH;
-      const ctx = canvas.getContext('2d', { alpha: false });
-      const checkCanvas = document.createElement('canvas');
-      checkCanvas.width=32; checkCanvas.height=56;
-      const checkCtx=checkCanvas.getContext('2d',{willReadFrequently:true});
+      const ctx = canvas.getContext('2d', { alpha: false,...(canvasBackend==='software'?{willReadFrequently:true}:{}) });
+      if(!ctx)throw new Error('Canvas context unavailable');
+      const checkCanvas = capture==='jpeg'?document.createElement('canvas'):null;
+      if(checkCanvas){checkCanvas.width=32;checkCanvas.height=56;}
+      const checkCtx=checkCanvas?.getContext('2d',{willReadFrequently:true});
       // The video canvas is off-DOM: no compositor/layout work for a hidden preview.
 
       const gameCfg = Object.assign({}, cfg, { theme: renderTheme });
@@ -365,7 +372,8 @@ async function runMarbleLabRender(options = {}) {
       const baseDt = 1 / outFps;
       let ticks = 0;
       let pendingUpload = null;
-      const work={simulationMs:0,drawMs:0,blankCheckMs:0,jpegMs:0,backpressureMs:0,jpegBytes:0,maxJpegBytes:0};
+      const work={simulationMs:0,drawMs:0,blankCheckMs:0,jpegMs:0,readbackMs:0,backpressureMs:0,jpegBytes:0,maxJpegBytes:0,frameBytes:0,maxFrameBytes:0};
+      const windows=[];let previous={...work};const stride=Math.max(60,Math.ceil(frameCount/240));
       for (let f = 0; f < frameCount; f++) {
         const videoTime = f * baseDt;
         // Sample only physics ticks already reached at this presentation time.
@@ -393,21 +401,42 @@ async function runMarbleLabRender(options = {}) {
         });
 
         work.drawMs+=performance.now()-measuredAt;measuredAt=performance.now();
-        checkCtx.drawImage(canvas,0,0,32,56);
-        const pixels=checkCtx.getImageData(0,0,32,56).data;
-        let lit=0;
-        for(let i=0;i<pixels.length;i+=4)if(Math.max(pixels[i],pixels[i+1],pixels[i+2])>16)lit++;
-        if(lit<32*56*0.02)throw new Error('Blank canvas frame '+f);
-        work.blankCheckMs+=performance.now()-measuredAt;measuredAt=performance.now();
-        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', jpegQual));
-        if (!blob) throw new Error('Canvas frame encoding failed');
-        work.jpegMs+=performance.now()-measuredAt;work.jpegBytes+=blob.size;work.maxJpegBytes=Math.max(work.maxJpegBytes,blob.size);
+        let body,size;
+        if(capture==='rgba'){
+          // One full readback; inspect those exact pixels before sending them.
+          // Same 2% lit threshold, but full-resolution instead of a reduced proxy.
+          const pixels=ctx.getImageData(0,0,outW,outH).data;
+          work.readbackMs+=performance.now()-measuredAt;measuredAt=performance.now();
+          const threshold=Math.ceil(outW*outH*.02);let lit=0;
+          for(let i=0;i<pixels.length&&lit<threshold;i+=4)
+            if(pixels[i]>16||pixels[i+1]>16||pixels[i+2]>16)lit++;
+          if(lit<threshold)throw new Error('Blank RGBA canvas frame '+f);
+          work.blankCheckMs+=performance.now()-measuredAt;
+          body=pixels;size=pixels.byteLength;
+        }else{
+          checkCtx.drawImage(canvas,0,0,32,56);
+          const pixels=checkCtx.getImageData(0,0,32,56).data;
+          let lit=0;
+          for(let i=0;i<pixels.length;i+=4)if(Math.max(pixels[i],pixels[i+1],pixels[i+2])>16)lit++;
+          if(lit<32*56*0.02)throw new Error('Blank canvas frame '+f);
+          work.blankCheckMs+=performance.now()-measuredAt;measuredAt=performance.now();
+          const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',jpegQual));
+          if(!blob||blob.type!=='image/jpeg')throw new Error('Canvas JPEG encoding failed');
+          work.jpegMs+=performance.now()-measuredAt;work.jpegBytes+=blob.size;work.maxJpegBytes=Math.max(work.maxJpegBytes,blob.size);
+          body=blob;size=blob.size;
+        }
+        work.frameBytes+=size;work.maxFrameBytes=Math.max(work.maxFrameBytes,size);
         measuredAt=performance.now();
-        if (pendingUpload) await pendingUpload;
+        if(pendingUpload)await pendingUpload;
         work.backpressureMs+=performance.now()-measuredAt;
-        pendingUpload = fetch('/frame', { method: 'POST', headers: {'X-Frame-Index':String(f)}, body: blob }).then(response => {
-          if (!response.ok) throw new Error('Frame upload failed: ' + response.status);
+        pendingUpload=fetch('/frame',{method:'POST',headers:{'X-Frame-Index':String(f)},body}).then(response=>{
+          if(!response.ok)throw new Error('Frame upload failed: '+response.status);
         });
+        if((f+1)%stride===0||f+1===frameCount){
+          const delta={};for(const key of ['simulationMs','drawMs','blankCheckMs','jpegMs','readbackMs','backpressureMs','frameBytes'])delta[key]=work[key]-previous[key];
+          windows.push({throughFrame:f+1,videoSeconds:(f+1)/outFps,wallMs:performance.now(),...delta});
+          previous={...work};
+        }
         pendingUpload.catch(()=>{});
       }
 
@@ -420,7 +449,7 @@ async function runMarbleLabRender(options = {}) {
         return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
       };
       return {
-        work:{...work,typography:window.HUDRenderer?.typographyStats?.(ctx)||null},
+        work:{...work,capture,canvasBackend,canvasAttributes:ctx.getContextAttributes?.()||null,windows,typography:window.HUDRenderer?.typographyStats?.(ctx)||null},
         result: game.getResult(),
         renderer: (typeof game.getRenderDiagnostics === 'function' ? game.getRenderDiagnostics() : null) || game.renderer?.getStats?.() || null,
         cameraDiagnostics: game.renderer?.cameraDirector?.getDiagnostics?.() || null,
@@ -428,7 +457,7 @@ async function runMarbleLabRender(options = {}) {
         eventHash: await digestJSON(game.getEvents()),
         traceHash: await digestJSON(game.engine.getCompetitionTrace?.() || [])
       };
-    }, adapterConfig, timeline, totalOutputFrames, fps, opts.quality, opts.theme, OUTPUT_WIDTH, OUTPUT_HEIGHT, REPLAY_TICK_EPSILON, opts.presentation || 'cinematic');
+    }, adapterConfig, timeline, totalOutputFrames, fps, opts.quality, opts.theme, OUTPUT_WIDTH, OUTPUT_HEIGHT, REPLAY_TICK_EPSILON, opts.presentation || 'cinematic',opts.capture,opts.canvasBackend);
 
     prepared.assertHealthy();
     const browserFinishedAt=performance.now();
@@ -438,6 +467,7 @@ async function runMarbleLabRender(options = {}) {
     // Free the full-size browser canvas before audio synthesis/validation.
     await page.close();page=null;
     const frameTransport=transport.stats();
+    if(transport.metrics().bytes!==browserProof.work.frameBytes)throw new Error('Browser/encoder byte count mismatch');
     if(frameTransport.failed||!frameTransport.finished||frameTransport.acceptedCount!==totalOutputFrames)throw new Error('Frame transport mismatch');
     const expectedHash = createHash('sha256').update(JSON.stringify(events)).digest('hex');
     if (browserProof.eventHash !== expectedHash || JSON.stringify(browserProof.result) !== JSON.stringify(result)) {
@@ -493,6 +523,7 @@ async function runMarbleLabRender(options = {}) {
       nodeResourceUsage:process.resourceUsage(),resourceProfile,
       frames:totalOutputFrames,framesPerSecond:totalOutputFrames/Math.max(0.001,(performance.now()-renderStarted)/1000),
       nodeRssBytes:process.memoryUsage().rss, nodeHeapUsedBytes:process.memoryUsage().heapUsed,
+      captureSettings:{capture:opts.capture,canvasBackend:opts.canvasBackend,jpegQuality:opts.capture==='jpeg'?opts.quality:null},
       encoder:useNvenc?'h264_nvenc':'libx264', scope:'Browser JS heap snapshot excludes GPU/native buffers; Node RSS/end heap and cumulative process resourceUsage are not system peak; draw timings measure JS submission; stages overlap encoder work'};
     const evidence = buildRenderEvidence({ identity, conceptSpec, adapterConfig, normalizedConfig, events, result, timeline, competitionTrace,
       qualityReport, validation, browserProof, fps, frameCount: totalOutputFrames, theme: opts.theme,
