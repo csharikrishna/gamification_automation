@@ -108,11 +108,18 @@
       if(last&&Math.abs(last.end-a.time)<1e-6)last.end=b.time;
       else spans.push({start:a.time,end:b.time});
     }
-    const protectedEvents=events.filter(e=>Number.isFinite(e.time)&&e.type!=='bounce').map(e=>e.time).sort((a,b)=>a-b);
+    // Narrative labels are not physical progress. Keep actual crossings,
+    // near misses, destruction and power changes at readable speed; ordinary
+    // contact noise and tension notifications must not fragment every stall.
+    const protectedTypes=new Set(['gate','near_miss','finish','tile_boost','tile_break','barrier_break',
+      'multiplication','shield_block','elimination','gravity_shift','comeback_trigger','course_stage','lead']);
+    const protectedEvents=events.filter(e=>Number.isFinite(e.time)&&
+      (protectedTypes.has(e.type)||(e.type==='tile_impact'&&(e.intensity||0)>=.85)))
+      .map(e=>e.time).sort((a,b)=>a-b);
     const finish=events.find(e=>e.type==='finish'&&Number.isFinite(e.time));
     const result=[];
     function add(start,end){
-      if(end-start>=.4)result.push({startTime:roundTime(start),endTime:roundTime(end),recommendedSpeed:1.4,reason:'TRACE_CONFIRMED_CONGESTION'});
+      if(end-start>=.4)result.push({startTime:roundTime(start),endTime:roundTime(end),recommendedSpeed:1.7,reason:'TRACE_CONFIRMED_CONGESTION'});
     }
     for(const span of spans){
       let cursor=span.start;
