@@ -48,3 +48,27 @@ Use the eight fixed qualified configurations for matching, three alternating pai
 
 Critically review actual encoded footage at mobile size: first frame and thumbnail, subject size, camera visibility including interpolated event bounds, fortress destruction, clone and shield cause/effect, comeback unlock, gravity distinction, stage differentiation, gate motion, final survivor/result and sound. Improve actual mode-specific art and music if comparison justifies it. The current changes do not amount to a full art/music redesign. Verify the new sound telemetry and all sidecars on the actual clean revision. Use the existing strict packager with --matched-benchmark-dir output/pr13-matched --release-review, archive and verify. Do not merge until actual native and creative acceptance. Real audience data is needed to calibrate the heuristic; existing analytics should be used after manual publication, not a fabricated feedback loop.
 
+
+## Second-pass integration and evidence audit
+
+- Fixed cross-mode JSON output (literal escaped newline), require V4 for all-mode discovery, reject completed-output reuse and distinguish low-ranked qualified candidates from failures. Draw rejection is recorded once.
+- Shared composition validator recomputes the weighted score from every bounded component and enforces deterministic tie-breaking; renderer and semantic benchmark both reject inconsistent evidence. Decode explicitly maps the first video stream.
+- Local batch verifies the opening image's SHA-256, selection proof and timeline timestamp on initial completion, recovery and resume. Publish index retains the actual cover file; posting kit uses encoded video time (not simulation time) and includes source commit, mode, experience, seed, hook and story/cover policy. JSON index retains creative identity for future manual analytics correlation. Native fixture tests cover tamper rejection, index and timestamp behavior; no publication.
+- Ran the exact opening-cover.js blob b4703b1ba2bb83f1664234b04575fb3269b10f46 locally with Node/FFmpeg: two independent selections per each of eight archived clips, all 16 validated, both selections identical on all eight. No newly rendered PR13 video.
+- 20/20 focused story regressions passed in isolated JS with mocked dependencies. The discovery CLI wrapper produced ten parseable JSON reports with a mocked planner/filesystem, and the posting kit used the actual 0.95s video timestamp rather than the 0.65s simulated timestamp in the isolated fixture.
+- Executed the actual committed concept, simulation, narrative, timeline and quality logic from 18 fetched modules on all eight qualified seeds. All eight passed strict preflight and reproduced the archived winner scores (197–139, 1–0, 98–97, 623.8–605.7, 37–33, 57–55, 7–3, 4–2).
+- Ran 108 real headless candidate simulations (seeds 1337–1348 per configuration, QUICK/60fps/natural hooks) using the same fetched modules and candidate selection. 54 qualified. Every workload had a qualified candidate; no need to weaken strict criteria. Gate and factory have low qualification yield. The following table is observed for this fixed sample, not a population pass-rate guarantee.
+
+| Workload | Passed /12 | Recommended seed | Heuristic score |
+|---|---:|---:|---:|
+| Multiplication | 11 | 1343 | 88.34 |
+| Giant | 5 | 1341 | 79.48 |
+| Gravity | 9 | 1342 | 78.15 |
+| Survival | 6 | 1344 | 82.97 |
+| Comeback | 8 | 1348 | 85.96 |
+| Impossible Gate | 1 | 1340 | 59.75 |
+| Split vs Shield | 4 | 1340 | 77.98 |
+| One Life | 7 | 1338 | 69.76 |
+| Factory | 3 | 1338 | 84.51 |
+
+This execution preceded the draw-issue deduplication; qualification decisions and valid candidate rankings are unaffected by that change. Treat sparse gate qualification as a reason for larger bounded seed discovery and actual footage inspection. Do not relax the qualification rules or change physics. A later native run is still required for actual filesystem, SQLite batch/resume, Chromium, complete audio/video and release packaging. Git DNS resolution in the assistant container remains unavailable. No verified real audience data.
