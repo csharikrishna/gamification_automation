@@ -31,7 +31,8 @@ function analyzeStory({concept={},events=[],trace,timeline,result}={}){
   }
   const final=rows.at(-1);
   if(final.a!==result.winningScore||final.b!==result.losingScore)return unavailable('RESULT_MISMATCH');
-  let close=0,lateClose=0,lateObserved=0,progress=0,observed=0,deficit=0,deficitStart=null,recovery=null;
+  let close=0,lateClose=0,lateObserved=0,observed=0,deficit=0,deficitStart=null,recovery=null;
+  const progressWindows=new Set();
   let reversals=0,stableLeader=0,challenger=0,challengerSince=0;
   const survival=concept.rules?.winCondition==='last_standing';
   // Piecewise constant time weighting avoids rewarding denser trace sampling.
@@ -45,18 +46,18 @@ function analyzeStory({concept={},events=[],trace,timeline,result}={}){
     if(competitive)close+=dt;
     const lateDt=Math.max(0,Math.min(end,r.time)-Math.max(prev.time,end*.65));
     lateObserved+=lateDt;if(competitive)lateClose+=lateDt;
-    if(r.a!==prev.a||r.b!==prev.b)progress+=dt;
+    if((r.a!==prev.a||r.b!==prev.b)&&!r.finished)progressWindows.add(Math.floor(r.time));
     if(prev.gap<=-.20){
       if(deficitStart===null)deficitStart=prev.time;
       if(r.time-deficitStart>=.5)deficit=Math.max(deficit,-prev.gap);
     }else deficitStart=null;
-    if(deficit>0&&recovery===null&&r.gap>=.10&&!r.finished)recovery=r.time;
     const leader=prev.gap>=.10?1:prev.gap<=-.10?-1:0;
     if(!leader){challenger=0;continue;}
     if(leader!==challenger){challenger=leader;challengerSince=prev.time;}
     if(r.time-challengerSince>=.5&&stableLeader!==leader){
       if(stableLeader)reversals++;
       stableLeader=leader;
+      if(leader===1&&deficit>0&&recovery===null&&!r.finished)recovery=r.time;
     }
   }
   // Repeated contacts in one half-second bin are one beat, not dozens of rewards.
@@ -76,20 +77,20 @@ function analyzeStory({concept={},events=[],trace,timeline,result}={}){
   for(const b of beats){longestGap=Math.max(longestGap,b.time-last);last=b.time;}
   longestGap=Math.max(longestGap,end-last);
   const closeFraction=observed?close/observed:0,lateFraction=lateObserved?lateClose/lateObserved:0;
-  const progressFraction=observed?progress/observed:0;
+  const progressFraction=clamp(progressWindows.size/Math.max(1,Math.ceil(end)));
   const early=beats.length?clamp(1-beats[0].time/3):0;
   const continuity=clamp(1-longestGap/Math.min(5,end));
   const variety=clamp(types.size/4);
   const density=clamp(beats.length/Math.max(1,end/1.2));
   // Survival finishes at one versus zero by design; measure actual competing
   // time and population change rather than penalizing its necessary final margin.
-  const tension=clamp(closeFraction*.45+lateFraction*.40+Math.min(2,reversals)*.075);
+  const tension=clamp((closeFraction*.45+lateFraction*.40)*Math.min(1,progressFraction*3)+Math.min(2,reversals)*.075);
   const comeback=recovery!==null?clamp(deficit/.6):0;
   const progression=clamp(progressFraction*.6+density*.4);
   const score=100*(.18*early+.20*continuity+.10*variety+.22*progression+.25*tension+.05*comeback);
   return {version:1,status:'MEASURED_TRACE',score:round(score),format:survival?'survival':'competitive',
     activeSeconds:round(end),firstBeatSeconds:beats.length?round(beats[0].time):null,longestBeatGapSeconds:round(longestGap),
-    distinctBeatTypes:types.size,beatWindows:beats.length,scoreProgressFraction:round(progressFraction),
+    distinctBeatTypes:types.size,beatWindows:beats.length,scoreProgressFraction:round(progressFraction),progressWindowSeconds:1,
     competitiveFraction:round(closeFraction),lateCompetitiveFraction:round(lateFraction),sustainedReversals:reversals,
     winnerSustainedDeficit:round(deficit),recoverySeconds:recovery===null?null:round(recovery),
     // Bounded evidence: only strongest actual events, never synthetic captions.
