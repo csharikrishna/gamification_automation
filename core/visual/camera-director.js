@@ -701,19 +701,19 @@
     // Only the sparse survival climax or intense climax moments can push in slightly.
     // Every surviving ball (and a local margin) remains visible.
     if (!opening && state.winCondition === 'last_standing' && !state.isFinished && bounds && balls.length <= 8 && state.simTime > 3) {
-      const margin = 112;
+      const margin = state.arenaRevision === 4 ? 84 : 112;
       const focusFit = Math.min(v.width / (bounds.right - bounds.left + margin * 2),
         v.height / (bounds.bottom - bounds.top + margin * 2));
       const strength = clamp((9 - balls.length) / 8, 0, 1);
-      scale = Math.max(scale, Math.min(focusFit, fit * (1 + (state.arenaRevision === 4 ? .36 : .18) * strength)));
+      scale = Math.max(scale, Math.min(focusFit, fit * (1 + (state.arenaRevision === 4 ? .65 : .18) * strength)));
       focus = scale > fit + 0.001;
     } else if (!opening && climaxReason && bounds && !state.isFinished) {
       const margin = 96;
       const focusFit = Math.min(v.width / (bounds.right - bounds.left + margin * 2),
         v.height / (bounds.bottom - bounds.top + margin * 2));
       // Reserve the stronger push-in for real mechanical turning points; all active balls must fit.
-      const maxPush = reason === 'comeback_emphasis' ? 1.16 :
-        reason === 'multiplication_emphasis' ? 1.12 : 1.10;
+      const maxPush = reason === 'comeback_emphasis' ? 1.25 :
+        reason === 'multiplication_emphasis' ? 1.19 : 1.16;
       scale = Math.max(scale, Math.min(focusFit, fit * maxPush));
       focus = scale > fit + 0.001;
     }
