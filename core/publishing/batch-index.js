@@ -139,7 +139,9 @@ function exportPublishingEntries(dir,name,entries){
     entries:entries.map(e=>({order:e.order,id:e.id,suggestedPostAt:e.suggestedPostAt||null,files:e.files,drive:e.drive,
       youtube:e.kit.youtube,instagram:e.kit.instagram,teams:e.kit.teams,series:e.kit.series,watchScore:e.kit.watchScore,
       realPeople:e.kit.realPeople,durationSeconds:e.kit.durationSeconds,result:e.kit.result,hook:e.kit.hook,
-      attention:e.kit.attention,publishing:e.kit.publishing,metadataSource:e.kit.metadataSource,audio:e.kit.audio}))},null,2));
+      attention:e.kit.attention,publishing:e.kit.publishing,metadataSource:e.kit.metadataSource,audio:e.kit.audio,
+      ...(e.kit.creativeIdentity?{creativeIdentity:e.kit.creativeIdentity}:{}),
+      ...(e.kit.cover?{cover:e.kit.cover,coverFrameSeconds:e.kit.coverFrameSeconds}:{})}))},null,2));
   return {csv,json};
 }
 
