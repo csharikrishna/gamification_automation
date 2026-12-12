@@ -201,7 +201,7 @@
         : this._selectCoverFrameSeconds(sortedEvents, beats, totalSimSeconds);
       const coverFrameVideoSeconds = roundTime(computeVideoTimeFromSegments(segments, coverFrameSeconds));
 
-      const cameraMarkers = this._buildCameraMarkers(sortedEvents, beats, segments, conceptSpec.rules?.arenaRevision===4 && opts.storyCamera!==false);
+      const cameraMarkers = this._buildCameraMarkers(sortedEvents, beats, segments, conceptSpec.rules?.arenaRevision===4 && opts.storyCamera!==false, protectedWindows);
       const audioCues = this._buildAudioCues(sortedEvents, segments, opts);
       const finishEvent = sortedEvents.find(e => e.type === 'finish');
       const finishVideoTime = finishEvent ? computeVideoTimeFromSegments(segments, finishEvent.time) : null;
@@ -482,12 +482,13 @@
       return roundTime(clamp(bestTime, 0, totalSimSeconds));
     }
 
-    _buildCameraMarkers(events, beats, segments, storyCamera=false) {
+    _buildCameraMarkers(events, beats, segments, storyCamera=false, protectedWindows=[]) {
       const markers = [];
       let lastMarkerVideoTime = -1;
       const priorities={finish:100,comeback_trigger:90,barrier_break:80,tile_break:70,gravity_shift:65,
         elimination:60,course_stage:55,near_miss:50,shield_block:45,multiplication:40,lead:35,gate:15};
       const finish=events.find(e=>e.type==='finish');
+      const highlightIds=new Set(protectedWindows.filter(w=>w.reason==='mechanical_highlight'&&w.sourceEventId!=null).map(w=>w.sourceEventId));
       // The result and actual high-value activations win over nearby routine
       // gates. Preserve chronological output and original playback mapping.
       for (const ev of events) {
@@ -501,7 +502,8 @@
           (ev.type === 'multiplication' && (ev.intensity || 0) >= 0.6) ||
           (ev.type === 'lead' && (ev.intensity || 0) >= 0.5);
 
-        if (!isMajor && !(storyCamera&&['course_stage','near_miss','shield_block'].includes(ev.type))) continue;
+        const storyHighlight=storyCamera&&highlightIds.has(ev.id);
+        if (!isMajor && !storyHighlight && !(storyCamera&&['course_stage','near_miss','shield_block'].includes(ev.type))) continue;
         if(storyCamera&&finish&&ev!==finish&&ev.time>=finish.time)continue;
 
         const videoTime = roundTime(computeVideoTimeFromSegments(segments, ev.time));
@@ -527,7 +529,8 @@
             : roundTime(clamp(intensity * 0.25, 0, 1.0)),
           focusTeam: ev.teamId || null,
           reason: `${ev.type}_impact`,
-          ...(storyCamera?{priority:priorities[ev.type]||10,sourceEventId:ev.id??null}: {})
+          ...(storyCamera?{priority:storyHighlight?95:(priorities[ev.type]||10),sourceEventId:ev.id??null,
+            ...(storyHighlight?{storyHighlight:true}: {})}: {})
         });
 
         lastMarkerVideoTime = videoTime;
