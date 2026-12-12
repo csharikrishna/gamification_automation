@@ -372,8 +372,11 @@
    * Resolution-aware Offscreen Canvas Sprite Cache for 60fps marble rendering.
    */
   class MarbleSpriteCache {
-    constructor(maxEntries = 192) {
+    constructor(maxEntries = 192, maxBytes = 64*1024*1024) {
+      if(!Number.isSafeInteger(maxEntries)||maxEntries<1||!Number.isSafeInteger(maxBytes)||maxBytes<4)throw new RangeError('Invalid sprite cache budget');
       this.maxEntries = maxEntries;
+      this.maxBytes=maxBytes;
+      this.estimatedBytes=0;this.peakEstimatedBytes=0;this.evictions=0;this.bypasses=0;
       this._cache = new Map();
       this._canUseOffscreen = typeof document !== 'undefined' && typeof document.createElement === 'function';
       this.hits = 0;
@@ -382,6 +385,7 @@
 
     clear() {
       this._cache.clear();
+      this.estimatedBytes=0;this.peakEstimatedBytes=0;this.evictions=0;this.bypasses=0;
       this.hits = 0;
       this.misses = 0;
     }
@@ -394,6 +398,8 @@
       return {
         size: this._cache.size,
         maxEntries: this.maxEntries,
+        maxBytes:this.maxBytes,estimatedBytes:this.estimatedBytes,peakEstimatedBytes:this.peakEstimatedBytes,
+        evictions:this.evictions,bypasses:this.bypasses,
         hits: this.hits,
         misses: this.misses
       };
@@ -401,21 +407,30 @@
 
     getSprite(radius, colorHex, materialName, themeName, opts = {}) {
       if (!this._canUseOffscreen) return null;
+      if(!Number.isFinite(radius)||radius<=0){this.bypasses++;return null;}
       const qRadius = Math.max(4, Math.round(radius));
       const pixelScale = clamp(Math.round((opts && opts.pixelScale) || 2), 1, 3);
       const key = `${materialName}|${colorHex}|${qRadius}|${themeName}|${pixelScale}`;
       const existing = this._cache.get(key);
       if (existing) {
         this.hits++;
+        // LRU, rather than evicting frequently used early assets.
+        this._cache.delete(key);this._cache.set(key,existing);
         _diagnostics.cacheHits++;
         return existing;
       }
 
       const pad = 4;
       const logicalSize = (qRadius + pad) * 2;
+      const dimension=logicalSize*pixelScale,bytes=dimension*dimension*4;
+      if(!Number.isSafeInteger(bytes)||bytes>this.maxBytes||dimension>8192){this.bypasses++;return null;}
+      while(this._cache.size>=this.maxEntries||this.estimatedBytes+bytes>this.maxBytes){
+        const oldestKey=this._cache.keys().next().value,old=this._cache.get(oldestKey);
+        this._cache.delete(oldestKey);this.estimatedBytes-=old.bytes;this.evictions++;
+      }
       const canvas = document.createElement('canvas');
-      canvas.width = logicalSize * pixelScale;
-      canvas.height = logicalSize * pixelScale;
+      canvas.width = dimension;
+      canvas.height = dimension;
       const sctx = canvas.getContext('2d');
       if (!sctx) return null;
 
@@ -426,15 +441,11 @@
       drawSphereBody(sctx, qRadius + pad, qRadius + pad, qRadius, colorHex, materialName, themeName);
       if (typeof sctx.restore === 'function') sctx.restore();
 
-      if (this._cache.size >= this.maxEntries) {
-        const oldestKey = this._cache.keys().next().value;
-        if (oldestKey !== undefined) this._cache.delete(oldestKey);
-      }
-
       this.misses++;
       _diagnostics.cacheMisses++;
-      const entry = { canvas, size: logicalSize, radius: qRadius, pad, pixelScale };
-      this._cache.set(key, entry);
+      const entry = { canvas, size: logicalSize, radius: qRadius, pad, pixelScale,bytes };
+      this._cache.set(key, entry);this.estimatedBytes+=bytes;
+      this.peakEstimatedBytes=Math.max(this.peakEstimatedBytes,this.estimatedBytes);
       return entry;
     }
   }
