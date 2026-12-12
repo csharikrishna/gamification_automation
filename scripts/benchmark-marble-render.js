@@ -4,6 +4,8 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {spawnSync,execFileSync}=require('node:child_process');
 const {sha256}=require('./lib/marble-release-evidence');
+const {createHash}=require('node:crypto');
+const hashJSON=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const {assessMotion}=require('../core/production/creative-motion-review');
 const FIXTURES=Object.freeze([
   {mode:'multiplication_vs_speed',seed:1027,hook:'unexpected_mechanics'},
@@ -39,9 +41,10 @@ function validateEvidence(e,fixture,source){
     e.mode!==fixture.mode||e.seed!==fixture.seed||e.experience!=='arena'||quality?.profile!=='QUICK'||
     e.conceptSpec?.openingHook?.style!==fixture.hook||e.presentation!=='cinematic'||e.musicPolicy!=='subtle'||
     e.fps!==60||v?.width!==1080||v?.height!==1920||!Number.isInteger(e.frameCount)||e.frameCount<=0||
-    v.exactFrameCount!==e.frameCount||v.valid!==true||v.bitstreamVerified!==true||!v.hasAudio||
+    v.exactFrameCount!==e.frameCount||v.valid!==true||v.bitstreamVerified!==true||!v.hasAudio||v.videoCodec!=='h264'||v.audioCodec!=='aac'||v.fps!==60||!Number.isFinite(v.loudnessLufs)||
     !Number.isFinite(v.truePeakDbtp)||v.truePeakDbtp>-1||!v.blackFrameScan?.verified||v.blackFrameScan.intervals.length||
     !quality.passed||quality.issues.length||!e.result?.isFinished||!e.result.winnerId||e.result.isDraw||
+    !Array.isArray(e.events)||!Array.isArray(e.competitionTrace)||hashJSON(e.events)!==e.eventHash||hashJSON(e.competitionTrace)!==e.traceHash||
     !e.eventHash||e.eventHash!==e.browserEventHash||!e.traceHash||e.traceHash!==e.browserTraceHash||
     !e.frameTransport?.finished||e.frameTransport.failed||e.frameTransport.acceptedCount!==e.frameCount||
     !Number.isFinite(e.performance?.totalMs)||e.performance.totalMs<=0||!e.performance.encoder)
@@ -49,7 +52,7 @@ function validateEvidence(e,fixture,source){
   if(assessMotion(e).status!=='PASS_MOTION_SCREEN')throw Error('Benchmark video held for creative motion review');
 }
 function assertComparable(a,b){
-  for(const key of ['mode','seed','fps','frameCount','presentation','musicPolicy','theme','experience','eventHash','traceHash','result','conceptSpec','normalizedConfig','timeline','audioDirection']){
+  for(const key of ['mode','seed','fps','frameCount','presentation','musicPolicy','theme','experience','eventHash','traceHash','result','conceptSpec','adapterConfig','normalizedConfig','timeline','audioDirection']){
     if(JSON.stringify(a[key])!==JSON.stringify(b[key]))throw Error('Unmatched benchmark field: '+key);
   }
   if(a.performance.encoder!==b.performance.encoder)throw Error('Unmatched encoder');
