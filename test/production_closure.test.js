@@ -62,10 +62,10 @@ test('local batch qualifies once, reuses browser, resumes by checksum and never 
       renders++;fs.mkdirSync(o.out,{recursive:true});
       const mp4Path=path.join(o.out,'video.mp4'),evidencePath=path.join(o.out,'video_evidence.json');
       fs.writeFileSync(mp4Path,'synthetic fixture only');const hash=sha256(mp4Path);
-      const validation={valid:true,bitstreamVerified:true,width:1080,height:1920,exactFrameCount:600,blackFrameScan:{verified:true,intervals:[]},lowMotionScan:{verified:true,intervals:holdNext?[{start:3,end:6}]:[]},
+      const validation={valid:true,bitstreamVerified:true,width:1080,height:1920,fps:60,videoCodec:'h264',audioCodec:'aac',loudnessLufs:-13.5,exactFrameCount:600,blackFrameScan:{verified:true,intervals:[]},lowMotionScan:{verified:true,intervals:holdNext?[{start:3,end:6}]:[]},
         hasAudio:true,truePeakDbtp:-2,sha256:hash,filePath:'video.mp4'};
       fs.writeFileSync(evidencePath,JSON.stringify({source,seed:o.seed,mode:o.mode,experience:o.experience,fps:60,frameCount:600,timeline:{finishVideoTime:9},
-        conceptSpec:spec(o),events:[],eventHash:hashJSON([]),browserEventHash:hashJSON([]),competitionTrace:[],traceHash:hashJSON([]),browserTraceHash:hashJSON([]),result:{isFinished:true,winnerId:'left',isDraw:false},qualityReport:{passed:true,issues:[]},frameTransport:{finished:true,failed:false,acceptedCount:600},validation}));
+        conceptSpec:spec(o),events:[],eventHash:hashJSON([]),browserEventHash:hashJSON([]),competitionTrace:[],traceHash:hashJSON([]),browserTraceHash:hashJSON([]),result:{isFinished:true,winnerId:'left',isDraw:false},qualityReport:{profile:'QUICK',passed:true,issues:[]},frameTransport:{finished:true,failed:false,acceptedCount:600},validation}));
       return{mp4Path,evidencePath,validation};
     }}};
   const o=parseArgs(['--count','2','--out',root,'--plan-only']);
@@ -87,8 +87,20 @@ test('local batch qualifies once, reuses browser, resumes by checksum and never 
   assert.equal(held.jobs[0].status,'rejected');assert.equal(held.jobs[0].motionReview.status,'HOLD_FOR_CREATIVE_REVIEW');
   assert.equal(JSON.parse(fs.readFileSync(path.join(heldRoot,'marble_batch_index.json'),'utf8')).videos,0);
   const afterHold=renders;await runBatch(heldOpts,heldDeps);assert.equal(renders,afterHold);
+  // Simulate a crash after durable DB hold but before manifest publication.
+  const heldManifest=path.join(heldRoot,'batch.json');
+  const interrupted=JSON.parse(fs.readFileSync(heldManifest,'utf8'));
+  interrupted.jobs[0].status='qualified';
+  for(const key of ['directory','video','evidence','sha256','motionReview','error'])delete interrupted.jobs[0][key];
+  fs.writeFileSync(heldManifest,JSON.stringify(interrupted));
+  const resumedHold=await runBatch(heldOpts,heldDeps);
+  assert.equal(resumedHold.jobs[0].status,'rejected');
+  assert.equal(resumedHold.jobs[0].video,held.jobs[0].video);
+  assert.equal(resumedHold.jobs[0].directory,held.jobs[0].directory);
+  assert.equal(renders,afterHold);
   fs.writeFileSync(path.join(root,done.jobs[0].directory,done.jobs[0].video),'tampered');
   await assert.rejects(runBatch(o,deps),/evidence mismatch/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root,'marble_batch_index.json'),'utf8')).videos,0);
 });
 
 test('history append survives a torn final JSON line',t=>{
