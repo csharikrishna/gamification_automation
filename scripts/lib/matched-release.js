@@ -4,7 +4,7 @@
 // run's evidence/log plus the selected before/after footage and comparisons.
 const fs=require('node:fs'),path=require('node:path');
 const {sha256,portableName}=require('./marble-release-evidence');
-const {FIXTURES,STORY_FIXTURES,STORY_BASELINE,STORY_BASE_TREE,fixtureKey,validateEvidence,assertComparable,assertStoryComparable,median}=require('../benchmark-marble-render');
+const {FIXTURES,STORY_FIXTURES,STORY_BASELINE,STORY_BASE_TREE,SEMANTIC_BASELINE,SEMANTIC_BASE_TREE,fixtureKey,validateEvidence,assertComparable,assertStoryComparable,median}=require('../benchmark-marble-render');
 const {compare}=require('../compare-marble-lab');
 const BASELINE='0e07a54f11c23c3a52d327a9c7800ae840c63bfa';
 const need=(ok,message)=>{if(!ok)throw Error('Matched release evidence: '+message);};
@@ -23,10 +23,11 @@ function checkedFile(root,relative,digest){
 }
 function inspectReport(report,entries,source,readRun){
   const s=report?.settings;
-  const story=report?.comparisonScope==='STORY_EDITORIAL';
+  const semantic=report?.comparisonScope==='SEMANTIC_EDITORIAL';
+  const story=report?.comparisonScope==='STORY_EDITORIAL'||semantic;
   const fixtures=story?STORY_FIXTURES:FIXTURES;
   need(report?.schemaVersion===1&&report.status==='MATCHED_TIMINGS_PENDING_VISUAL_REVIEW'&&
-    (story?report.beforeRevision===STORY_BASELINE&&report.beforeTree===STORY_BASE_TREE:
+    (story?report.beforeRevision===(semantic?SEMANTIC_BASELINE:STORY_BASELINE)&&report.beforeTree===(semantic?SEMANTIC_BASE_TREE:STORY_BASE_TREE):
       report.comparisonScope==='SOURCE_AND_CAPTURE'&&report.beforeRevision===BASELINE)&&
     /^[a-f0-9]{40}$/.test(report.beforeTree||'')&&report.afterRevision===source.commit&&report.afterTree===source.tree&&
     report.environment&&typeof report.environment==='object'&&typeof report.environment.node==='string'&&typeof report.environment.ffmpeg==='string',
@@ -56,7 +57,7 @@ function inspectReport(report,entries,source,readRun){
       if(variant==='after')need(c?.capture===s.capture&&c.canvasBackend===s.canvasBackend&&c.jpegQuality===(s.capture==='jpeg'?.84:null),'candidate capture mismatch');
       else if(c)need(c.capture==='jpeg'&&c.canvasBackend==='auto'&&c.jpegQuality===.84,'baseline capture mismatch');
       if(references[variant])assertComparable(references[variant],e);else references[variant]=e;
-      if(references.before&&references.after)(story?assertStoryComparable:assertComparable)(references.before,references.after);
+      if(references.before&&references.after)(story?assertStoryComparable:assertComparable)(references.before,references.after,semantic);
       (variant==='before'?before:after).push(r.wallMs);
       if(variant==='after'&&r.sha256===entry.sha256&&!selected){
         if(story)need(entry.cover?.sha256===e.cover?.sha256&&entry.cover?.frameIndex===e.cover?.frameIndex&&entry.cover?.videoTime===e.cover?.videoTime,'selected cover differs from matched candidate');
@@ -101,12 +102,12 @@ function stageMatchedRelease(directory,staged,entries,source){
     r.originalVideo=r.video;delete r.video;
   }
   report.comparisons=matches.map(({fixture,entry,before,after})=>{
-    const suffix=report.comparisonScope==='STORY_EDITORIAL'?'pr10':'pr9';
+    const suffix=report.comparisonScope==='SEMANTIC_EDITORIAL'?'pr11':report.comparisonScope==='STORY_EDITORIAL'?'pr10':'pr9';
     const beforeVideo=fixtureKey(fixture)+'-'+suffix+'.mp4',comparisonFile=fixtureKey(fixture)+'-'+suffix+'-comparison.mp4';
     const b=path.join(staged,'before_after',beforeVideo);
     fs.copyFileSync(originals.get(before).video,b,fs.constants.COPYFILE_EXCL);
     const output=compare(b,path.join(staged,entry.video),path.join(staged,'before_after',comparisonFile));
-    return {mode:fixture.mode,...(report.comparisonScope==='STORY_EDITORIAL'?{experience:fixture.experience||'arena'}:{}),seed:fixture.seed,beforeEvidence:before.evidence,afterEvidence:after.evidence,
+    return {mode:fixture.mode,...(report.comparisonScope!=='SOURCE_AND_CAPTURE'?{experience:fixture.experience||'arena'}:{}),seed:fixture.seed,beforeEvidence:before.evidence,afterEvidence:after.evidence,
       beforeVideo,beforeSha256:before.sha256,afterSha256:entry.sha256,comparisonFile,comparisonSha256:sha256(output)};
   });
   fs.writeFileSync(path.join(staged,'benchmarks','matched-release.json'),JSON.stringify(report,null,2)+'\n',{flag:'wx'});
@@ -122,7 +123,7 @@ function validateMatchedRelease(root,entries,source){
   });
   need(Array.isArray(report.comparisons)&&report.comparisons.length===matches.length,'missing direct comparison media');
   for(const {fixture,entry,before,after} of matches){
-    const suffix=report.comparisonScope==='STORY_EDITORIAL'?'pr10':'pr9';
+    const suffix=report.comparisonScope==='SEMANTIC_EDITORIAL'?'pr11':report.comparisonScope==='STORY_EDITORIAL'?'pr10':'pr9';
     const c=report.comparisons.filter(c=>c.mode===fixture.mode&&c.seed===fixture.seed&&(c.experience||'arena')===(fixture.experience||'arena'));
     need(c.length===1,'duplicate/missing direct comparison');
     const p=c[0];
@@ -131,7 +132,7 @@ function validateMatchedRelease(root,entries,source){
     checkedFile(root,'before_after/'+p.beforeVideo,p.beforeSha256);
     checkedFile(root,'before_after/'+p.comparisonFile,p.comparisonSha256);
     checkedFile(root,entry.video,entry.sha256);
-    if(suffix==='pr10'){need(entry.cover&&typeof entry.cover.file==='string','missing packaged opening cover');checkedFile(root,entry.cover.file,entry.cover.sha256);}
+    if(suffix!=='pr9'){need(entry.cover&&typeof entry.cover.file==='string','missing packaged opening cover');checkedFile(root,entry.cover.file,entry.cover.sha256);}
   }
   return matches.length;
 }

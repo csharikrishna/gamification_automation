@@ -99,7 +99,7 @@ test('story pacing preserves opening, first payoff, mechanical highlight and res
   const rate=(t,time)=>t.segments.find(s=>s.simStart<=time&&s.simEnd>time).playbackRate;
   assert.equal(rate(next,.5),1);
   assert.equal(rate(next,2),1);
-  assert.equal(rate(next,5),.85);
+  assert.equal(rate(next,5),.78);
   assert.equal(rate(next,9.8),1);
   assert.equal(rate(next,3.5),2);
   assert.equal(rate(legacy,5),2);
@@ -216,4 +216,97 @@ test('creative comparison permits only intentional editorial differences and req
   assert.equal(STORY_FIXTURES.length,8);
   assert.equal(new Set(STORY_FIXTURES.map(fixtureKey)).size,8);
   assert.throws(()=>parseArgs(['--base','base','--out','out','--comparison','story','--capture','rgba']),/Invalid/);
+});
+
+test('semantic highlight prefers the genuine later mode payoff over equal routine early events',()=>{
+  const engine=new EditorialEngine();
+  const events=[{type:'barrier_break',id:'early',time:2,intensity:1},
+    {type:'barrier_break',id:'late',time:8,intensity:.8},{type:'finish',id:'finish',time:12,data:{winner:'LEFT'}}];
+  const trace=[{time:1,teams:[{score:0},{score:0}]},{time:3,teams:[{score:2},{score:2}]},
+    {time:7,teams:[{score:4},{score:8}]},{time:9,teams:[{score:9},{score:8}]}];
+  const t=engine.buildTimeline({mode:'giant_vs_swarm',rules:{arenaRevision:4}},events,{},
+    {totalSimSeconds:13,competitionTrace:trace,enableLoopTransition:false});
+  const w=t.protectedWindows.find(w=>w.reason==='mechanical_highlight');
+  assert.equal(w.sourceEventId,'late');assert.equal(w.rate,.78);
+  assert.ok(t.finishVideoTime>0);
+});
+test('gate congestion ignores narrative-only chatter but protects actual near misses and crossings',()=>{
+  const {gatePacingZones}=require('../core/production/editorial-engine');
+  const trace=Array.from({length:11},(_,i)=>({time:2+i*.5,active:20,stalled:14,teams:[{id:'left',score:1},{id:'right',score:2}]}));
+  const events=[{type:'tension',time:3},{type:'bounce',time:3.5},{type:'near_miss',time:4},
+    {type:'gate',time:5.5},{type:'finish',time:10}];
+  const zones=gatePacingZones(trace,events);
+  assert.ok(zones.some(z=>z.startTime<3&&z.endTime>3));
+  assert.ok(zones.every(z=>z.recommendedSpeed===1.7));
+  assert.ok(zones.every(z=>![4,5.5].some(t=>z.startTime<t&&z.endTime>t)));
+});
+test('bounded opening candidates exclude finish and composition rewards visible distinct team colors',()=>{
+  const {openingFrames,scoreFrame}=require('../scripts/lib/opening-cover');
+  assert.deepEqual(openingFrames(60,100,1.2),[0,12,27,42,57,69]);
+  assert.deepEqual(openingFrames(60,100,.45),[0,12]);
+  const w=100,h=100, blank=new Uint8Array(w*h*3), populated=blank.slice();
+  for(let y=35;y<65;y++)for(let x=20;x<75;x++){
+    const p=(y*w+x)*3;populated[p+(x<47?0:2)]=255;
+  }
+  const a=scoreFrame(blank,['#ff0000','#0000ff'],w,h);
+  const b=scoreFrame(populated,['#ff0000','#0000ff'],w,h);
+  assert.ok(b.score>a.score);assert.ok(b.balance>.9);assert.ok(b.visibility>.9);
+  assert.throws(()=>scoreFrame(blank.slice(1),['#ff0000','#0000ff'],w,h),/Invalid opening/);
+});
+test('survivor stays visible in tighter result hold',()=>{
+  const state={arenaRevision:4,winCondition:'last_standing',isFinished:true,simTime:11,
+    arena:{leftX:48,rightX:1032,topY:256,bottomY:1740},
+    balls:[{x:500,y:800,radius:15,teamId:'left'}]};
+  const layout=CameraDirector.marbleLayout(state,1080,1920,{zoom:1});
+  const v=layout.viewport,b=state.balls[0];
+  assert.ok(layout.focus);
+  assert.ok(layout.x+(b.x-b.radius-layout.left)*layout.scale>=v.x);
+  assert.ok(layout.x+(b.x+b.radius-layout.left)*layout.scale<=v.x+v.width);
+  assert.ok(layout.y+(b.y-b.radius-layout.top)*layout.scale>=v.y);
+  assert.ok(layout.y+(b.y+b.radius-layout.top)*layout.scale<=v.y+v.height);
+});
+
+test('chosen semantic turning point controls camera priority and survives the audio mix at its real timestamp',()=>{
+  const events=[{id:'first',type:'multiplication',time:2,intensity:.8},
+    {id:'highlight',type:'multiplication',time:7,intensity:.8,x:400,y:800},
+    {id:'noise',type:'tile_break',time:7.05,intensity:1},
+    {id:'finish',type:'finish',time:12,data:{winner:'LEFT'}}];
+  const t=new EditorialEngine().buildTimeline({mode:'multiplication_vs_speed',rules:{arenaRevision:4}},events,{},
+    {totalSimSeconds:13,enableLoopTransition:false});
+  const selected=t.protectedWindows.find(w=>w.reason==='mechanical_highlight');
+  assert.equal(selected.sourceEventId,'highlight');
+  assert.ok(t.cameraMarkers.some(m=>m.sourceEventId==='highlight'&&m.priority===95&&m.storyHighlight));
+  const {AudioDirector,selectStoryMix}=require('../core/audio/audio-director');
+  const director=new AudioDirector();
+  const raw=director.direct(events,null,t,{storyMix:true});
+  const protectedCue=raw.find(d=>d.protectedStoryBeat);
+  assert.equal(protectedCue.sourceEventId,'highlight');
+  assert.ok(selectStoryMix(raw).includes(protectedCue));
+  assert.ok(director.verifySync(events,t).synchronized);
+});
+test('semantic comparison accepts changed congestion only with complete bounded opening selection evidence',()=>{
+  const {assertStoryComparable}=require('../scripts/benchmark-marble-render');
+  const before={mode:'impossible_gate',seed:7011,fps:60,frameCount:600,
+    result:{winnerId:'left'},eventHash:'same',traceHash:'same',performance:{encoder:'h264_nvenc'},
+    timeline:{totalSimSeconds:10,targetOutputSeconds:10,segments:[{simStart:0,simEnd:10,playbackRate:1}],finishVideoTime:9,
+      congestionZones:[],loopTransition:{enabled:false}},audioDirection:{style:'auto'}};
+  const after={...before,timeline:{...before.timeline,congestionZones:[{startTime:3,endTime:4}],coverPolicy:'live_opening_no_spoiler',coverFrameVideoSeconds:.95},
+    cover:{file:'x_cover.jpg',frameIndex:57,videoTime:.95,sha256:'a'.repeat(64),
+      selectionPolicy:'bounded_opening_composition_v1',candidates:[0,12,27,42,57,69].map(frameIndex=>{const v=frameIndex===57?.8:.5;return {frameIndex,score:v,visibility:v,balance:v,focus:v,detail:v,color:v};})},
+    audioDirection:{...before.audioDirection,mix:{policy:'story-priority',rawDirectiveCount:10,selectedDirectiveCount:5,payoffCount:1}}};
+  assert.doesNotThrow(()=>assertStoryComparable(before,after,true));
+  assert.throws(()=>assertStoryComparable(before,after),/Unmatched/);
+  assert.throws(()=>assertStoryComparable(before,{...after,cover:{...after.cover,candidates:after.cover.candidates.slice(1)}},true),/opening selection/);
+  assert.throws(()=>assertStoryComparable(before,{...after,cover:{...after.cover,frameIndex:27,videoTime:.45}},true),/opening selection/);
+});
+
+test('cover evidence rejects inconsistent components and arbitrary tie selection',()=>{
+  const {validateOpeningSelection}=require('../scripts/lib/opening-cover');
+  const options={fps:60,frameCount:100,finishVideoTime:1.2};
+  const candidates=[0,12,27,42,57,69].map(frameIndex=>({frameIndex,score:.5,visibility:.5,balance:.5,focus:.5,detail:.5,color:.5}));
+  const cover={selectionPolicy:'bounded_opening_composition_v1',frameIndex:27,videoTime:.45,candidates};
+  assert.equal(validateOpeningSelection(cover,options),true);
+  assert.throws(()=>validateOpeningSelection({...cover,frameIndex:42,videoTime:.7},options),/opening selection/);
+  assert.throws(()=>validateOpeningSelection({...cover,candidates:candidates.map(c=>({...c,score:.7}))},options),/opening selection/);
+  assert.throws(()=>validateOpeningSelection({...cover,candidates:[...candidates.slice(0,5),{...candidates[5],detail:NaN}]},options),/opening selection/);
 });
