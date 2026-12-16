@@ -15,7 +15,10 @@
 
 const assert = require('assert');
 const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
+const { spawnSync } = require('child_process');
 const { ProductionOrchestrator } = require('../orchestrator/pipeline');
 
 console.log('======================================================================');
@@ -24,8 +27,22 @@ console.log('===================================================================
 
 const EXTERNAL_TRUSTED_SECRET = 'TEST_EXTERNALLY_CONFIGURED_SECRET_TOKEN_9999';
 
+const repoMediaPath = path.resolve('output/underdog_slow_composed.mp4');
+let tempApprovalMediaDir = null;
+let realMediaPath = repoMediaPath;
+if (!fs.existsSync(realMediaPath)) {
+  tempApprovalMediaDir = fs.mkdtempSync(path.join(os.tmpdir(), 'approval-sec-media-'));
+  realMediaPath = path.join(tempApprovalMediaDir, 'test_clip.mp4');
+  const ff = spawnSync('ffmpeg', [
+    '-nostdin', '-v', 'error', '-y',
+    '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=30',
+    '-t', '1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p',
+    realMediaPath
+  ], { encoding: 'utf8', timeout: 30000 });
+  assert.strictEqual(ff.status, 0, ff.stderr || 'ffmpeg must generate fallback test media');
+}
+
 const createMockArchivedClips = () => {
-  const realMediaPath = path.resolve('output/underdog_slow_composed.mp4');
   return [
     {
       clipId: 'test_clip_01_approval_check',
@@ -343,6 +360,8 @@ console.log('▶ [7/7] Auditing Zero Credential Leakage in Reports, Logs & Recor
   console.log('  ✓ Validation responses redact sensitive tokens.');
   console.log('  ✓ Complete zero-leakage invariant verified.\n');
 }
+
+if (tempApprovalMediaDir) fs.rmSync(tempApprovalMediaDir, { recursive: true, force: true });
 
 console.log('======================================================================');
 console.log('🎉 ALL 7 CREDENTIAL HARDENING & APPROVAL SECURITY TESTS PASSED (100%)!');

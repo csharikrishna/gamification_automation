@@ -61,8 +61,25 @@ console.log(`  ✓ Tags:         ${day1.tags.join(' ')}`);
 (async () => {
   // Test 3: Publishing Dispatch & Real Media Verification
   console.log('\n▶ [3/4] Executing Publishing Dispatch with Real Media on Disk...');
-  const testMedia = path.resolve('output/underdog_slow_composed.mp4');
-  assert(fs.existsSync(testMedia), `Test media file must exist at ${testMedia}`);
+  const repoMedia = path.resolve('output/underdog_slow_composed.mp4');
+  let tempMediaDir = null;
+  let testMedia = repoMedia;
+  if (!fs.existsSync(testMedia)) {
+    const os = require('os');
+    const { spawnSync } = require('child_process');
+    tempMediaDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pub-scheduler-media-'));
+    testMedia = path.join(tempMediaDir, 'test_clip.mp4');
+    const ff = spawnSync('ffmpeg', [
+      '-nostdin', '-v', 'error', '-y',
+      '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=30',
+      '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000',
+      '-t', '3', '-c:v', 'libx264', '-b:v', '600k', '-pix_fmt', 'yuv420p', '-c:a', 'aac',
+      testMedia
+    ], { encoding: 'utf8', timeout: 30000 });
+    assert.strictEqual(ff.status, 0, ff.stderr || 'ffmpeg must generate fallback test media');
+  }
+  try {
+    assert(fs.existsSync(testMedia), `Test media file must exist at ${testMedia}`);
 
   const queue = scheduler.getQueue();
   const firstScheduled = queue.find(q => q.status === 'SCHEDULED');
@@ -248,6 +265,9 @@ console.log(`  ✓ Tags:         ${day1.tags.join(' ')}`);
   console.log('\n' + '='.repeat(70));
   console.log('🎉 PUBLISHING AUTOMATION & ROTATING SCHEDULER TESTS PASSED (100%)!');
   console.log('='.repeat(70));
+  } finally {
+    if (tempMediaDir) fs.rmSync(tempMediaDir, { recursive: true, force: true });
+  }
 })().catch(err => {
   console.error('Scheduler test failed:', err);
   process.exit(1);
