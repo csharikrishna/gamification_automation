@@ -47,7 +47,7 @@ For full browser + FFmpeg end-to-end qualification, run `npm run qualify` (and `
 
 ## 7. Security & Secret Boundaries
 - Never commit `.env`, OAuth tokens, API keys, or `storage/`/`data/` credentials. Use `.env.example` as the template.
-- Preserve local-only HTTP restrictions in `scripts/lib/studio-http.js` and approval gates in `test/approval_security.test.js`.
+- Preserve local-only HTTP restrictions in `core/production/studio-http.js` and approval gates in `test/approval_security.test.js`.
 - Follow `SECURITY.md` for reporting vulnerabilities.
 
 ## 8. Handoff & Completion Criteria

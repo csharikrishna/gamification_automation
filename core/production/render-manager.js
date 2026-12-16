@@ -4,7 +4,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { createStudioServer, listenLocal } = require('../../scripts/lib/studio-http');
+const { createStudioServer, listenLocal } = require('./studio-http');
 const { createFrameTransport } = require('./frame-transport');
 const crypto = require('crypto');
 const { spawn, execSync, execFileSync } = require('child_process');
