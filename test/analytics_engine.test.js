@@ -1,5 +1,7 @@
 // Unit Tests: Analytics Engine, YouTube CSV/JSON Importer & Experiment Tracker
 const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { YouTubeCSVImporter } = require('../core/analytics/youtube-csv-importer');
 const { AnalyticsEngine } = require('../core/analytics/analytics-engine');
@@ -59,8 +61,21 @@ console.log('  ✓ CSV (BOM, quotes, Total skip, % & MM:SS) and JSON parsing ver
 // 2. AnalyticsEngine: join with data/history.jsonl + ConceptSpec & dynamic medians
 console.log('\n▶ [2/4] Testing AnalyticsEngine Join & Dynamic Channel Medians...');
 const engine = new AnalyticsEngine();
-const historyPath = path.resolve(__dirname, '../data/history.jsonl');
+const repoHistoryPath = path.resolve(__dirname, '../data/history.jsonl');
+let tempHistoryDir = null;
+let historyPath = repoHistoryPath;
+if (!fs.existsSync(historyPath)) {
+  tempHistoryDir = fs.mkdtempSync(path.join(os.tmpdir(), 'analytics-history-'));
+  historyPath = path.join(tempHistoryDir, 'history.jsonl');
+  fs.writeFileSync(historyPath, JSON.stringify({
+    pairKey: '1 SPEED BALL VS 50 GIANTS',
+    id: 'race_20261123_105414_00002',
+    watchScore: 92,
+    mode: 'multi_race'
+  }) + '\n', 'utf8');
+}
 const loadedHistory = engine.loadHistory(historyPath);
+if (tempHistoryDir) fs.rmSync(tempHistoryDir, { recursive: true, force: true });
 assert(loadedHistory.length > 0, 'Should load real records from data/history.jsonl');
 
 engine.setConcepts([
