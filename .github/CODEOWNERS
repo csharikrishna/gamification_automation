@@ -1,0 +1,8 @@
+# Default owner for all paths
+* @csharikrishna
+
+# Locked game baseline (v1.0.0) and CI/governance configuration
+/games/multiplying-ball-race/ @csharikrishna
+/.github/ @csharikrishna
+/AGENTS.md @csharikrishna
+/SECURITY.md @csharikrishna
