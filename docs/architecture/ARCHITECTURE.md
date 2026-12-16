@@ -115,7 +115,7 @@ Adding a new game to Burstpoint requires zero modifications to the core orchestr
 ## 5. How to Extend Rendering, Physics, and Production Modules
 
 - **Extending Rendering:**
-  Add or replace canvas layer passes in `games/multiplying-ball-race/rendering/layers/`. Each layer exports a dedicated draw function (`renderBackground`, `renderHeader`, `renderTracks`, etc.) that operates on `(ctx, engine, theme, director, w, h)`.
+  For Marble Lab (`games/marble-lab/rendering/`), arena art, machine art, obstacles, materials, and HUD live in focused UMD modules composed by `renderer.js`. For the locked flagship (`games/multiplying-ball-race/rendering/layers/`), each layer exports a dedicated draw function (`renderBackground`, `renderHeader`, `renderTracks`, etc.) operating on `(ctx, engine, theme, director, w, h)`.
   Color palettes and visual styles are decoupled in `games/multiplying-ball-race/rendering/themes.js`.
 - **Extending Physics:**
   Simulation algorithms reside in `games/<game>/engine/`. To customize ball interactions, spatial grid neighbor searches, or restitution parameters, extend `CollisionSolver` in `collisions.js` and `PhysicsWorld` in `physics.js`.

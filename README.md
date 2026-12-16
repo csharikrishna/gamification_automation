@@ -30,7 +30,7 @@ docker compose up -d --build    # the same worker, unattended, on any Linux mach
 ```
 
 Full runbook (setup, Drive auth, cloud, failures, growth advice):
-**[docs/operations/PRODUCTION.md](docs/operations/PRODUCTION.md)**
+**[docs/operations/PRODUCTION.md](docs/operations/PRODUCTION.md)** | Documentation index: **[docs/README.md](docs/README.md)** | Contributing: **[CONTRIBUTING.md](CONTRIBUTING.md)**
 
 ## Steering the channel (no code)
 
@@ -82,7 +82,7 @@ data/                   factory memory, git-ignored: history.jsonl, idea-queue.j
 | Game | Folder | Status |
 |---|---|---|
 | Multiplying Ball Race | `games/multiplying-ball-race/` | 🔒 **Locked v1.0.0**, runs the factory |
-| The Marble Lab | `games/marble-lab/` | **Active (V6.1; final closure in qualification)**, 8-mode deterministic Shorts engine ([README](games/marble-lab/README.md), [V4 docs](docs/evolution/MARBLE_LAB_V4_REACTIVE_MACHINES.md)) |
+| The Marble Lab | `games/marble-lab/` | **Active (Story-First V4 / PR #11 qualified)**, 8-mode deterministic Shorts engine ([README](games/marble-lab/README.md), [Story-First docs](docs/evolution/MARBLE_LAB_STORY_FIRST.md), [V4 docs](docs/evolution/MARBLE_LAB_V4_REACTIVE_MACHINES.md)) |
 | Mob Multiplier Rush | `games/mob-multiplier-rush/` | Active (manual renders) |
 | Suika Fruit Merge, Knife Hit | `games/suika-game/`, `games/knife-hit/` | Adapted |
 | Canvas Arcade Tetris | `games/canvas-arcade/` | Shelved |
@@ -119,6 +119,9 @@ npm run package:marble-lab-review -- output/review/v4 <evidence1.json> ... <evid
 | `npm run package:marble-lab-review` | Package verified V3 render evidence into a portable review directory |
 | `npm run test:all` | Everything: lock check, all suites, render qualification |
 | `npm run lock:status` / `lock:verify` | Which games are locked / prove locked games are unchanged |
+| `npm run check:repo` | Verify game sync, locked-game integrity, and component audit |
+| `npm run verify:marble-lab-release` | Full 10-gate native Marble Lab release verification |
+| `npm run benchmark:marble-render` | Matched PR baseline vs candidate render benchmark |
 | `npm run render -- --config configs/<file>.json` | Render one scenario by hand |
 | `npm start` | Studio in the browser at http://127.0.0.1:8080 |
 | `npm run games:list` / `games:sync` | List registered games / resync the studio page |
