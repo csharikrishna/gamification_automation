@@ -97,6 +97,6 @@
   "author": "Burstpoint",
   "license": "MIT",
   "dependencies": {
-    "puppeteer-core": "^25.16.0"
+    "puppeteer-core": "^26.1.0"
   }
 }
