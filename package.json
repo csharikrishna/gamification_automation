@@ -22,7 +22,7 @@
     "test:publisher": "node test/youtube_publisher.test.js",
     "test:vault": "node test/video_vault.test.js",
     "test:approval": "node test/approval_security.test.js",
-    "test:all": "npm run games:sync -- --check && npm run lock:verify && npm run test:core && npm run test:games && npm run qualify && npm run test:marble-lab && npm run test:subsystems",
+    "test:all": "npm run check:repo && npm run audit:dependencies && npm run test:core && npm run test:games && npm run qualify && npm run test:marble-lab && npm run test:subsystems",
     "qualify": "node --expose-gc test/qualification_harness.js",
     "games:list": "node orchestrator/index.js games:list",
     "games:sync": "node scripts/sync-studio-games.js",

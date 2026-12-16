@@ -26,7 +26,7 @@ A workflow and CODEOWNERS file alone do not protect main. In Settings → Rules 
 ## Component ownership
 
 - Shared core modules do not directly import game directories, CLI scripts or src compatibility shims. Existing game-specific production policies use the registry's restricted loader. Retain the old HTTP shim for existing callers.
-- The static component inventory is advisory. Classifications do not prove a module is unused; CLI roots, worker threads, dynamic registry loading and external consumers must be considered before deletion.
+- The static component inventory is advisory. It recognizes legacy CLI, Docker, literal worker and registered policy paths, and documented compatibility roots; arbitrary dynamic calls and external consumers still require review. Never delete modules solely from static classifications.
 - The locked game's 1,126-line simulation is excluded from refactoring because its files and golden results are fingerprinted.
 - Historical Git links were removed from the current tree, preserving their commit references in UPSTREAM_REFERENCES.md. Do not remove vendored source or change the locked game just to reduce line counts.
 

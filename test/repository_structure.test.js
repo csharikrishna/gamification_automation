@@ -49,3 +49,24 @@ test('qualification summaries are isolated, replaceable and bound to clean curre
   fs.writeFileSync(path.join(dir,'qualification_report.json'),JSON.stringify({verdict:'PASSED'}));
   assert.equal(readQualificationReport(dir,identity),null);
 });
+
+test('component audit recognizes declared runtime entry points without hiding unknown modules',()=>{
+  const {analyze}=require('../scripts/audit-components');
+  const r=analyze({
+    'package.json':JSON.stringify({scripts:{run:'node scripts/run.js',legacy:'node scripts/legacy/old.js'}}),
+    'Dockerfile':'HEALTHCHECK CMD ["node","scripts/healthcheck.js"]',
+    'scripts/run.js':"const worker=new Worker(path.join(__dirname,'lib','planner-thread.js')); GameRegistry.getProductionModule('toy','policy');",
+    'scripts/lib/planner-thread.js':'',
+    'scripts/legacy/old.js':'',
+    'scripts/healthcheck.js':'',
+    'games/toy/manifest.js':"const manifest={id:'toy',adapter:{file:'game-adapter.js'}};",
+    'games/toy/production/policy.js':'',
+    'src/old.js':"module.exports=require('../core/example');",
+    'core/example.js':'',
+    'core/unknown.js':''
+  });
+  const byFile=new Map(r.modules.map(x=>[x.file,x]));
+  for(const file of ['scripts/lib/planner-thread.js','scripts/legacy/old.js','scripts/healthcheck.js','games/toy/production/policy.js','src/old.js','core/example.js'])
+    assert.equal(byFile.get(file).reachableFromKnownRoot,true,file);
+  assert.equal(byFile.get('core/unknown.js').reachableFromKnownRoot,false);
+});
