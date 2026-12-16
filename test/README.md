@@ -19,3 +19,5 @@
 ## Per-Game Suites & Fixtures
 - `mob_rush_vs.test.js`, `mob_multiplier_rush.test.js`, `knife_hit.test.js`, `suika_game.test.js`, `canvas_tetris.test.js` (`npm run test:games`)
 - `fixtures/candidate_catalog_100.json` — Deterministic 100-candidate catalog fixture
+
+Legacy analytics, vault, scheduler, publisher and approval tests use shared generated fixtures in OS temporary directories (`test/helpers/isolated-fixtures.js`). They do not consume developer history, output media, real queues or credentials. The vault re-encoding and distinct-frame checks execute unconditionally, including on a fresh checkout. Generated gradients exercise actual FFmpeg dHash decoding, not subjective visual quality.

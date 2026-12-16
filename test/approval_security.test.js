@@ -16,9 +16,9 @@
 const assert = require('assert');
 const crypto = require('crypto');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const {sandbox,media,clearPublishingCredentials,forbidLiveTransport}=require('./helpers/isolated-fixtures');
+clearPublishingCredentials();
 const { ProductionOrchestrator } = require('../orchestrator/pipeline');
 
 console.log('======================================================================');
@@ -27,19 +27,14 @@ console.log('===================================================================
 
 const EXTERNAL_TRUSTED_SECRET = 'TEST_EXTERNALLY_CONFIGURED_SECRET_TOKEN_9999';
 
-const repoMediaPath = path.resolve('output/underdog_slow_composed.mp4');
-let tempApprovalMediaDir = null;
-let realMediaPath = repoMediaPath;
-if (!fs.existsSync(realMediaPath)) {
-  tempApprovalMediaDir = fs.mkdtempSync(path.join(os.tmpdir(), 'approval-sec-media-'));
-  realMediaPath = path.join(tempApprovalMediaDir, 'test_clip.mp4');
-  const ff = spawnSync('ffmpeg', [
-    '-nostdin', '-v', 'error', '-y',
-    '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=30',
-    '-t', '1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p',
-    realMediaPath
-  ], { encoding: 'utf8', timeout: 30000 });
-  assert.strictEqual(ff.status, 0, ff.stderr || 'ffmpeg must generate fallback test media');
+const fixture=sandbox('approval');
+const realMediaPath=media(fixture.dir,'test_clip.mp4');
+let caseNumber=0;
+function createOrchestrator(options){
+  const root=path.join(fixture.dir,'case-'+(++caseNumber));
+  const orchestrator=new ProductionOrchestrator({...options,outputDir:path.join(root,'output'),vaultDir:path.join(root,'vault')});
+  forbidLiveTransport(orchestrator.scheduler.publisher);
+  return orchestrator;
 }
 
 const createMockArchivedClips = () => {
@@ -47,8 +42,8 @@ const createMockArchivedClips = () => {
     {
       clipId: 'test_clip_01_approval_check',
       videoPath: realMediaPath,
-      durationSeconds: 20,
-      exactFrameCount: 1200,
+      durationSeconds: 3,
+      exactFrameCount: 90,
       reviewStatus: 'HUMAN_REVIEW_PENDING',
       approvalStatus: 'PENDING_HUMAN_REVIEW',
       candidate: {
@@ -61,8 +56,8 @@ const createMockArchivedClips = () => {
     {
       clipId: 'test_clip_02_approval_check',
       videoPath: realMediaPath,
-      durationSeconds: 20,
-      exactFrameCount: 1200,
+      durationSeconds: 3,
+      exactFrameCount: 90,
       reviewStatus: 'HUMAN_REVIEW_PENDING',
       approvalStatus: 'PENDING_HUMAN_REVIEW',
       candidate: {
@@ -85,7 +80,7 @@ console.log('▶ [1/7] Testing Fail-Closed Behavior When No Secret is Configured
   delete process.env.TRUSTED_APPROVAL_TOKENS;
 
   try {
-    const unconfiguredOrchestrator = new ProductionOrchestrator({
+    const unconfiguredOrchestrator = createOrchestrator({
       trustedApprovalToken: null,
       trustedApprovalTokens: [],
       unattendedApproval: false
@@ -138,7 +133,7 @@ console.log('▶ [1/7] Testing Fail-Closed Behavior When No Secret is Configured
 // 1. Missing Token Tests (When Trusted Secret Is Configured)
 console.log('▶ [2/7] Testing Missing Candidate Tokens with Configured Secret...');
 {
-  const orchestrator = new ProductionOrchestrator({
+  const orchestrator = createOrchestrator({
     trustedApprovalToken: EXTERNAL_TRUSTED_SECRET,
     unattendedApproval: false
   });
@@ -178,7 +173,7 @@ console.log('▶ [2/7] Testing Missing Candidate Tokens with Configured Secret..
 // 2. Arbitrary Non-Empty String Tests
 console.log('▶ [3/7] Testing Arbitrary Non-Empty String Rejection...');
 {
-  const orchestrator = new ProductionOrchestrator({
+  const orchestrator = createOrchestrator({
     trustedApprovalToken: EXTERNAL_TRUSTED_SECRET,
     unattendedApproval: false
   });
@@ -214,7 +209,7 @@ console.log('▶ [3/7] Testing Arbitrary Non-Empty String Rejection...');
 // 3. Cryptographically Signed Approval Records & Tampered Signature Tests
 console.log('▶ [4/7] Testing Cryptographic HMAC Signatures & Tampered Rejection...');
 {
-  const orchestrator = new ProductionOrchestrator({
+  const orchestrator = createOrchestrator({
     trustedApprovalToken: EXTERNAL_TRUSTED_SECRET,
     unattendedApproval: false
   });
@@ -270,7 +265,7 @@ console.log('▶ [4/7] Testing Cryptographic HMAC Signatures & Tampered Rejectio
 // 4. Correct Externally Configured Token Tests
 console.log('▶ [5/7] Testing Correct Externally Configured Token Success...');
 {
-  const orchestrator = new ProductionOrchestrator({
+  const orchestrator = createOrchestrator({
     trustedApprovalToken: EXTERNAL_TRUSTED_SECRET,
     unattendedApproval: false
   });
@@ -305,7 +300,7 @@ console.log('▶ [5/7] Testing Correct Externally Configured Token Success...');
 // 5. Unattended Policy Explicit Configuration Tests
 console.log('▶ [6/7] Testing Unattended CI/CD Automated Policy...');
 {
-  const orchestrator = new ProductionOrchestrator({
+  const orchestrator = createOrchestrator({
     unattendedApproval: true
   });
 
@@ -328,7 +323,7 @@ console.log('▶ [6/7] Testing Unattended CI/CD Automated Policy...');
 // 6. Zero Credential Leakage Audit
 console.log('▶ [7/7] Auditing Zero Credential Leakage in Reports, Logs & Records...');
 {
-  const orchestrator = new ProductionOrchestrator({
+  const orchestrator = createOrchestrator({
     trustedApprovalToken: EXTERNAL_TRUSTED_SECRET,
     unattendedApproval: false
   });
@@ -361,7 +356,7 @@ console.log('▶ [7/7] Auditing Zero Credential Leakage in Reports, Logs & Recor
   console.log('  ✓ Complete zero-leakage invariant verified.\n');
 }
 
-if (tempApprovalMediaDir) fs.rmSync(tempApprovalMediaDir, { recursive: true, force: true });
+fixture.cleanup();
 
 console.log('======================================================================');
 console.log('🎉 ALL 7 CREDENTIAL HARDENING & APPROVAL SECURITY TESTS PASSED (100%)!');

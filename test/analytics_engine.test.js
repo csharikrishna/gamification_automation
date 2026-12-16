@@ -1,7 +1,7 @@
 // Unit Tests: Analytics Engine, YouTube CSV/JSON Importer & Experiment Tracker
 const assert = require('assert');
 const fs = require('fs');
-const os = require('os');
+const {sandbox}=require('./helpers/isolated-fixtures');
 const path = require('path');
 const { YouTubeCSVImporter } = require('../core/analytics/youtube-csv-importer');
 const { AnalyticsEngine } = require('../core/analytics/analytics-engine');
@@ -58,25 +58,17 @@ assert.strictEqual(jsonRecords[0].window, '7d');
 assert(Math.abs(jsonRecords[0].metrics.stayedToWatch - 0.55) < 1e-6);
 console.log('  ✓ CSV (BOM, quotes, Total skip, % & MM:SS) and JSON parsing verified.');
 
-// 2. AnalyticsEngine: join with data/history.jsonl + ConceptSpec & dynamic medians
+// 2. AnalyticsEngine: join deterministic history + ConceptSpec & dynamic medians
 console.log('\n▶ [2/4] Testing AnalyticsEngine Join & Dynamic Channel Medians...');
 const engine = new AnalyticsEngine();
-const repoHistoryPath = path.resolve(__dirname, '../data/history.jsonl');
-let tempHistoryDir = null;
-let historyPath = repoHistoryPath;
-if (!fs.existsSync(historyPath)) {
-  tempHistoryDir = fs.mkdtempSync(path.join(os.tmpdir(), 'analytics-history-'));
-  historyPath = path.join(tempHistoryDir, 'history.jsonl');
-  fs.writeFileSync(historyPath, JSON.stringify({
-    pairKey: '1 SPEED BALL VS 50 GIANTS',
-    id: 'race_20261123_105414_00002',
-    watchScore: 92,
-    mode: 'multi_race'
-  }) + '\n', 'utf8');
-}
-const loadedHistory = engine.loadHistory(historyPath);
-if (tempHistoryDir) fs.rmSync(tempHistoryDir, { recursive: true, force: true });
-assert(loadedHistory.length > 0, 'Should load real records from data/history.jsonl');
+const fixture=sandbox('analytics-history');
+const historyPath=path.join(fixture.dir,'history.jsonl');
+fs.writeFileSync(historyPath,JSON.stringify({
+  pairKey:'1 SPEED BALL VS 50 GIANTS',id:'race_20261123_105414_00002',watchScore:92,mode:'multi_race'
+})+'\n','utf8');
+const loadedHistory=engine.loadHistory(historyPath);
+fixture.cleanup();
+assert.strictEqual(loadedHistory.length,1,'Should load the deterministic history fixture');
 
 engine.setConcepts([
   {
@@ -91,7 +83,7 @@ engine.setConcepts([
 ]);
 
 const joined = engine.joinRecords(csvRecords);
-assert.strictEqual(joined[0].joined.matched, true, 'First record should join with data/history.jsonl');
+assert.strictEqual(joined[0].joined.matched, true, 'First record should join with fixture history.jsonl');
 assert.strictEqual(joined[0].joined.historyId, 'race_20261123_105414_00002');
 assert.strictEqual(joined[0].joined.watchScore, 92);
 assert.strictEqual(joined[1].joined.matched, true, 'Second record should join with ConceptSpec');
