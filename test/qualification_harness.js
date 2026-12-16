@@ -9,6 +9,8 @@ const path = require('path');
 const { createStudioServer, listenLocal } = require('../core/production/studio-http');
 const { execFileSync, spawnSync } = require('child_process');
 const { renderVideo, createRenderBrowser, prepareRenderPage } = require('../core/production/render-manager');
+const { sourceIdentity } = require('../core/production/source-identity');
+const { writeQualificationReport } = require('../core/production/qualification-report');
 const { SimulationEngine } = require('../src/engine.js');
 const { ConfigValidator } = require('../src/config_validator.js');
 const { MathEvaluator } = require('../src/math_evaluator.js');
@@ -29,7 +31,7 @@ const results = {
   checklist: {}
 };
 
-async function runQualification(workDir) {
+async function runQualification(workDir,sourceStart) {
   const proofPath = name => path.join(workDir, name);
   // =========================================================================
   // 1. Configuration Validation (Checklist Item 1)
@@ -695,36 +697,29 @@ async function runQualification(workDir) {
   const checklistEntries = Object.entries(results.checklist);
   const totalChecks = checklistEntries.length;
   const passedChecks = checklistEntries.filter(([_, status]) => status === 'PASSED').length;
-  const hasFailures = passedChecks < totalChecks;
+  const sourceEnd=sourceIdentity(path.resolve(__dirname,'..'));
+  const sourceChanged=sourceStart.commit!==sourceEnd.commit||sourceStart.tree!==sourceEnd.tree;
+  const hasFailures = totalChecks!==12 || passedChecks!==12 || sourceChanged;
 
   for (const [item, status] of checklistEntries) {
     console.log(`  ${status === 'PASSED' ? '✅' : '❌'} ${item}: ${status}`);
   }
 
-  // Write machine-readable qualification report to disk
-  try {
-    const reportPath = proofPath('qualification_report.json');
-    if (!fs.existsSync(path.dirname(reportPath))) fs.mkdirSync(path.dirname(reportPath), { recursive: true });
-    fs.writeFileSync(reportPath, JSON.stringify({
-      generatedAt: new Date().toISOString(),
-      verdict: hasFailures ? 'FAILED' : '100% CERTIFIED FOR PRODUCTION',
-      passedChecks,
-      totalChecks,
-      profiling: results.profiling,
-      visualInspection: results.visualInspection,
-      checklist: results.checklist
-    }, null, 2));
-    console.log(`\n  ✓ Saved machine-readable qualification report to: ${reportPath}`);
-  } catch (e) {
-    throw new Error(`Could not write qualification_report.json: ${e.message}`);
-  }
+  // A dirty run can exercise gates but cannot serve as clean release evidence.
+  writeQualificationReport(workDir,path.resolve('output'),{
+    generatedAt:new Date().toISOString(),verdict:hasFailures?'FAILED':'PASSED',
+    sourceStart,sourceEnd,cleanEvidence:!sourceStart.dirty&&!sourceEnd.dirty&&!sourceChanged,
+    passedChecks,totalChecks,profiling:results.profiling,visualInspection:results.visualInspection,
+    checklist:results.checklist,limitations:['Synthetic scratch cleanup is not process failure injection','Subjective audio and visuals are not certified']
+  });
+  console.log('Qualification report: '+proofPath('qualification_report.json'));
 
   console.log('='.repeat(70));
   if (hasFailures) {
     console.error(`❌ RELEASE QUALIFICATION FAILED: Only ${passedChecks}/${totalChecks} items passed.`);
     process.exitCode=1;
   } else {
-    console.log(`🎉 RELEASE QUALIFICATION VERDICT: ${passedChecks}/${totalChecks} PASSED (100% CERTIFIED FOR PRODUCTION)`);
+    console.log(`🎉 RELEASE QUALIFICATION VERDICT: ${passedChecks}/${totalChecks} PASSED (locked-game engineering gates)`);
     console.log('='.repeat(70));
     process.exitCode=0;
   }
@@ -735,7 +730,17 @@ const qualificationRoot=path.resolve('output','qualification');
 fs.mkdirSync(qualificationRoot,{recursive:true});
 const workDir=fs.mkdtempSync(path.join(qualificationRoot,'run-'));
 console.log('Qualification artifacts: '+workDir);
-runQualification(workDir).catch(err => {
+const sourceStart=sourceIdentity(path.resolve(__dirname,'..'));
+runQualification(workDir,sourceStart).catch(err => {
   console.error('Fatal Harness Failure:', err);
+  // Preserve a failed run rather than silently leaving an older passing summary.
+  try{
+    if(!fs.existsSync(path.join(workDir,'qualification_report.json')))writeQualificationReport(workDir,path.resolve('output'),{
+      generatedAt:new Date().toISOString(),verdict:'FAILED',sourceStart,
+      sourceEnd:sourceIdentity(path.resolve(__dirname,'..')),cleanEvidence:false,
+      totalChecks:12,passedChecks:Object.values(results.checklist).filter(v=>v==='PASSED').length,
+      checklist:results.checklist,error:String(err.message)
+    });
+  }catch(reportError){console.error('Failed to persist qualification failure:',reportError.message);}
   process.exitCode=1;
 });

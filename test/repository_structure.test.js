@@ -28,3 +28,24 @@ test('shared core has no direct imports of game, CLI or compatibility layers',()
 test('legacy HTTP entry point is exactly the canonical shared implementation',()=>{
   assert.strictEqual(require('../scripts/lib/studio-http'),require('../core/production/studio-http'));
 });
+
+test('qualification summaries are isolated, replaceable and bound to clean current source',t=>{
+  const os=require('node:os');
+  const {writeQualificationReport,readQualificationReport}=require('../core/production/qualification-report');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'qualification-report-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const identity={commit:'a'.repeat(40),tree:'b'.repeat(40),dirty:false};
+  const a=fs.mkdtempSync(path.join(dir,'run-')), b=fs.mkdtempSync(path.join(dir,'run-'));
+  const report={sourceStart:identity,sourceEnd:identity,verdict:'PASSED',totalChecks:12,passedChecks:12,
+    checklist:Object.fromEntries(Array.from({length:12},(_,i)=>['gate'+i,'PASSED']))};
+  writeQualificationReport(a,dir,report);
+  assert.equal(readQualificationReport(dir,identity).verdict,'PASSED');
+  assert.equal(readQualificationReport(dir,{...identity,dirty:true}),null);
+  assert.equal(readQualificationReport(dir,{...identity,tree:'c'.repeat(40)}),null);
+  assert.throws(()=>writeQualificationReport(a,dir,report),/EEXIST/);
+  writeQualificationReport(b,dir,{...report,verdict:'FAILED',passedChecks:1});
+  assert.equal(readQualificationReport(dir,identity).verdict,'FAILED');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(a,'qualification_report.json'))).verdict,'PASSED');
+  fs.writeFileSync(path.join(dir,'qualification_report.json'),JSON.stringify({verdict:'PASSED'}));
+  assert.equal(readQualificationReport(dir,identity),null);
+});

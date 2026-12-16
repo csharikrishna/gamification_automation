@@ -11,6 +11,7 @@ const { renderVideo } = require('../core/production/render-manager');
 const { QueueRepository } = require('../core/publishing/queue-repository');
 const { PublishingScheduler } = require('../core/publishing/scheduler');
 const { VideoVault } = require('../core/production/video-vault');
+const { readQualificationReport } = require('../core/production/qualification-report');
 
 const { generateScenarios } = require('./stages/scenario-generator');
 const { simulateScenarios } = require('./stages/simulation-runner');
@@ -395,13 +396,7 @@ class ProductionOrchestrator {
         toleranceSeconds: 0.6
       },
       vaultStatistics: this.vault.getStats(),
-      qualificationEvidence: (() => {
-        const qPath = path.join(this.outputDir, 'qualification_report.json');
-        if (fs.existsSync(qPath)) {
-          try { return JSON.parse(fs.readFileSync(qPath, 'utf8')); } catch (e) {}
-        }
-        return null;
-      })(),
+      qualificationEvidence: readQualificationReport(this.outputDir),
       executionSummary: {
         scenariosExecuted: configs.length,
         candidatesExtracted: scoredClips.length,

@@ -1,6 +1,7 @@
 # Documentation Index
 
 ## Governance & Agent Readiness
+- [REPOSITORY_MAINTENANCE.md](operations/REPOSITORY_MAINTENANCE.md) — Clean-checkout, qualification and required-check runbook
 - [AGENTS.md](../AGENTS.md) — Authoritative AI coding agent instructions, boundaries, and validation commands
 - [CONTRIBUTING.md](../CONTRIBUTING.md) — Prerequisites, repository standards, and PR verification checklist
 - [SECURITY.md](../SECURITY.md) — Vulnerability reporting, secret boundaries, and server/approval controls

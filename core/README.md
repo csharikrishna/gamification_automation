@@ -20,5 +20,5 @@ Shared subsystems used across games, the CLI worker (`scripts/production-worker.
 | `visual/` | `camera-director.js`, `fx-engine.js`, `hud-renderer.js` | Critically-damped camera pan/zoom/shake (`fxRng`), frame-rate-independent particle FX, screen-space HUD renderer |
 
 ## Design Rules
-- **Core never imports a specific game.** Game discovery happens exclusively through `core/engine/registry.js`.
+- **Core has no direct game, CLI or compatibility-layer imports.** Registry-mediated production policy access preserves the legacy game-specific behaviors.
 - **Simulation determinism:** Never use `Math.random()` or wall-clock time inside simulation paths; use `core/simulation/prng.js`.

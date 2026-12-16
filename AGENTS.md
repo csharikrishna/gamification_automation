@@ -36,7 +36,7 @@ Before modifying code, read in order:
 ## 6. Required Validation Commands
 Run before opening or merging a PR:
 ```bash
-npm run check:repo          # games:sync --check, lock:verify, audit:components
+npm run check:repo          # structure checks, games sync, lock verification, component inventory
 npm run test:core           # core simulation, adapters, production, scheduler, publisher, vault, approval, studio HTTP
 npm run test:games          # game registry & adapter suites
 npm run test:marble-lab     # Marble Lab quality, physics, determinism, render & story suites
