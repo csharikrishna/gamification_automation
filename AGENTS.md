@@ -15,7 +15,7 @@ Before modifying code, read in order:
 4. `docs/README.md` (index for operations, Marble Lab evolution, and game specs)
 
 ## 3. Architecture & Ownership Boundaries
-- **Core decoupling**: `core/` must never import a specific game. Game discovery happens exclusively through `core/engine/registry.js`.
+- **Core decoupling**: `core/` must not directly import `games/`, `scripts/`, or compatibility `src/` files. Game discovery and existing game-specific production policy loading happen through `core/engine/registry.js`.
 - **Dual-runtime modules**: Shared modules in `core/` and `games/` use the UMD pattern (`window.<Symbol>` + `module.exports = { <Symbol> }`).
 - **Studio manifest sync**: Whenever `browserScripts` in any `games/*/manifest.js` changes, run `npm run games:sync` and verify with `npm run games:sync -- --check`.
 - **Locked game**: `games/multiplying-ball-race/` is locked at `v1.0.0` via `LOCK.json`. Never modify files inside it; verify with `npm run lock:verify`.

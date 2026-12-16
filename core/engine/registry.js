@@ -42,14 +42,16 @@
       validate(manifest);
       const m = Object.assign({ aliases: [], category: 'uncategorized', status: 'EXPERIMENTAL', order: 100, browserScripts: ['game-adapter.js'] }, manifest);
       if (!m.adapter.file) m.adapter = Object.assign({ file: 'game-adapter.js' }, m.adapter);
-      manifests.set(m.id, m);
-      for (const a of [m.id, m.dir, ...m.aliases]) {
-        if (!a) continue;
-        const key = clean(a);
+      // Validate every alias before mutating either registry map. A failed
+      // registration must not leave a half-installed game or stale aliases.
+      const keys = [...new Set([m.id, m.dir, ...m.aliases].filter(Boolean).map(clean))];
+      for (const key of keys) {
         const owner = aliases.get(key);
-        if (owner && owner !== m.id) throw new Error(`GameRegistry: alias "${a}" of "${m.id}" already belongs to "${owner}"`);
-        aliases.set(key, m.id);
+        if (owner && owner !== m.id) throw new Error(`GameRegistry: alias "${key}" of "${m.id}" already belongs to "${owner}"`);
       }
+      for (const [key, owner] of aliases) if (owner === m.id) aliases.delete(key);
+      manifests.set(m.id, m);
+      for (const key of keys) aliases.set(key, m.id);
       return m;
     }
 
@@ -122,6 +124,23 @@
       if (!found) return null;
       // Some UMD bundles expose a module object ({ X, ... }) under the global name.
       return (typeof found === 'function') ? found : (found[name] || null);
+    }
+
+    // Node-only production policy access for existing game-specific callers.
+    // The registry, not shared consumers, owns filesystem resolution.
+    // This is intentionally limited to a single named module in production/.
+    static getProductionModule(type, name) {
+      if (!isNode) throw new Error('GameRegistry: production modules require Node.js');
+      if (typeof name !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(name))
+        throw new Error('GameRegistry: invalid production module name');
+      const m = GameRegistry.get(type);
+      if (!m?.absDir) throw new Error('GameRegistry: unknown production game '+type);
+      const path = require('path'), fs = require('fs');
+      const rootDir = fs.realpathSync(m.absDir);
+      const file = path.join(rootDir, 'production', name+'.js');
+      if (!fs.existsSync(file) || fs.realpathSync(file) !== file || !fs.statSync(file).isFile())
+        throw new Error('GameRegistry: missing or invalid production module '+m.id+'/'+name);
+      return require(file);
     }
 
     static createGame(config = {}) {

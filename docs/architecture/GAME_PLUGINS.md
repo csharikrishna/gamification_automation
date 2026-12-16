@@ -1,6 +1,6 @@
 # Game plug-ins
 
-Every game is a self-contained folder under `games/`. Core code (render manager, orchestrator, studio page) never names a game. It looks games up through the registry in `core/engine/registry.js`.
+Every game is a self-contained folder under `games/`. Generic infrastructure looks games up through `core/engine/registry.js`. Existing game-specific production policies may select a registered game by ID and use `GameRegistry.getProductionModule(id, name)` (Node only, restricted to one named file under `production/`). Shared modules do not directly import game directories. The legacy race creative policy and Marble Lab post-kit scoring remain intentionally game-specific; this is not a claim that their domain logic is generic.
 
 ## Adding a game
 
