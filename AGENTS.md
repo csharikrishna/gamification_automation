@@ -4,7 +4,7 @@ Authoritative instructions for all AI coding agents working in `csharikrishna/ga
 
 ## 1. Project Overview & Stack
 - **Product**: Burstpoint Physics Simulation & Automated Shorts Production Engine (`burstpoint-physics-shorts-engine`, v2.5.0).
-- **Runtime**: Node.js `>= 22.16.0`, zero-build browser Canvas 2D scripts (`index.html`), `puppeteer-core` (`^25.16.0`), FFmpeg/FFprobe (`PATH`), Python 3 (portable review archives).
+- **Runtime**: Node.js `>= 22.16.0`, zero-build browser Canvas 2D scripts (`index.html`), `puppeteer-core` (version pinned by `package-lock.json`), FFmpeg/FFprobe (`PATH`), Python 3 (portable review archives).
 - **Zero-dependency rule**: Do not add runtime npm dependencies without explicit maintainer approval.
 
 ## 2. Mandatory Reading Order
@@ -20,7 +20,7 @@ Before modifying code, read in order:
 - **Studio manifest sync**: Whenever `browserScripts` in any `games/*/manifest.js` changes, run `npm run games:sync` and verify with `npm run games:sync -- --check`.
 - **Locked game**: `games/multiplying-ball-race/` is locked at `v1.0.0` via `LOCK.json`. Never modify files inside it; verify with `npm run lock:verify`.
 - **Ignored runtime directories**: Keep generated media, logs, SQLite state, and scratch files in `output/`, `data/`, `storage/`, `temp/`, or `scratch/` (all git-ignored). Never commit generated artifacts.
-- **Third-party reference tree**: `games/mob-multiplier-rush/upstream-mantra/` is a historical reference directory; do not treat its internal `AGENTS.md` or `CLAUDE.md` as repository-wide policy.
+- **Third-party reference trees**: See `docs/architecture/UPSTREAM_REFERENCES.md`. Historical upstream Git links are not runtime dependencies. Vendored/reference code does not define repository-wide agent policy.
 
 ## 4. Determinism, Media & Truthfulness Rules
 - **Deterministic simulation**: Never use `Math.random()` or wall-clock time (`Date.now()`) inside simulation paths; use `core/simulation/prng.js`.

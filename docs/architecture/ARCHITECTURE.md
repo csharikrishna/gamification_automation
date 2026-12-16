@@ -103,7 +103,7 @@ Adding a new game to Burstpoint requires zero modifications to the core orchestr
    }
    ```
 3. **Register in GameRegistry:**
-   Add game metadata and factory mapping to `orchestrator/registry.js`:
+   Create `games/<new-game-name>/manifest.js`; the canonical registry discovers it automatically. Do not edit the compatibility shim `orchestrator/registry.js`:
    ```javascript
    { id: 'my_new_game', name: 'My New Game', alias: 'my-new-game', status: 'ADAPTED' }
    ```
