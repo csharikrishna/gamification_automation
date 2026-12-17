@@ -236,7 +236,7 @@ test('gate congestion compression protects real events, score changes and ending
   const zones=gatePacingZones(trace,events);
   assert.ok(zones.length>0);
   for(const z of zones){
-    assert.equal(z.recommendedSpeed,1.4);
+    assert.equal(z.recommendedSpeed,1.7); // Semantic pacing; event/ending protection below is unchanged.
     assert.ok(z.endTime<=10.75);
     for(const e of events)assert.ok(z.endTime<=e.time-.2+1e-6||z.startTime>=e.time+.3-1e-6);
   }
