@@ -13,8 +13,11 @@
 - `audio_director.test.js`, `visual_camera.test.js`, `narrative_director.test.js`, `editorial_engine.test.js`, `concept_intelligence.test.js`, `analytics_engine.test.js`
 - `production_automation.test.js`, `batch_publishing.test.js`, `publishing_scheduler.test.js`, `youtube_publisher.test.js`, `video_vault.test.js`, `approval_security.test.js`
 - `integration_e2e.test.js`, `polish_verification.test.js`, `performance_benchmark.test.js`
-- `qualification_harness.js` — 12-gate deep release harness (`npm run qualify`)
+- `repository_structure.test.js` — Git links, module boundaries, compatibility and qualification-report checks (`npm run check:repo`)
+- `qualification_harness.js` — 12-gate locked-game engineering harness (`npm run qualify`); unique `output/qualification/run-*` evidence, atomic latest summary, shared browser discovery. A passing report is not a subjective creative or process-failure-injection certification.
 
 ## Per-Game Suites & Fixtures
 - `mob_rush_vs.test.js`, `mob_multiplier_rush.test.js`, `knife_hit.test.js`, `suika_game.test.js`, `canvas_tetris.test.js` (`npm run test:games`)
 - `fixtures/candidate_catalog_100.json` — Deterministic 100-candidate catalog fixture
+
+Legacy analytics, vault, scheduler, publisher and approval tests use shared generated fixtures in OS temporary directories (`test/helpers/isolated-fixtures.js`). They do not consume developer history, output media, real queues or credentials. The vault re-encoding and distinct-frame checks execute unconditionally, including on a fresh checkout. Generated gradients exercise actual FFmpeg dHash decoding, not subjective visual quality.

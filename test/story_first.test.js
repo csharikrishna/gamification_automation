@@ -310,3 +310,15 @@ test('cover evidence rejects inconsistent components and arbitrary tie selection
   assert.throws(()=>validateOpeningSelection({...cover,candidates:candidates.map(c=>({...c,score:.7}))},options),/opening selection/);
   assert.throws(()=>validateOpeningSelection({...cover,candidates:[...candidates.slice(0,5),{...candidates[5],detail:NaN}]},options),/opening selection/);
 });
+
+test('maintained semantic benchmark preserves historical comparison and pins maintenance source',()=>{
+  const {parseArgs,MAINTAINED_BASELINE,MAINTAINED_BASE_TREE,MAINTAINED_LOCK_BLOB,SEMANTIC_BASELINE}=require('../scripts/benchmark-marble-render');
+  const args=['--base','baseline','--out','out','--comparison'];
+  assert.equal(parseArgs([...args,'semantic-maintained']).comparison,'semantic-maintained');
+  assert.equal(parseArgs([...args,'semantic']).comparison,'semantic');
+  assert.equal(MAINTAINED_BASELINE,'eb8e3ceb5393625db897c1ab0ba09d8589be1a8f');
+  assert.equal(MAINTAINED_BASE_TREE,'333564f5ffb11c31371b620e4b5bf6868203a4be');
+  assert.equal(MAINTAINED_LOCK_BLOB,'4597b6f780bf6bc8b66be5fcd1bb6c1394206524');
+  assert.equal(SEMANTIC_BASELINE,'4400aa02a3303a01af3e407ef4d4026d02daf35a');
+  assert.throws(()=>parseArgs([...args,'semantic-maintained','--capture','rgba']),/Invalid benchmark options/);
+});

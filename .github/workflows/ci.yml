@@ -1,0 +1,113 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  repo-and-core:
+    name: Repo Integrity, Security & Core Suites
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Repository integrity checks
+        run: npm run check:repo
+
+      - name: Dependency vulnerability audit
+        run: npm run audit:dependencies
+
+      - name: Run core suites
+        run: npm run test:core
+
+      - name: Run game suites
+        run: npm run test:games
+
+  marble-lab-and-subsystems:
+    name: Marble Lab & Subsystem Suites
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Marble Lab suites
+        run: npm run test:marble-lab
+
+      - name: Run subsystem suites
+        run: npm run test:subsystems
+
+  native-qualification:
+    name: Native Render Qualification
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Discover installed Chrome
+        shell: bash
+        run: |
+          browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          test -x "$browser"
+          echo "CHROME_BIN=$browser" >> "$GITHUB_ENV"
+          "$browser" --version
+          ffmpeg -version
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run native qualification
+        run: npm run qualify
+
+      - name: Print qualification summary
+        if: always()
+        shell: bash
+        run: |
+          if test -f output/qualification_report.json; then
+            cat output/qualification_report.json
+          fi

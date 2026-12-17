@@ -16,6 +16,9 @@ const STORY_BASELINE='3f25d7c625b7627808a512c38e9592be2edf46ed';
 const STORY_BASE_TREE='ca8617f24b123d1165f5beab2435a971c0fa4340';
 const SEMANTIC_BASELINE='4400aa02a3303a01af3e407ef4d4026d02daf35a';
 const SEMANTIC_BASE_TREE='8d4fc7745f561d2b24a585b9e2dfd7ba7c494549';
+const MAINTAINED_BASELINE='eb8e3ceb5393625db897c1ab0ba09d8589be1a8f';
+const MAINTAINED_BASE_TREE='333564f5ffb11c31371b620e4b5bf6868203a4be';
+const MAINTAINED_LOCK_BLOB='4597b6f780bf6bc8b66be5fcd1bb6c1394206524';
 const STORY_FIXTURES=Object.freeze([...FIXTURES,
   {mode:'giant_vs_swarm',seed:2003,hook:'simple_competition'},
   {mode:'gravity_vs_chaos',seed:4021,hook:'simple_competition'},
@@ -45,7 +48,7 @@ function parseArgs(args){
   }
   if(!opts.base||!opts.out||!Number.isInteger(opts.runs)||opts.runs<1||opts.runs>5||
     !['jpeg','rgba'].includes(opts.capture)||!['auto','software'].includes(opts.canvasBackend)||
-    !['exact','story','semantic'].includes(opts.comparison)||
+    !['exact','story','semantic','semantic-maintained'].includes(opts.comparison)||
     (opts.comparison!=='exact'&&(opts.capture!=='jpeg'||opts.canvasBackend!=='auto'))||
     (opts.mode&&!(opts.comparison!=='exact'?STORY_FIXTURES:FIXTURES).some(f=>fixtureKey(f)===opts.mode)))throw Error('Invalid benchmark options');
   return opts;
@@ -141,14 +144,19 @@ function runOne(root,source,fixture,folder,variant,options){
 }
 function benchmark(options){
   const current=path.resolve(__dirname,'..'),base=identity(options.base),after=identity(current);
-  const semantic=options.comparison==='semantic',story=options.comparison==='story'||semantic;
-  if(story&&(base.commit!==(semantic?SEMANTIC_BASELINE:STORY_BASELINE)||base.tree!==(semantic?SEMANTIC_BASE_TREE:STORY_BASE_TREE)))throw Error('Creative comparison requires qualified immediate baseline');
+  const maintained=options.comparison==='semantic-maintained';
+  const semantic=options.comparison==='semantic'||maintained,story=options.comparison==='story'||semantic;
+  if(story&&(base.commit!==(maintained?MAINTAINED_BASELINE:semantic?SEMANTIC_BASELINE:STORY_BASELINE)||
+    base.tree!==(maintained?MAINTAINED_BASE_TREE:semantic?SEMANTIC_BASE_TREE:STORY_BASE_TREE)))throw Error('Creative comparison requires qualified immediate baseline');
+  if(maintained&&[options.base,current].some(root=>git(root,'rev-parse','HEAD:package-lock.json')!==MAINTAINED_LOCK_BLOB))
+    throw Error('Maintained semantic comparison requires unchanged dependency lockfile');
   const captureOnly=base.tree===after.tree;
   if(captureOnly&&options.capture==='jpeg'&&options.canvasBackend==='auto')throw Error('Identical source and capture settings; no comparison to perform');
   if(fs.existsSync(options.out))throw Error('Benchmark output must be new');
   fs.mkdirSync(options.out,{recursive:true});
   const report={schemaVersion:1,beforeRevision:base.commit,afterRevision:after.commit,beforeTree:base.tree,afterTree:after.tree,
-    comparisonScope:semantic?'SEMANTIC_EDITORIAL':story?'STORY_EDITORIAL':captureOnly?'CAPTURE_ONLY':'SOURCE_AND_CAPTURE',
+    comparisonScope:maintained?'SEMANTIC_MAINTAINED':semantic?'SEMANTIC_EDITORIAL':story?'STORY_EDITORIAL':captureOnly?'CAPTURE_ONLY':'SOURCE_AND_CAPTURE',
+    ...(maintained?{dependencyLockBlob:MAINTAINED_LOCK_BLOB}:{}),
     environment:{platform:process.platform,release:os.release(),node:process.version,cpu:os.cpus()[0]?.model,logicalCpus:os.cpus().length,
       totalRam:os.totalmem(),ffmpeg:execFileSync('ffmpeg',['-version'],{encoding:'utf8'}).split('\n')[0]},
     settings:{profile:'QUICK',fps:60,resolution:'1080x1920',quality:.84,presentation:'cinematic',musicPolicy:'subtle',musicStyle:'auto',
@@ -186,4 +194,4 @@ function benchmark(options){
   }catch(error){report.error=String(error.message);save();throw error;}
 }
 if(require.main===module){try{benchmark(parseArgs(process.argv.slice(2)));}catch(e){console.error(e.message);process.exitCode=1;}}
-module.exports={parseArgs,assertComparable,assertStoryComparable,validateEvidence,median,benchmark,FIXTURES,STORY_FIXTURES,STORY_BASELINE,STORY_BASE_TREE,SEMANTIC_BASELINE,SEMANTIC_BASE_TREE,fixtureKey};
+module.exports={parseArgs,assertComparable,assertStoryComparable,validateEvidence,median,benchmark,FIXTURES,STORY_FIXTURES,STORY_BASELINE,STORY_BASE_TREE,SEMANTIC_BASELINE,SEMANTIC_BASE_TREE,MAINTAINED_BASELINE,MAINTAINED_BASE_TREE,MAINTAINED_LOCK_BLOB,fixtureKey};

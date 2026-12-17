@@ -4,7 +4,7 @@
 // run's evidence/log plus the selected before/after footage and comparisons.
 const fs=require('node:fs'),path=require('node:path');
 const {sha256,portableName}=require('./marble-release-evidence');
-const {FIXTURES,STORY_FIXTURES,STORY_BASELINE,STORY_BASE_TREE,SEMANTIC_BASELINE,SEMANTIC_BASE_TREE,fixtureKey,validateEvidence,assertComparable,assertStoryComparable,median}=require('../benchmark-marble-render');
+const {FIXTURES,STORY_FIXTURES,STORY_BASELINE,STORY_BASE_TREE,SEMANTIC_BASELINE,SEMANTIC_BASE_TREE,MAINTAINED_BASELINE,MAINTAINED_BASE_TREE,MAINTAINED_LOCK_BLOB,fixtureKey,validateEvidence,assertComparable,assertStoryComparable,median}=require('../benchmark-marble-render');
 const {compare}=require('../compare-marble-lab');
 const BASELINE='0e07a54f11c23c3a52d327a9c7800ae840c63bfa';
 const need=(ok,message)=>{if(!ok)throw Error('Matched release evidence: '+message);};
@@ -23,12 +23,14 @@ function checkedFile(root,relative,digest){
 }
 function inspectReport(report,entries,source,readRun){
   const s=report?.settings;
-  const semantic=report?.comparisonScope==='SEMANTIC_EDITORIAL';
+  const maintained=report?.comparisonScope==='SEMANTIC_MAINTAINED';
+  const semantic=report?.comparisonScope==='SEMANTIC_EDITORIAL'||maintained;
   const story=report?.comparisonScope==='STORY_EDITORIAL'||semantic;
   const fixtures=story?STORY_FIXTURES:FIXTURES;
   need(report?.schemaVersion===1&&report.status==='MATCHED_TIMINGS_PENDING_VISUAL_REVIEW'&&
-    (story?report.beforeRevision===(semantic?SEMANTIC_BASELINE:STORY_BASELINE)&&report.beforeTree===(semantic?SEMANTIC_BASE_TREE:STORY_BASE_TREE):
+    (story?report.beforeRevision===(maintained?MAINTAINED_BASELINE:semantic?SEMANTIC_BASELINE:STORY_BASELINE)&&report.beforeTree===(maintained?MAINTAINED_BASE_TREE:semantic?SEMANTIC_BASE_TREE:STORY_BASE_TREE):
       report.comparisonScope==='SOURCE_AND_CAPTURE'&&report.beforeRevision===BASELINE)&&
+    (!maintained||report.dependencyLockBlob===MAINTAINED_LOCK_BLOB)&&
     /^[a-f0-9]{40}$/.test(report.beforeTree||'')&&report.afterRevision===source.commit&&report.afterTree===source.tree&&
     report.environment&&typeof report.environment==='object'&&typeof report.environment.node==='string'&&typeof report.environment.ffmpeg==='string',
     'missing matched qualified baseline or environment proof');
@@ -102,7 +104,7 @@ function stageMatchedRelease(directory,staged,entries,source){
     r.originalVideo=r.video;delete r.video;
   }
   report.comparisons=matches.map(({fixture,entry,before,after})=>{
-    const suffix=report.comparisonScope==='SEMANTIC_EDITORIAL'?'pr11':report.comparisonScope==='STORY_EDITORIAL'?'pr10':'pr9';
+    const suffix=report.comparisonScope==='SEMANTIC_MAINTAINED'?'pr18':report.comparisonScope==='SEMANTIC_EDITORIAL'?'pr11':report.comparisonScope==='STORY_EDITORIAL'?'pr10':'pr9';
     const beforeVideo=fixtureKey(fixture)+'-'+suffix+'.mp4',comparisonFile=fixtureKey(fixture)+'-'+suffix+'-comparison.mp4';
     const b=path.join(staged,'before_after',beforeVideo);
     fs.copyFileSync(originals.get(before).video,b,fs.constants.COPYFILE_EXCL);
@@ -123,7 +125,7 @@ function validateMatchedRelease(root,entries,source){
   });
   need(Array.isArray(report.comparisons)&&report.comparisons.length===matches.length,'missing direct comparison media');
   for(const {fixture,entry,before,after} of matches){
-    const suffix=report.comparisonScope==='SEMANTIC_EDITORIAL'?'pr11':report.comparisonScope==='STORY_EDITORIAL'?'pr10':'pr9';
+    const suffix=report.comparisonScope==='SEMANTIC_MAINTAINED'?'pr18':report.comparisonScope==='SEMANTIC_EDITORIAL'?'pr11':report.comparisonScope==='STORY_EDITORIAL'?'pr10':'pr9';
     const c=report.comparisons.filter(c=>c.mode===fixture.mode&&c.seed===fixture.seed&&(c.experience||'arena')===(fixture.experience||'arena'));
     need(c.length===1,'duplicate/missing direct comparison');
     const p=c[0];

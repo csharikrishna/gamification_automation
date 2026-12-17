@@ -4,16 +4,18 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const { PublishingScheduler } = require('../src/publishing_scheduler.js');
+const {sandbox,media,clearPublishingCredentials,forbidLiveTransport}=require('./helpers/isolated-fixtures');
+clearPublishingCredentials();
 
 console.log('='.repeat(70));
 console.log('📅 BURSTPOINT M4/M5 VERIFICATION: PUBLISHING SCHEDULER & CADENCE');
 console.log('='.repeat(70));
 
-const testDir = path.resolve('output/test_scheduler');
-if (fs.existsSync(testDir)) fs.rmSync(testDir, { recursive: true, force: true });
-fs.mkdirSync(testDir, { recursive: true });
-
-const scheduler = new PublishingScheduler({ outputDir: testDir });
+const fixture=sandbox('scheduler');
+const testDir=path.join(fixture.dir,'scheduler');
+fs.mkdirSync(testDir,{recursive:true});
+const scheduler=new PublishingScheduler({outputDir:testDir});
+forbidLiveTransport(scheduler.publisher);
 const catalogPath = path.resolve(__dirname, 'fixtures/candidate_catalog_100.json');
 
 // Test 1: Generate 32-day schedule
@@ -61,8 +63,9 @@ console.log(`  ✓ Tags:         ${day1.tags.join(' ')}`);
 (async () => {
   // Test 3: Publishing Dispatch & Real Media Verification
   console.log('\n▶ [3/4] Executing Publishing Dispatch with Real Media on Disk...');
-  const testMedia = path.resolve('output/underdog_slow_composed.mp4');
-  assert(fs.existsSync(testMedia), `Test media file must exist at ${testMedia}`);
+  const testMedia=media(fixture.dir,'test_clip.mp4');
+  try {
+    assert(fs.existsSync(testMedia), `Test media file must exist at ${testMedia}`);
 
   const queue = scheduler.getQueue();
   const firstScheduled = queue.find(q => q.status === 'SCHEDULED');
@@ -87,7 +90,7 @@ console.log(`  ✓ Tags:         ${day1.tags.join(' ')}`);
   const q2 = scheduler.getQueue();
   const secondScheduled = q2.find(q => q.status === 'SCHEDULED');
   if (secondScheduled) {
-    secondScheduled.videoPath = 'output/non_existent_clip_xyz.mp4';
+    secondScheduled.videoPath = path.join(fixture.dir,'missing.mp4');
     fs.writeFileSync(scheduler.queuePath, JSON.stringify(q2, null, 2));
 
     const failRes = await scheduler.publishNext();
@@ -111,8 +114,7 @@ console.log(`  ✓ Tags:         ${day1.tags.join(' ')}`);
   // Test 5: Core QueueRepository Hardened Invariants (Locking, Corruption Quarantine, Future Protection, Bounded Retries)
   console.log('\n▶ [5/5] Auditing Core QueueRepository Invariants (Hardened Store)...');
   const { QueueRepository } = require('../core/publishing/queue-repository');
-  const coreTestDir = path.resolve('output/test_core_queue');
-  if (fs.existsSync(coreTestDir)) fs.rmSync(coreTestDir, { recursive: true, force: true });
+  const coreTestDir = path.join(fixture.dir,'core_queue');
   fs.mkdirSync(coreTestDir, { recursive: true });
 
   const coreRepo = new QueueRepository({ outputDir: coreTestDir });
@@ -248,6 +250,9 @@ console.log(`  ✓ Tags:         ${day1.tags.join(' ')}`);
   console.log('\n' + '='.repeat(70));
   console.log('🎉 PUBLISHING AUTOMATION & ROTATING SCHEDULER TESTS PASSED (100%)!');
   console.log('='.repeat(70));
+  } finally {
+    fixture.cleanup();
+  }
 })().catch(err => {
   console.error('Scheduler test failed:', err);
   process.exit(1);

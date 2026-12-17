@@ -103,19 +103,27 @@ Adding a new game to Burstpoint requires zero modifications to the core orchestr
    }
    ```
 3. **Register in GameRegistry:**
-   Add game metadata and factory mapping to `orchestrator/registry.js`:
+   Create `games/<new-game-name>/manifest.js`; the canonical registry discovers it automatically. Do not edit the compatibility shim `orchestrator/registry.js`:
    ```javascript
-   { id: 'my_new_game', name: 'My New Game', alias: 'my-new-game', status: 'ADAPTED' }
+   // Use the dual-runtime manifest pattern from GAME_PLUGINS.md.
+   const manifest = {
+     id: 'my_new_game', displayName: 'My New Game',
+     aliases: ['my-new-game'], status: 'ADAPTED',
+     adapter: { file: 'game-adapter.js', export: 'MyNewGame' },
+     browserScripts: ['game-adapter.js']
+   };
+   if (typeof module === 'object' && module.exports) module.exports = manifest;
+   else window.BurstpointRegistry.register(manifest);
    ```
 4. **Verify Seeded Determinism:**
-   Run `npm run test:adapters` to ensure two independent executions with identical seeds produce bit-exact replay outputs.
+   Run `npm run games:sync`, then `npm run check:repo`, `npm run test:registry` and `npm run test:adapters` to check the plugin contract and ensure two independent executions with identical seeds produce bit-exact replay outputs.
 
 ---
 
 ## 5. How to Extend Rendering, Physics, and Production Modules
 
 - **Extending Rendering:**
-  Add or replace canvas layer passes in `games/multiplying-ball-race/rendering/layers/`. Each layer exports a dedicated draw function (`renderBackground`, `renderHeader`, `renderTracks`, etc.) that operates on `(ctx, engine, theme, director, w, h)`.
+  For Marble Lab (`games/marble-lab/rendering/`), arena art, machine art, obstacles, materials, and HUD live in focused UMD modules composed by `renderer.js`. For the locked flagship (`games/multiplying-ball-race/rendering/layers/`), each layer exports a dedicated draw function (`renderBackground`, `renderHeader`, `renderTracks`, etc.) operating on `(ctx, engine, theme, director, w, h)`.
   Color palettes and visual styles are decoupled in `games/multiplying-ball-race/rendering/themes.js`.
 - **Extending Physics:**
   Simulation algorithms reside in `games/<game>/engine/`. To customize ball interactions, spatial grid neighbor searches, or restitution parameters, extend `CollisionSolver` in `collisions.js` and `PhysicsWorld` in `physics.js`.

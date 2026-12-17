@@ -6,15 +6,14 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { VideoVault } = require('../core/production/video-vault');
+const {sandbox,media,ffmpeg}=require('./helpers/isolated-fixtures');
 
 console.log('======================================================================');
 console.log('🗄️ BURSTPOINT PERSISTENT VIDEO VAULT & ANTI-REPETITION AUDIT');
 console.log('======================================================================\n');
 
-const testStorageDir = path.resolve('storage/test_video_vault');
-if (fs.existsSync(testStorageDir)) {
-  fs.rmSync(testStorageDir, { recursive: true, force: true });
-}
+const fixture=sandbox('vault');
+const testStorageDir=path.join(fixture.dir,'vault');
 
 try {
   const vault = new VideoVault({ storageDir: testStorageDir });
@@ -53,25 +52,31 @@ try {
 
   // 3. Archiving and Retrieval
   console.log('▶ [3/7] Testing Video Archiving & Storage...');
-  const realMediaPath = path.resolve('output/underdog_slow_composed.mp4');
-  const realPHash = fs.existsSync(realMediaPath) ? VideoVault.computePerceptualHash(realMediaPath, 2) : '0b33610520454500';
+  // Monotonic luminance gradients give unambiguous decoded-frame dHashes.
+  const gradient=direction=>'nullsrc=size=320x240:rate=30,geq=lum='+direction+':cb=128:cr=128';
+  const realMediaPath=media(fixture.dir,'base.mp4',{seconds:4,audio:false,pattern:gradient('16+219*X/(W-1)')});
+  const realPHash=VideoVault.computePerceptualHash(realMediaPath,2);
+  assert.strictEqual(realPHash,'0000000000000000','Ascending decoded gradient must have zero dHash; byte fallback is not proof');
+  const shaBase=crypto.createHash('sha256').update(fs.readFileSync(realMediaPath)).digest('hex');
+  const sizeMb=Number((fs.statSync(realMediaPath).size/1024/1024).toFixed(2));
 
   const record1 = vault.archiveVideo({
     clipId: 'test_clip_01',
     gameType: 'multiplying-ball-race',
     seed: 40317,
     config: cfgA,
-    sha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+    sha256: shaBase,
     perceptualHash: realPHash,
-    videoPath: 'output/test_clip_01.mp4',
-    durationSeconds: 20,
-    exactFrameCount: 1200,
-    fileSizeMb: 12.5,
+    videoPath: realMediaPath,
+    durationSeconds: 4,
+    exactFrameCount: 120,
+    fileSizeMb: sizeMb,
+    fps:30,resolution:'320x240',
     title: 'Test Clip 1'
   });
   assert.strictEqual(vault.getIndex().totalVideos, 1);
   assert.strictEqual(vault.hasVideo({ clipId: 'test_clip_01' }), true);
-  assert.strictEqual(vault.hasVideo({ sha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855' }), true);
+  assert.strictEqual(vault.hasVideo({ sha256: shaBase }), true);
   console.log('  ✓ Video successfully archived and queryable by clipId, SHA-256, and perceptualHash.\n');
 
   // 4. Anti-Repetition Guardrails & Visual Perceptual dHash Validation
@@ -82,25 +87,16 @@ try {
 
   const duplicateHashCheck = vault.checkUniqueness({
     config: cfgC,
-    sha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+    sha256: shaBase
   });
   assert.strictEqual(duplicateHashCheck.isUnique, false);
   assert(duplicateHashCheck.reason.includes('DUPLICATE_MEDIA_HASH'));
 
   // 4.1 Real Media False-Negative Test: Re-encoded Copy Detection via Decoded-Frame dHash
   // Re-encode a real clip with different CRF / bitrate to change byte stream completely
-  const reencodedTempPath = path.resolve('output/test_vault_reencoded_temp.mp4');
-  if (fs.existsSync(realMediaPath)) {
-    const { spawnSync } = require('child_process');
-    spawnSync('ffmpeg', [
-      '-y',
-      '-i', realMediaPath,
-      '-t', '4',
-      '-c:v', 'libx264',
-      '-crf', '32',
-      '-preset', 'fast',
-      reencodedTempPath
-    ], { maxBuffer: 10 * 1024 * 1024 });
+  const reencodedTempPath=path.join(fixture.dir,'reencoded.mp4');
+  {
+    ffmpeg(['-y','-i',realMediaPath,'-t','4','-c:v','libx264','-crf','32','-preset','fast',reencodedTempPath]);
 
     assert(fs.existsSync(reencodedTempPath), 'Re-encoded video must exist on disk');
 
@@ -135,9 +131,10 @@ try {
   }
 
   // 4.2 Real Media False-Positive Test: Genuinely Different Videos Accepted as Unique
-  const distinctMediaPath = path.resolve('output/proof_clips/flagship_scenario_02_flagship.mp4');
-  if (fs.existsSync(distinctMediaPath) && fs.existsSync(realMediaPath)) {
-    const dHashDistinct = VideoVault.computePerceptualHash(distinctMediaPath, 2.0);
+  const distinctMediaPath=media(fixture.dir,'distinct.mp4',{seconds:4,audio:false,pattern:gradient('235-219*X/(W-1)')});
+  {
+    const dHashDistinct=VideoVault.computePerceptualHash(distinctMediaPath,2.0);
+    assert.strictEqual(dHashDistinct,'ffffffffffffffff','Descending decoded gradient must have full dHash');
     const dHashBase = VideoVault.computePerceptualHash(realMediaPath, 2.0);
     const distinctDist = VideoVault.hammingDistance(dHashBase, dHashDistinct);
     console.log(`  ✓ Measured distinct videos dHash Hamming distance: ${distinctDist} bits (Threshold: > 4)`);
@@ -155,7 +152,7 @@ try {
 
   // 4.3 Boundary Precision Tests (Bitwise Permutations across 0..64 bit range)
   // Distance 0..4 bits must be classified as duplicate (DUPLICATE_VISUAL_HASH)
-  const baseHash = realPHash || '0b33610520454500';
+  const baseHash = realPHash;
   for (let flipBits = 1; flipBits <= 4; flipBits++) {
     // Flip flipBits in the base hash
     let flippedHex = parseInt(baseHash[0], 16) ^ ((1 << flipBits) - 1);
@@ -191,8 +188,8 @@ try {
   console.log('▶ [5/7] Testing Vault Statistics...');
   const stats = vault.getStats();
   assert.strictEqual(stats.totalVideos, 1);
-  assert.strictEqual(stats.totalFramesRendered, 1200);
-  assert.strictEqual(stats.totalStorageMb, 12.5);
+  assert.strictEqual(stats.totalFramesRendered, 120);
+  assert.strictEqual(stats.totalStorageMb, sizeMb);
   console.log('  ✓ Stats match index contents accurately.\n');
 
   // 6. Corruption Defense & Quarantine Test
@@ -210,7 +207,7 @@ try {
   console.log('▶ [7/7] Testing Index Reconstruction from On-Disk Media...');
   const mockMediaDir = path.join(testStorageDir, 'mock_clips');
   fs.mkdirSync(mockMediaDir, { recursive: true });
-  fs.writeFileSync(path.join(mockMediaDir, 'recovered_clip_02.mp4'), Buffer.alloc(1024 * 1024 * 2)); // 2MB
+  fs.copyFileSync(distinctMediaPath,path.join(mockMediaDir,'recovered_clip_02.mp4'));
   const reconResult = vault.reconstructIndexFromVault(mockMediaDir);
   assert.strictEqual(reconResult.reconstructed, 1, 'Must reconstruct missing clip from media disk');
   assert.strictEqual(vault.hasVideo({ clipId: 'recovered_clip_02' }), true);
@@ -220,7 +217,5 @@ try {
   console.log('🎉 ALL VIDEO VAULT & REPETITION PREVENTION TESTS PASSED (100%)!');
   console.log('======================================================================\n');
 } finally {
-  if (fs.existsSync(testStorageDir)) {
-    fs.rmSync(testStorageDir, { recursive: true, force: true });
-  }
+  fixture.cleanup();
 }

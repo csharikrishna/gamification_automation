@@ -59,6 +59,26 @@ assert.deepStrictEqual(GameManager.getSupportedGames(), games.map(g => g.id));
 assert.throws(() => GameRegistry.createGame({ gameType: 'does_not_exist' }), /Unsupported/);
 console.log('  ✔ aliases resolve; unknown games are rejected');
 
+// Production policy access preserves module identity and refuses traversal.
+assert.strictEqual(GameRegistry.getProductionModule('multi_race','concept'),
+  require('../games/multiplying-ball-race/production/concept'));
+assert.strictEqual(GameRegistry.getProductionModule('marble_lab','candidate-selector'),
+  require('../games/marble-lab/production/candidate-selector'));
+assert.throws(()=>GameRegistry.getProductionModule('multi_race','../manifest'),/invalid production module name/);
+assert.throws(()=>GameRegistry.getProductionModule('unknown','concept'),/unknown production game/);
+assert.throws(()=>GameRegistry.getProductionModule('multi_race','missing'),/missing or invalid/);
+const before=GameRegistry.list().map(m=>m.id);
+assert.throws(()=>GameRegistry.register({id:'collision_test',displayName:'Collision',adapter:{export:'X'},aliases:['multi_race']}),/already belongs/);
+assert.deepStrictEqual(GameRegistry.list().map(m=>m.id),before);
+assert.strictEqual(GameRegistry.has('collision_test'),false);
+const fixture={id:'alias_test',displayName:'Alias',adapter:{export:'X'}};
+GameRegistry.register({...fixture,aliases:['old_alias']});
+GameRegistry.register({...fixture,aliases:['new_alias']});
+assert.strictEqual(GameRegistry.has('old_alias'),false);
+assert.strictEqual(GameRegistry.normalizeGameType('new_alias'),'alias_test');
+GameRegistry.unregister('alias_test');
+console.log('  ✔ registry updates are atomic; production policies resolve through the registry');
+
 // 5. Studio page is in sync with the manifests on disk
 console.log('\n▶ Test 5: index.html GAMES block matches the registry');
 execFileSync(process.execPath, [path.join(ROOT, 'scripts/sync-studio-games.js'), '--check'], { stdio: 'pipe' });

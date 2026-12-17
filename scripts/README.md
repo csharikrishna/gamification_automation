@@ -22,5 +22,5 @@ Executable Node scripts invoked directly or via `npm run ...` in `package.json`.
 Older standalone batch/daily pipelines (`auto_daily.js`, `generate_scenarios.js`, `pipeline.js`, `ball_growth_race_demo.html`, `share_server.py`) kept for backward compatibility with legacy npm scripts (`npm run daily`, `batch`, `generate`).
 
 - `render:marble-lab` — canonical Marble Lab editorial export (not the legacy generic clip renderer).
-- `audit:components` — read-only static reference inventory; uncertain modules require manual review.
+- `audit:components` — read-only static reference inventory, including legacy CLI, Docker healthcheck, worker entry points, literal registered production policies and documented compatibility shims. Prints named unresolved modules; never deletes code.
 - `package:marble-lab-review -- ... --experience-review` — eight-slot same-revision review with measured render evidence; see V6 documentation.

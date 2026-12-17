@@ -72,3 +72,13 @@ Critically review actual encoded footage at mobile size: first frame and thumbna
 | Factory | 3 | 1338 | 84.51 |
 
 This execution preceded the draw-issue deduplication; qualification decisions and valid candidate rankings are unaffected by that change. Treat sparse gate qualification as a reason for larger bounded seed discovery and actual footage inspection. Do not relax the qualification rules or change physics. A later native run is still required for actual filesystem, SQLite batch/resume, Chromium, complete audio/video and release packaging. Git DNS resolution in the assistant container remains unavailable. No verified real audience data.
+
+## Integration with the qualified maintenance baseline
+
+PR #18 merged at `eb8e3ceb5393625db897c1ab0ba09d8589be1a8f` (tree `333564f5ffb11c31371b620e4b5bf6868203a4be`). PR #13 now preserves its repository structure checks, source identity, isolated fixtures, portable qualification and registry/HTTP boundaries. No physics or dependency changes. Historical PR11 comparison remains supported, but use the new maintained comparison for current qualification: both checkouts must use the exact maintained dependency lock blob `4597b6f780bf6bc8b66be5fcd1bb6c1394206524`. This avoids conflating the Puppeteer update with the creative change.
+
+    git worktree add --detach ../marble-pr18-base eb8e3ceb5393625db897c1ab0ba09d8589be1a8f
+    npm --prefix ../marble-pr18-base ci
+    npm run benchmark:marble-render -- --base ../marble-pr18-base --out output/pr13-maintained-matched --runs 3 --comparison semantic-maintained
+
+The maintained release contract is DIRECT_PR18_SEMANTIC_MATCHED. Use the original eight fixtures, all 28 alternating renders, strict evidence and actual subjective review. This is not new native render evidence. Keep the branch draft until acceptance.
