@@ -108,11 +108,18 @@
       if(last&&Math.abs(last.end-a.time)<1e-6)last.end=b.time;
       else spans.push({start:a.time,end:b.time});
     }
-    const protectedEvents=events.filter(e=>Number.isFinite(e.time)&&e.type!=='bounce').map(e=>e.time).sort((a,b)=>a-b);
+    // Narrative labels are not physical progress. Keep actual crossings,
+    // near misses, destruction and power changes at readable speed; ordinary
+    // contact noise and tension notifications must not fragment every stall.
+    const protectedTypes=new Set(['gate','near_miss','finish','tile_boost','tile_break','barrier_break',
+      'multiplication','shield_block','elimination','gravity_shift','comeback_trigger','course_stage','lead']);
+    const protectedEvents=events.filter(e=>Number.isFinite(e.time)&&
+      (protectedTypes.has(e.type)||(e.type==='tile_impact'&&(e.intensity||0)>=.85)))
+      .map(e=>e.time).sort((a,b)=>a-b);
     const finish=events.find(e=>e.type==='finish'&&Number.isFinite(e.time));
     const result=[];
     function add(start,end){
-      if(end-start>=.4)result.push({startTime:roundTime(start),endTime:roundTime(end),recommendedSpeed:1.4,reason:'TRACE_CONFIRMED_CONGESTION'});
+      if(end-start>=.4)result.push({startTime:roundTime(start),endTime:roundTime(end),recommendedSpeed:1.7,reason:'TRACE_CONFIRMED_CONGESTION'});
     }
     for(const span of spans){
       let cursor=span.start;
@@ -179,7 +186,7 @@
 
       const climaxWindow = this._findClimaxWindow(sortedEvents, beats, totalSimSeconds, opts);
       const storyPacing = conceptSpec.rules?.arenaRevision === 4 && opts.storyPacing !== false;
-      const protectedWindows = storyPacing ? this._storyWindows(sortedEvents, totalSimSeconds, conceptSpec.mode) : [];
+      const protectedWindows = storyPacing ? this._storyWindows(sortedEvents, totalSimSeconds, conceptSpec.mode, opts.competitionTrace, conceptSpec.rules?.courseLayout) : [];
       let segments = this._buildSegments(totalSimSeconds, beats, deadZones, climaxWindow, opts, protectedWindows);
 
       if (opts.fitTargetDuration && requestedTargetOutput > 0) {
@@ -194,7 +201,7 @@
         : this._selectCoverFrameSeconds(sortedEvents, beats, totalSimSeconds);
       const coverFrameVideoSeconds = roundTime(computeVideoTimeFromSegments(segments, coverFrameSeconds));
 
-      const cameraMarkers = this._buildCameraMarkers(sortedEvents, beats, segments, conceptSpec.rules?.arenaRevision===4 && opts.storyCamera!==false);
+      const cameraMarkers = this._buildCameraMarkers(sortedEvents, beats, segments, conceptSpec.rules?.arenaRevision===4 && opts.storyCamera!==false, protectedWindows);
       const audioCues = this._buildAudioCues(sortedEvents, segments, opts);
       const finishEvent = sortedEvents.find(e => e.type === 'finish');
       const finishVideoTime = finishEvent ? computeVideoTimeFromSegments(segments, finishEvent.time) : null;
@@ -272,7 +279,7 @@
       return { start: roundTime(start), end: roundTime(end) };
     }
 
-    _storyWindows(events, totalSimSeconds, mode) {
+    _storyWindows(events, totalSimSeconds, mode, trace, course) {
       const weights = { comeback_trigger: 5, barrier_break: 4, tile_break: 3, gravity_shift: 3, course_stage: 2, shield_block: 2, multiplication: 2, elimination: 2, near_miss: 2, tile_boost: 2, gate: 3 };
       const finish = events.find(e => e.type === 'finish');
       const end = clamp(finish?.time ?? totalSimSeconds, 0, totalSimSeconds);
@@ -281,8 +288,27 @@
           (e.data.gateId.startsWith('narrow_gate_') && Number.isFinite(e.data.newWidth) ||
             mode==='impossible_gate'&&e.data.gateId==='finish_gate'))));
       const first = candidates[0];
-      const highlight = candidates.filter(e => e.time >= 1.5 && e.time < end - 1.5)
-        .sort((a,b) => weights[b.type] - weights[a.type] || (b.intensity || 0) - (a.intensity || 0) || a.time - b.time)[0];
+      // Rank actual turning points by mode, timing, local score change and
+      // rarity. Do not use the final winner to construct a synthetic event.
+      const preferred = { giant_vs_swarm:['barrier_break'], comeback_machine:['comeback_trigger'],
+        gravity_vs_chaos:['gravity_shift'], last_marble_standing:['elimination'],
+        one_life_challenge:['elimination'], split_vs_shield:['shield_block','multiplication'],
+        multiplication_vs_speed:['multiplication','tile_boost'], impossible_gate:['gate','near_miss'] };
+      const promises = course ? ['course_stage','multiplication','tile_boost'] : preferred[mode] || [];
+      const rows = Array.isArray(trace) ? trace.filter(r=>Number.isFinite(r?.time)&&r.teams?.length===2&&r.teams.every(t=>Number.isFinite(t.score))) : [];
+      const counts = new Map();
+      for(const e of candidates)counts.set(e.type,(counts.get(e.type)||0)+1);
+      const gap = r => (r.teams[0].score-r.teams[1].score)/Math.max(1,r.teams[0].score,r.teams[1].score);
+      const impact = e => {
+        const a=rows.findLast(r=>r.time<=e.time-.35), b=rows.find(r=>r.time>=e.time+.55&&!r.finished);
+        const change=a&&b?Math.min(1,Math.abs(gap(b)-gap(a))):0;
+        const rare=1/Math.sqrt(counts.get(e.type)||1);
+        return weights[e.type]+(promises.includes(e.type)?2:0)+2.2*e.time/Math.max(1,end)+
+          2.5*change+rare+Math.max(0,Math.min(1,e.intensity||0))*.4;
+      };
+      const ranked = candidates.filter(e => e.time >= 1.5 && e.time < end - .7)
+        .map(event=>({event,score:impact(event)})).sort((a,b)=>b.score-a.score||b.event.time-a.event.time);
+      const highlight = ranked[0]?.event;
       const windows = end > 0 ? [{start: 0, end: Math.min(end, 1.35), rate: 1, reason: 'opening'}] : [];
       const add = (event, before, after, rate, reason) => {
         if (!event) return;
@@ -291,7 +317,13 @@
         if (stop > start) windows.push({start, end: stop, rate, reason, sourceEventId: event.id ?? null});
       };
       add(first, .3, .45, 1, 'first_mechanical_payoff');
-      add(highlight, .25, .4, .85, 'mechanical_highlight');
+      if(highlight){
+        const dramatic=['barrier_break','comeback_trigger','elimination'].includes(highlight.type);
+        const rate=dramatic?.78:highlight.type==='gate'?.92:.85;
+        // A high-frequency crossing is readable at near-real speed, whereas
+        // an actual destruction/unlock can benefit from a slightly longer look.
+        add(highlight,dramatic?.32:.22,dramatic?.48:.30,rate,'mechanical_highlight');
+      }
       if (finish) windows.push({start: roundTime(Math.max(0,end-.5)), end: totalSimSeconds, rate: 1, reason: 'result'});
       return windows;
     }
@@ -450,12 +482,13 @@
       return roundTime(clamp(bestTime, 0, totalSimSeconds));
     }
 
-    _buildCameraMarkers(events, beats, segments, storyCamera=false) {
+    _buildCameraMarkers(events, beats, segments, storyCamera=false, protectedWindows=[]) {
       const markers = [];
       let lastMarkerVideoTime = -1;
       const priorities={finish:100,comeback_trigger:90,barrier_break:80,tile_break:70,gravity_shift:65,
         elimination:60,course_stage:55,near_miss:50,shield_block:45,multiplication:40,lead:35,gate:15};
       const finish=events.find(e=>e.type==='finish');
+      const highlightIds=new Set(protectedWindows.filter(w=>w.reason==='mechanical_highlight'&&w.sourceEventId!=null).map(w=>w.sourceEventId));
       // The result and actual high-value activations win over nearby routine
       // gates. Preserve chronological output and original playback mapping.
       for (const ev of events) {
@@ -469,7 +502,8 @@
           (ev.type === 'multiplication' && (ev.intensity || 0) >= 0.6) ||
           (ev.type === 'lead' && (ev.intensity || 0) >= 0.5);
 
-        if (!isMajor && !(storyCamera&&['course_stage','near_miss','shield_block'].includes(ev.type))) continue;
+        const storyHighlight=storyCamera&&highlightIds.has(ev.id);
+        if (!isMajor && !storyHighlight && !(storyCamera&&['course_stage','near_miss','shield_block'].includes(ev.type))) continue;
         if(storyCamera&&finish&&ev!==finish&&ev.time>=finish.time)continue;
 
         const videoTime = roundTime(computeVideoTimeFromSegments(segments, ev.time));
@@ -495,7 +529,8 @@
             : roundTime(clamp(intensity * 0.25, 0, 1.0)),
           focusTeam: ev.teamId || null,
           reason: `${ev.type}_impact`,
-          ...(storyCamera?{priority:priorities[ev.type]||10,sourceEventId:ev.id??null}: {})
+          ...(storyCamera?{priority:storyHighlight?95:(priorities[ev.type]||10),sourceEventId:ev.id??null,
+            ...(storyHighlight?{storyHighlight:true}: {})}: {})
         });
 
         lastMarkerVideoTime = videoTime;

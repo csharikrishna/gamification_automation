@@ -62,9 +62,12 @@ test('local batch qualifies once, reuses browser, resumes by checksum and never 
       renders++;fs.mkdirSync(o.out,{recursive:true});
       const mp4Path=path.join(o.out,'video.mp4'),evidencePath=path.join(o.out,'video_evidence.json');
       fs.writeFileSync(mp4Path,'synthetic fixture only');const hash=sha256(mp4Path);
+      const coverPath=path.join(o.out,'video_cover.jpg');fs.writeFileSync(coverPath,'synthetic cover fixture only');
+      const cover={file:'video_cover.jpg',frameIndex:27,videoTime:.45,sha256:sha256(coverPath),selectionPolicy:'bounded_opening_composition_v1',
+        candidates:[0,12,27,42,57,69].map(frameIndex=>({frameIndex,score:.5,visibility:.5,balance:.5,focus:.5,detail:.5,color:.5}))};
       const validation={valid:true,bitstreamVerified:true,width:1080,height:1920,fps:60,videoCodec:'h264',audioCodec:'aac',loudnessLufs:-13.5,exactFrameCount:600,blackFrameScan:{verified:true,intervals:[]},lowMotionScan:{verified:true,intervals:holdNext?[{start:3,end:6}]:[]},
         hasAudio:true,truePeakDbtp:-2,sha256:hash,filePath:'video.mp4'};
-      fs.writeFileSync(evidencePath,JSON.stringify({source,seed:o.seed,mode:o.mode,experience:o.experience,fps:60,frameCount:600,timeline:{finishVideoTime:9},
+      fs.writeFileSync(evidencePath,JSON.stringify({source,seed:o.seed,mode:o.mode,experience:o.experience,fps:60,frameCount:600,timeline:{finishVideoTime:9,coverPolicy:'live_opening_no_spoiler',coverFrameVideoSeconds:.45},cover,
         conceptSpec:spec(o),events:[],eventHash:hashJSON([]),browserEventHash:hashJSON([]),competitionTrace:[],traceHash:hashJSON([]),browserTraceHash:hashJSON([]),result:{isFinished:true,winnerId:'left',isDraw:false},qualityReport:{profile:'QUICK',passed:true,issues:[]},frameTransport:{finished:true,failed:false,acceptedCount:600},validation}));
       return{mp4Path,evidencePath,validation};
     }}};
@@ -74,6 +77,11 @@ test('local batch qualifies once, reuses browser, resumes by checksum and never 
   assert.equal(launches,1);assert.equal(closes,1);assert.equal(renders,2);
   const index=JSON.parse(fs.readFileSync(path.join(root,'marble_batch_index.json'),'utf8'));
   assert.equal(index.videos,2);assert.ok(index.entries.every(e=>e.youtube.title&&e.instagram.caption&&e.attention.actualRetention===null));
+  assert.ok(index.entries.every(e=>e.files.cover.endsWith('/video_cover.jpg')));
+  const coverPath=path.join(root,done.jobs[0].directory,done.jobs[0].cover);
+  fs.writeFileSync(coverPath,'tampered');await assert.rejects(runBatch(o,deps),/cover mismatch/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root,'marble_batch_index.json'),'utf8')).videos,0);
+  fs.writeFileSync(coverPath,'synthetic cover fixture only');
   assert.ok(fs.readFileSync(path.join(root,'marble_batch_index.csv'),'utf8').includes('youtube_hashtags'));
   await runBatch(o,deps);assert.equal(renders,2);assert.equal(qualified,2);
   const saved=JSON.parse(fs.readFileSync(path.join(root,'batch.json'),'utf8'));

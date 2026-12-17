@@ -532,13 +532,21 @@ async function runMarbleLabRender(options = {}) {
     // Export the actual encoded opening frame, not a fabricated or separate scene.
     let cover=null;
     if(timeline.coverPolicy==='live_opening_no_spoiler'){
-      const frameIndex=Math.min(totalOutputFrames-1,Math.max(0,Math.floor(timeline.coverFrameVideoSeconds*fps)));
+      const {chooseOpeningCover,validateOpeningSelection}=require('./lib/opening-cover');
+      const selected=chooseOpeningCover(atomicFinalPath,{fps,frameCount:totalOutputFrames,
+        finishVideoTime:timeline.finishVideoTime,colors:conceptSpec.competitors.map(c=>c.color)});
+      const frameIndex=selected.frameIndex;
       if(!Number.isFinite(timeline.finishVideoTime)||frameIndex/fps>=timeline.finishVideoTime)throw Error('Cover would reveal the result');
       execFileSync('ffmpeg',['-v','error','-y','-i',atomicFinalPath,'-vf',
-        'select=eq(n\\,'+frameIndex+')','-frames:v','1','-q:v','2','-update','1',tempCoverPath],{stdio:'pipe'});
+        'select=eq(n\\,'+frameIndex+')','-frames:v','1','-q:v','2','-update','1',tempCoverPath],{stdio:'pipe',timeout:30000});
       const bytes=fs.readFileSync(tempCoverPath);
       if(!bytes.length)throw Error('Opening cover extraction failed');
-      cover={file:path.basename(coverPath),frameIndex,videoTime:frameIndex/fps,sha256:createHash('sha256').update(bytes).digest('hex')};
+      cover={file:path.basename(coverPath),frameIndex,videoTime:frameIndex/fps,sha256:createHash('sha256').update(bytes).digest('hex'),
+        selectionPolicy:selected.policy,candidates:selected.candidates};
+      validateOpeningSelection(cover,{fps,frameCount:totalOutputFrames,finishVideoTime:timeline.finishVideoTime});
+      timeline.coverFrameVideoSeconds=frameIndex/fps;
+      timeline.coverFrameSeconds=TimelineExporter.videoTimeToSimTime(timeline,frameIndex/fps);
+      TimelineExporter.exportToFile(timeline,timelinePath);
     }
     const finalIdentity = sourceIdentity(path.resolve(__dirname, '..'));
     if (JSON.stringify(identity) !== JSON.stringify(finalIdentity)) throw new Error('Source changed during render');

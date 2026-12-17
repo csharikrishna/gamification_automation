@@ -42,7 +42,14 @@ test('Marble batch publishing kit uses verified evidence and exports explicit un
     conceptSpec:{mode:'multiplication_vs_speed',openingHook:{headline:'CAN 1 BEAT 36?'},competitors:[{id:'left',label:'CLONER',initialCount:1},{id:'right',label:'SWARM',initialCount:36}]},
     result:{winnerId:'left'},qualityReport:{profile:'QUICK',passed:true,metrics:{outputDuration:14,firstPayoffSeconds:.8,longestGapSeconds:1.5,marginRatio:.1,leadChanges:2,eventCounts:{multiplication:4,lead:2}}},
     audioDirection:{style:'playful',musicPolicy:'subtle',source:'original_procedural'},validation:{loudnessLufs:-13.5,truePeakDbtp:-3}};
+  evidence.source={commit:'a'.repeat(40)};evidence.conceptSpec.seed=1027;
+  evidence.timeline={coverFrameSeconds:.65,coverFrameVideoSeconds:.95};
+  evidence.cover={file:'video_cover.jpg',frameIndex:57,videoTime:.95,sha256:'b'.repeat(64),selectionPolicy:'bounded_opening_composition_v1'};
   const kit=buildMarblePostKit({id:'sample',evidence,direction:{captionStyle:'underdog'},branding:{},policy:{}});
+  assert.equal(kit.coverFrameSeconds,.95);
+  assert.equal(kit.cover.frameIndex,57);
+  assert.equal(kit.creativeIdentity.sourceCommit,evidence.source.commit);
+  assert.equal(kit.creativeIdentity.seed,1027);
   assert.ok(kit.youtube.title.includes('Can 1 CLONER beat 36 SWARM?'));assert.ok(kit.youtube.title.includes('#shorts'));
   assert.equal(kit.result.winner,'CLONER');assert.ok(!/CLONER wins/.test(kit.youtube.description));
   assert.ok(Number.isFinite(kit.watchScore));assert.equal(kit.attention.actualRetention,null);
@@ -52,6 +59,9 @@ test('Marble batch publishing kit uses verified evidence and exports explicit un
   for(const h of ['youtube_hashtags','instagram_hashtags','actual_stayed_to_watch_pct','first_payoff_s','trend_status','music_style'])assert.ok(csv.includes(h));
   assert.ok(csv.includes('not_measured'));
   const out=exportPublishingEntries(dir,'marble_batch',[entry]);assert.ok(fs.existsSync(out.csv));assert.equal(JSON.parse(fs.readFileSync(out.json)).entries[0].attention.actualRetention,null);
+  const indexed=JSON.parse(fs.readFileSync(out.json)).entries[0];
+  assert.equal(indexed.coverFrameSeconds,.95);assert.equal(indexed.cover.sha256,evidence.cover.sha256);
+  assert.deepEqual(indexed.creativeIdentity,kit.creativeIdentity);
 });
 test('adaptive score is deterministic, finite, distinct and obeys music ducking',()=>{
   const n=48000*3,make=(style,duck=1,gain=.28)=>{

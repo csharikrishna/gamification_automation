@@ -139,7 +139,15 @@ function buildMarblePostKit({id,evidence,direction,trend=null,metadataSource='pr
   kit.publishing=copy.publishing;kit.metadataSource=metadataSource;
   kit.attention={score,method:'simulation_candidate_heuristic',firstPayoffSeconds:metrics.firstPayoffSeconds??null,
     longestGapSeconds:metrics.longestGapSeconds??null,marginRatio:metrics.marginRatio??null,leadChanges:metrics.leadChanges??null,actualRetention:null};
-  kit.coverFrameSeconds=Number.isFinite(evidence.timeline?.coverFrameSeconds)?evidence.timeline.coverFrameSeconds:.6;
+  // Posting software seeks in encoded video time, not simulation time.
+  kit.coverFrameSeconds=Number.isFinite(evidence.cover?.videoTime)?evidence.cover.videoTime:
+    Number.isFinite(evidence.timeline?.coverFrameVideoSeconds)?evidence.timeline.coverFrameVideoSeconds:
+    Number.isFinite(evidence.timeline?.coverFrameSeconds)?evidence.timeline.coverFrameSeconds:.6;
+  if(evidence.cover)kit.cover={file:evidence.cover.file,frameIndex:evidence.cover.frameIndex,
+    videoTime:evidence.cover.videoTime,sha256:evidence.cover.sha256,selectionPolicy:evidence.cover.selectionPolicy||null};
+  kit.creativeIdentity={sourceCommit:evidence.source?.commit??null,mode:c.mode,experience:evidence.experience||'arena',
+    seed:c.seed,openingHook:c.openingHook?.style??null,storyVersion:metrics.story?.version??null,
+    coverPolicy:evidence.cover?.selectionPolicy??evidence.timeline?.coverPolicy??null};
   kit.audio={...(evidence.audioDirection||{musicPolicy:evidence.musicPolicy||'unknown'}),integratedLufs:evidence.validation?.loudnessLufs??null,truePeakDbtp:evidence.validation?.truePeakDbtp??null};
   return kit;
 }

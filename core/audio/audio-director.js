@@ -56,14 +56,17 @@
   // Keep the original timestamp and strongest representative of each short burst.
   function selectStoryMix(directives) {
     const bins = new Map(), structural = [];
+    const protectedBins=new Set();
+    const binKey=d=>(d.cue==='click'?'contact':'mechanical')+':'+Math.floor(d.time/(d.cue==='click'?.10:.18));
+    for(const d of directives)if(d.protectedStoryBeat)protectedBins.add(binKey(d));
     const priority = { comeback_trigger: 9, barrier_break: 8, tile_break: 7, gravity_shift: 7,
       course_stage: 6, elimination: 5, shield_block: 5, multiplication: 5, near_miss: 4, tile_boost: 3, gate: 2 };
     for (const d of directives) {
-      if (d.cue === 'payoff' || d.cue === 'intro_hit' || d.cue === 'tension_riser' && d.eventType === 'tension') {
+      if (d.protectedStoryBeat || d.cue === 'payoff' || d.cue === 'intro_hit' || d.cue === 'tension_riser' && d.eventType === 'tension') {
         structural.push(d); continue;
       }
-      const isContact = d.cue === 'click';
-      const key = (isContact ? 'contact' : 'mechanical') + ':' + Math.floor(d.time / (isContact ? .10 : .18));
+      const key=binKey(d);
+      if(protectedBins.has(key))continue;
       const value = (priority[d.eventType] || 1) + d.intensity;
       const old = bins.get(key);
       if (!old || value > old.value) bins.set(key, { value, directive: d });
@@ -219,6 +222,7 @@
       const mapper = this.buildTimeMapper(editorialTimeline);
 
       const anchorIds = new Set();
+      const storyIds=new Set((editorialTimeline?.protectedWindows||[]).filter(w=>w.reason==='mechanical_highlight'&&w.sourceEventId!=null).map(w=>w.sourceEventId));
       if (narrativePlan && Array.isArray(narrativePlan.beats)) {
         for (const beat of narrativePlan.beats) {
           if (beat && beat.anchorEventId) anchorIds.add(beat.anchorEventId);
@@ -243,7 +247,8 @@
         });
         dir.playbackRate = Number(playbackRate.toFixed(4));
         dir.videoFrame = Math.round(dir.time * fps);
-        if (isAnchor) {
+        if(options.storyMix&&storyIds.has(ev.id)){dir.protectedStoryBeat=true;dir.sourceEventId=ev.id;}
+        if (isAnchor || dir.protectedStoryBeat) {
           dir.intensity = Number(clamp(dir.intensity + 0.1, 0, 1).toFixed(4));
         }
         directives.push(dir);
@@ -355,7 +360,10 @@
       this.lastMixStats = {
         policy: options.editorialTimeline?.storyMix === true ? 'story-priority' : 'legacy',
         rawDirectiveCount: rawDirectives.length, selectedDirectiveCount: directives.length,
-        payoffCount: directives.filter(d=>d.cue==='payoff').length
+        payoffCount: directives.filter(d=>d.cue==='payoff').length,
+        ...(options.editorialTimeline?.storyMix===true?{
+          protectedStoryBeats:directives.filter(d=>d.protectedStoryBeat).map(d=>({sourceEventId:d.sourceEventId,time:d.time,cue:d.cue}))
+        }:{})
       };
       const safeDuration = Math.max(0.25, Number(durationSec) || 10);
 

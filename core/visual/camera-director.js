@@ -130,7 +130,8 @@
             shake: Number.isFinite(m.shake) ? clamp(Number(m.shake), 0, 1) : 0,
             focusTeam: m.focusTeam || null,
             reason: m.reason || 'editorial_marker',
-            priority: Number.isFinite(m.priority)?m.priority:0
+            priority: Number.isFinite(m.priority)?m.priority:0,
+            storyHighlight:m.storyHighlight===true
           }))
           .sort((a, b) => a.time - b.time);
       }
@@ -463,6 +464,10 @@
       this.lastTime = t;
 
       const directive = this._buildDirective(t);
+      if(editorialHint?.marker.storyHighlight&&editorialHint.env>.05&&reason===editorialHint.reason&&
+        Number.isFinite(editorialHint.marker.x)&&Number.isFinite(editorialHint.marker.y)){
+        directive.storyFocus={x:editorialHint.marker.x,y:editorialHint.marker.y};
+      }
       this.currentDirective = directive;
       this.directives.push(directive);
       if (this.directives.length > 3600) {
@@ -682,10 +687,18 @@
     // Both paths drive the same projection; do not lose mechanical focus on export.
     const reason = ({ barrier_break_impact: 'barrier_break_emphasis',
       comeback_trigger_impact: 'comeback_emphasis', multiplication_impact: 'multiplication_emphasis' })[directive.reason] || directive.reason;
-    const climaxReason = ['barrier_break_emphasis', 'comeback_emphasis', 'multiplication_emphasis', 'close_finish_emphasis', 'climax_slowmo'].includes(reason);
+    const storyFocus = directive.storyFocus;
+    const hasStoryFocus = Number.isFinite(storyFocus?.x)&&Number.isFinite(storyFocus?.y)&&storyFocus.x>=left&&storyFocus.x<=right&&storyFocus.y>=top&&storyFocus.y<=bottom;
+    const climaxReason = hasStoryFocus || ['barrier_break_emphasis', 'comeback_emphasis', 'multiplication_emphasis', 'close_finish_emphasis', 'climax_slowmo'].includes(reason);
     let scale = Math.min(fit, base * clamp(finiteMarbleValue(directive.zoom, 1), 0.98, 1.18));
     let focus = false;
     const bounds = boundsOfBalls(balls);
+    // Keep the actual selected machine/crossing in the same crop as all
+    // competing marbles. If they cannot fit, fall back to the wider arena.
+    if(bounds&&hasStoryFocus&&!state.isFinished){
+      bounds.left=Math.min(bounds.left,storyFocus.x-35);bounds.right=Math.max(bounds.right,storyFocus.x+35);
+      bounds.top=Math.min(bounds.top,storyFocus.y-35);bounds.bottom=Math.max(bounds.bottom,storyFocus.y+35);
+    }
     // Establish the live competitors at a larger scale when they really fit.
     // Maintain the same world and physics; crop only empty arena space.
     const opening = state.arenaRevision === 4 && Number.isFinite(state.simTime) &&
@@ -700,20 +713,22 @@
     }
     // Only the sparse survival climax or intense climax moments can push in slightly.
     // Every surviving ball (and a local margin) remains visible.
-    if (!opening && state.winCondition === 'last_standing' && !state.isFinished && bounds && balls.length <= 8 && state.simTime > 3) {
-      const margin = 112;
+    if (!opening && state.winCondition === 'last_standing' && (!state.isFinished || state.arenaRevision === 4) && bounds && balls.length <= 8 && state.simTime > 3) {
+      const margin = state.arenaRevision === 4 ? 84 : 112;
       const focusFit = Math.min(v.width / (bounds.right - bounds.left + margin * 2),
         v.height / (bounds.bottom - bounds.top + margin * 2));
       const strength = clamp((9 - balls.length) / 8, 0, 1);
-      scale = Math.max(scale, Math.min(focusFit, fit * (1 + (state.arenaRevision === 4 ? .36 : .18) * strength)));
+      // Keep the genuine survivor visible during the result hold rather than
+      // snapping back to an empty arena at the finish.
+      scale = Math.max(scale, Math.min(focusFit, fit * (1 + (state.arenaRevision === 4 ? .65 : .18) * strength)));
       focus = scale > fit + 0.001;
     } else if (!opening && climaxReason && bounds && !state.isFinished) {
       const margin = 96;
       const focusFit = Math.min(v.width / (bounds.right - bounds.left + margin * 2),
         v.height / (bounds.bottom - bounds.top + margin * 2));
       // Reserve the stronger push-in for real mechanical turning points; all active balls must fit.
-      const maxPush = reason === 'comeback_emphasis' ? 1.16 :
-        reason === 'multiplication_emphasis' ? 1.12 : 1.10;
+      const maxPush = hasStoryFocus ? 1.30 : reason === 'comeback_emphasis' ? 1.25 :
+        reason === 'multiplication_emphasis' ? 1.19 : 1.16;
       scale = Math.max(scale, Math.min(focusFit, fit * maxPush));
       focus = scale > fit + 0.001;
     }
@@ -745,7 +760,8 @@
     return { x: finiteMarbleValue(x, v.x), y: finiteMarbleValue(y, v.y), left, top,
       scale: Math.max(0.01, finiteMarbleValue(scale, fit)),
       relativeZoom: finiteMarbleValue(scale / Math.max(0.0001, base), 1), focus,
-      pan: finiteMarbleValue(Math.hypot(x - centeredX, y - centeredY), 0), viewport: v };
+      pan: finiteMarbleValue(Math.hypot(x - centeredX, y - centeredY), 0), viewport: v,
+      ...(hasStoryFocus&&!state.isFinished?{storyFocus}: {}) };
   }
 
   function smoothMarbleFocus(current, target, state, dt) {
@@ -768,6 +784,10 @@
     const y = current.y + (target.y - current.y) * a;
     const b = boundsOfBalls((state.balls || []).filter(ball => !ball.eliminated && ball.active !== false));
     if (!b) return target;
+    if(target.storyFocus){
+      b.left=Math.min(b.left,target.storyFocus.x-35);b.right=Math.max(b.right,target.storyFocus.x+35);
+      b.top=Math.min(b.top,target.storyFocus.y-35);b.bottom=Math.max(b.bottom,target.storyFocus.y+35);
+    }
     const v = target.viewport;
     // Never interpolate into a crop that clips an actual marble.
     if (x + (b.left - target.left) * scale < v.x ||
