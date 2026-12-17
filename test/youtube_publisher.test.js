@@ -5,12 +5,15 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const { YouTubePublisher } = require('../src/publishers/youtube_publisher.js');
+const {sandbox,media,clearPublishingCredentials,forbidLiveTransport}=require('./helpers/isolated-fixtures');
+clearPublishingCredentials();
 
 console.log('='.repeat(70));
 console.log('📡 BURSTPOINT PUBLISHER INTERFACE & YOUTUBE INTEGRATION TESTS');
 console.log('='.repeat(70));
 
-const publisher = new YouTubePublisher();
+const fixture=sandbox('youtube-publisher');
+const publisher=forbidLiveTransport(new YouTubePublisher());
 
 (async () => {
   // Test 1: Metadata Validation Constraints
@@ -35,7 +38,7 @@ const publisher = new YouTubePublisher();
   let caughtMissing = false;
   try {
     await publisher.publish({
-      videoPath: 'output/non_existent_video_file.mp4',
+      videoPath: path.join(fixture.dir,'missing.mp4'),
       title: 'Valid Title'
     }, { dryRun: true });
   } catch (err) {
@@ -47,23 +50,7 @@ const publisher = new YouTubePublisher();
 
   // Test 3: Strict DRY_RUN Pre-flight with Real Media & Bitstream Verification
   console.log('\n▶ [3/4] Testing Strict DRY_RUN Pre-flight with Real Media on Disk...');
-  const repoMedia = path.resolve('output/underdog_slow_composed.mp4');
-  let tempMediaDir = null;
-  let testMedia = repoMedia;
-  if (!fs.existsSync(testMedia)) {
-    const os = require('os');
-    const { spawnSync } = require('child_process');
-    tempMediaDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yt-pub-media-'));
-    testMedia = path.join(tempMediaDir, 'test_clip.mp4');
-    const ff = spawnSync('ffmpeg', [
-      '-nostdin', '-v', 'error', '-y',
-      '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=30',
-      '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000',
-      '-t', '3', '-c:v', 'libx264', '-b:v', '600k', '-pix_fmt', 'yuv420p', '-c:a', 'aac',
-      testMedia
-    ], { encoding: 'utf8', timeout: 30000 });
-    assert.strictEqual(ff.status, 0, ff.stderr || 'ffmpeg must generate fallback test media');
-  }
+  const testMedia=media(fixture.dir,'test_clip.mp4');
   try {
     assert(fs.existsSync(testMedia), `Master test media must exist at ${testMedia}`);
 
@@ -102,7 +89,7 @@ const publisher = new YouTubePublisher();
   console.log('🎉 ALL YOUTUBE PUBLISHER TESTS PASSED (100%)!');
   console.log('='.repeat(70));
   } finally {
-    if (tempMediaDir) fs.rmSync(tempMediaDir, { recursive: true, force: true });
+    fixture.cleanup();
   }
 })().catch(err => {
   console.error('Publisher test failed:', err);

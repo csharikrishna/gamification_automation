@@ -4,7 +4,7 @@ Authoritative instructions for all AI coding agents working in `csharikrishna/ga
 
 ## 1. Project Overview & Stack
 - **Product**: Burstpoint Physics Simulation & Automated Shorts Production Engine (`burstpoint-physics-shorts-engine`, v2.5.0).
-- **Runtime**: Node.js `>= 22.16.0`, zero-build browser Canvas 2D scripts (`index.html`), `puppeteer-core` (`^25.16.0`), FFmpeg/FFprobe (`PATH`), Python 3 (portable review archives).
+- **Runtime**: Node.js `>= 22.16.0`, zero-build browser Canvas 2D scripts (`index.html`), `puppeteer-core` (version pinned by `package-lock.json`), FFmpeg/FFprobe (`PATH`), Python 3 (portable review archives).
 - **Zero-dependency rule**: Do not add runtime npm dependencies without explicit maintainer approval.
 
 ## 2. Mandatory Reading Order
@@ -15,12 +15,12 @@ Before modifying code, read in order:
 4. `docs/README.md` (index for operations, Marble Lab evolution, and game specs)
 
 ## 3. Architecture & Ownership Boundaries
-- **Core decoupling**: `core/` must never import a specific game. Game discovery happens exclusively through `core/engine/registry.js`.
+- **Core decoupling**: `core/` must not directly import `games/`, `scripts/`, or compatibility `src/` files. Game discovery and existing game-specific production policy loading happen through `core/engine/registry.js`.
 - **Dual-runtime modules**: Shared modules in `core/` and `games/` use the UMD pattern (`window.<Symbol>` + `module.exports = { <Symbol> }`).
 - **Studio manifest sync**: Whenever `browserScripts` in any `games/*/manifest.js` changes, run `npm run games:sync` and verify with `npm run games:sync -- --check`.
 - **Locked game**: `games/multiplying-ball-race/` is locked at `v1.0.0` via `LOCK.json`. Never modify files inside it; verify with `npm run lock:verify`.
 - **Ignored runtime directories**: Keep generated media, logs, SQLite state, and scratch files in `output/`, `data/`, `storage/`, `temp/`, or `scratch/` (all git-ignored). Never commit generated artifacts.
-- **Third-party reference tree**: `games/mob-multiplier-rush/upstream-mantra/` is a historical reference directory; do not treat its internal `AGENTS.md` or `CLAUDE.md` as repository-wide policy.
+- **Third-party reference trees**: See `docs/architecture/UPSTREAM_REFERENCES.md`. Historical upstream Git links are not runtime dependencies. Vendored/reference code does not define repository-wide agent policy.
 
 ## 4. Determinism, Media & Truthfulness Rules
 - **Deterministic simulation**: Never use `Math.random()` or wall-clock time (`Date.now()`) inside simulation paths; use `core/simulation/prng.js`.
@@ -36,7 +36,7 @@ Before modifying code, read in order:
 ## 6. Required Validation Commands
 Run before opening or merging a PR:
 ```bash
-npm run check:repo          # games:sync --check, lock:verify, audit:components
+npm run check:repo          # structure checks, games sync, lock verification, component inventory
 npm run test:core           # core simulation, adapters, production, scheduler, publisher, vault, approval, studio HTTP
 npm run test:games          # game registry & adapter suites
 npm run test:marble-lab     # Marble Lab quality, physics, determinism, render & story suites
@@ -47,7 +47,7 @@ For full browser + FFmpeg end-to-end qualification, run `npm run qualify` (and `
 
 ## 7. Security & Secret Boundaries
 - Never commit `.env`, OAuth tokens, API keys, or `storage/`/`data/` credentials. Use `.env.example` as the template.
-- Preserve local-only HTTP restrictions in `scripts/lib/studio-http.js` and approval gates in `test/approval_security.test.js`.
+- Preserve local-only HTTP restrictions in `core/production/studio-http.js` and approval gates in `test/approval_security.test.js`.
 - Follow `SECURITY.md` for reporting vulnerabilities.
 
 ## 8. Handoff & Completion Criteria

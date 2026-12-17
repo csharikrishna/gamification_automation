@@ -103,12 +103,20 @@ Adding a new game to Burstpoint requires zero modifications to the core orchestr
    }
    ```
 3. **Register in GameRegistry:**
-   Add game metadata and factory mapping to `orchestrator/registry.js`:
+   Create `games/<new-game-name>/manifest.js`; the canonical registry discovers it automatically. Do not edit the compatibility shim `orchestrator/registry.js`:
    ```javascript
-   { id: 'my_new_game', name: 'My New Game', alias: 'my-new-game', status: 'ADAPTED' }
+   // Use the dual-runtime manifest pattern from GAME_PLUGINS.md.
+   const manifest = {
+     id: 'my_new_game', displayName: 'My New Game',
+     aliases: ['my-new-game'], status: 'ADAPTED',
+     adapter: { file: 'game-adapter.js', export: 'MyNewGame' },
+     browserScripts: ['game-adapter.js']
+   };
+   if (typeof module === 'object' && module.exports) module.exports = manifest;
+   else window.BurstpointRegistry.register(manifest);
    ```
 4. **Verify Seeded Determinism:**
-   Run `npm run test:adapters` to ensure two independent executions with identical seeds produce bit-exact replay outputs.
+   Run `npm run games:sync`, then `npm run check:repo`, `npm run test:registry` and `npm run test:adapters` to check the plugin contract and ensure two independent executions with identical seeds produce bit-exact replay outputs.
 
 ---
 

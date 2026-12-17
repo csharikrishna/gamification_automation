@@ -1,16 +1,10 @@
 'use strict';
 const { createHash } = require('crypto');
-const { execFileSync } = require('child_process');
+const { sourceIdentity } = require('../../../core/production/source-identity');
 const path = require('path');
 
 function hashJSON(value) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
-}
-
-function sourceIdentity(root) {
-  const git = args => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
-  return { commit: git(['rev-parse', 'HEAD']), tree: git(['rev-parse', 'HEAD^{tree}']),
-    dirty: git(['status', '--porcelain', '--untracked-files=normal']).length > 0 };
 }
 
 function isHexHash(value, length) {

@@ -14,7 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 const {createCopy,MODE_RULES}=require('./publishing-direction');
-const {scoreCandidate}=require('../../games/marble-lab/production/candidate-selector');
+const {GameRegistry}=require('../engine/registry');
 
 const BRANDING_FILE = process.env.BRANDING_FILE || path.resolve(__dirname, '../../config/branding.json');
 
@@ -131,7 +131,7 @@ function buildMarblePostKit({id,evidence,direction,trend=null,metadataSource='pr
   const left={name:teams[0].label||teams[0].id,count:teams[0].initialCount},right={name:teams[1].label||teams[1].id,count:teams[1].initialCount};
   const copy=createCopy({left,right,mode,rule:MODE_RULES[mode],direction,trend});
   const metrics=evidence.qualityReport?.metrics||{};
-  const score=['outputDuration','firstPayoffSeconds','longestGapSeconds','marginRatio'].every(k=>Number.isFinite(metrics[k]))?scoreCandidate(evidence.qualityReport):null;
+  const score=['outputDuration','firstPayoffSeconds','longestGapSeconds','marginRatio'].every(k=>Number.isFinite(metrics[k]))?GameRegistry.getProductionModule('marble_lab','candidate-selector').scoreCandidate(evidence.qualityReport):null;
   const winner=teams.find(t=>t.id===evidence.result.winnerId);
   if(!winner)throw new Error('Publishing metadata requires verified winner');
   const kit=buildPostKit({id,plan:{concept:{title:c.openingHook.headline,meta:copy},record:{game:'marble_lab',left,right,

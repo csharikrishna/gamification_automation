@@ -1,12 +1,14 @@
 # Documentation Index
 
 ## Governance & Agent Readiness
+- [REPOSITORY_MAINTENANCE.md](operations/REPOSITORY_MAINTENANCE.md) — Clean-checkout, qualification and required-check runbook
 - [AGENTS.md](../AGENTS.md) — Authoritative AI coding agent instructions, boundaries, and validation commands
 - [CONTRIBUTING.md](../CONTRIBUTING.md) — Prerequisites, repository standards, and PR verification checklist
 - [SECURITY.md](../SECURITY.md) — Vulnerability reporting, secret boundaries, and server/approval controls
 
 ## Architecture & Contracts
 - [ARCHITECTURE.md](architecture/ARCHITECTURE.md) — System layout, module boundaries, entry points, and plugin guide
+- [UPSTREAM_REFERENCES.md](architecture/UPSTREAM_REFERENCES.md) — Historical reference provenance and checkout policy
 - [GAME_PLUGINS.md](architecture/GAME_PLUGINS.md) — How to add a new `GameAdapter` plugin
 - [FUTURE_GAMES.md](architecture/FUTURE_GAMES.md) — Roadmap concepts on the shared engine
 

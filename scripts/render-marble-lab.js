@@ -166,7 +166,7 @@ function runHeadlessSimulation(MarbleLabAdapter, conceptSpec, fps) {
 }
 
 function startStaticServer(rootDir,onFrame,onFinish) {
-  const { createStudioServer,listenLocal } = require('./lib/studio-http');
+  const { createStudioServer,listenLocal } = require('../core/production/studio-http');
   return listenLocal(createStudioServer(rootDir,{frame:onFrame,finish:onFinish}));
 }
 

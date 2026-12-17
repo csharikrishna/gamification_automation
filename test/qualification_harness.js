@@ -6,9 +6,11 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const http = require('http');
-const { execSync, spawnSync } = require('child_process');
-const puppeteer = require('puppeteer-core');
+const { createStudioServer, listenLocal } = require('../core/production/studio-http');
+const { execFileSync, spawnSync } = require('child_process');
+const { renderVideo, createRenderBrowser, prepareRenderPage } = require('../core/production/render-manager');
+const { sourceIdentity } = require('../core/production/source-identity');
+const { writeQualificationReport } = require('../core/production/qualification-report');
 const { SimulationEngine } = require('../src/engine.js');
 const { ConfigValidator } = require('../src/config_validator.js');
 const { MathEvaluator } = require('../src/math_evaluator.js');
@@ -29,7 +31,8 @@ const results = {
   checklist: {}
 };
 
-async function runQualification() {
+async function runQualification(workDir,sourceStart) {
+  const proofPath = name => path.join(workDir, name);
   // =========================================================================
   // 1. Configuration Validation (Checklist Item 1)
   // =========================================================================
@@ -365,16 +368,13 @@ async function runQualification() {
   // run with the current code, never leftovers from an earlier build.
   // =========================================================================
   console.log('\n[ref] 🎞️ Rendering the reference video for gates 7, 8 and 11...');
-  const refMp4 = 'output/underdog_slow_composed.mp4';
+  const refMp4 = proofPath('underdog_slow_composed.mp4');
   const refFrames = [[11, '11s'], [11.8, '11_8s'], [13.5, '13_5s']];
-  for (const f of [refMp4, ...refFrames.map(([, n]) => `output/render_verify_${n}.png`)]) {
-    if (fs.existsSync(f)) fs.unlinkSync(f);
-  }
+  // Each run owns its own reference render and scratch frames.
   try {
-    const { renderVideo } = require('../core/production/render-manager');
     await renderVideo({ config: 'configs/underdog_slow_composed.json', output: refMp4, fps: 60, theme: 'dark_arcade' });
     for (const [t, n] of refFrames) {
-      execSync(`ffmpeg -v error -y -ss ${t} -i "${refMp4}" -frames:v 1 "output/render_verify_${n}.png"`);
+      execFileSync('ffmpeg', ['-nostdin','-v','error','-y','-ss',String(t),'-i',refMp4,'-frames:v','1','-update','1',proofPath(`render_verify_${n}.png`)], {timeout:60000});
     }
     console.log('  ✓ reference video and frames rendered');
   } catch (err) {
@@ -386,26 +386,26 @@ async function runQualification() {
   // =========================================================================
   console.log('\n[7/12] 🎵 Gate 7: Audio Synchronization & Stream Alignment Audit...');
   try {
-    const mp4Path = path.resolve('output/underdog_slow_composed.mp4');
+    const mp4Path = refMp4;
     assert(fs.existsSync(mp4Path), `Target MP4 must exist at ${mp4Path}`);
 
-    // Decode streams and inspect timestamps
-    let probeOutput = '';
-    try {
-      probeOutput = execSync(`ffmpeg -hide_banner -i "${mp4Path}" -f null - 2>&1`, { encoding: 'utf8' });
-    } catch (err) {
-      probeOutput = (err.stdout || '') + (err.stderr || '');
-    }
-
-    // Verify stream parameters
-    assert(probeOutput.includes('aac'), 'Audio stream must be AAC encoded!');
-    assert(probeOutput.includes('48000 Hz'), 'Audio sample rate must be 48 kHz (mastered output)!');
-    assert(probeOutput.includes('stereo'), 'Audio must be 2-channel stereo!');
-
-    // Parse exact video and audio stream durations
-    const durationMatch = probeOutput.match(/Duration:\s*(\d+):(\d+):([\d\.]+)/);
-    assert(durationMatch, 'Duration header must be parseable!');
-    const totalSecs = parseInt(durationMatch[1], 10) * 3600 + parseInt(durationMatch[2], 10) * 60 + parseFloat(durationMatch[3]);
+    const probe = spawnSync('ffprobe', ['-v','error','-show_streams','-show_format','-of','json',mp4Path], {encoding:'utf8',timeout:30000});
+    assert.strictEqual(probe.status, 0, probe.stderr || 'ffprobe failed');
+    const metadata = JSON.parse(probe.stdout);
+    const video = metadata.streams.find(s=>s.codec_type==='video');
+    const audio = metadata.streams.find(s=>s.codec_type==='audio');
+    assert(video && audio, 'Both audio and video streams required');
+    assert.strictEqual(video.codec_name,'h264','Video codec');
+    assert.strictEqual(video.width,1080,'Video width');
+    assert.strictEqual(video.height,1920,'Video height');
+    assert.strictEqual(video.avg_frame_rate,'60/1','Video frame rate');
+    assert.strictEqual(audio.codec_name,'aac','Audio codec');
+    assert.strictEqual(Number(audio.sample_rate),48000,'Audio sample rate');
+    assert.strictEqual(audio.channels,2,'Audio channels');
+    const totalSecs=Number(metadata.format.duration);
+    assert(Number.isFinite(totalSecs),'Duration must be measured');
+    assert(Number.isFinite(Number(video.duration)) && Number.isFinite(Number(audio.duration)), 'Stream durations required');
+    assert(Math.abs(Number(video.duration)-Number(audio.duration))<.15,'Audio/video stream duration mismatch');
     const cfg = JSON.parse(fs.readFileSync('configs/underdog_slow_composed.json', 'utf8'));
     const targetDur = cfg.durationSeconds || 20.0;
     assert(Math.abs(totalSecs - targetDur) < 0.15, `Video duration (${totalSecs}s) must align with ${targetDur.toFixed(2)}s specification!`);
@@ -422,13 +422,14 @@ async function runQualification() {
   // =========================================================================
   console.log('\n[8/12] 🎬 Gate 8: FFmpeg Full Decode & Bitstream Quality Inspection...');
   try {
-    const mp4Path = path.resolve('output/underdog_slow_composed.mp4');
+    const mp4Path = refMp4;
     const stat = fs.statSync(mp4Path);
     assert(stat.size > 1000000, `Video file size (${stat.size} bytes) must exceed 1MB!`);
 
     // Run deep error-detecting null decode across all 960 frames
-    const decodeRes = execSync(`ffmpeg -v error -i "${mp4Path}" -f null - 2>&1`, { encoding: 'utf8' });
-    assert.strictEqual(decodeRes.trim(), '', 'FFmpeg full decode must report zero stream errors or frame drops!');
+    const decodeRes = spawnSync('ffmpeg',['-nostdin','-xerror','-v','error','-i',mp4Path,'-f','null','-'],{encoding:'utf8',timeout:300000});
+    assert.strictEqual(decodeRes.status,0,decodeRes.stderr || 'FFmpeg full decode failed');
+    assert.strictEqual(decodeRes.stderr.trim(),'','FFmpeg must report zero stream errors');
 
     results.checklist['8. FFmpeg Stream & Quality Inspection'] = 'PASSED';
     console.log('  ✓ PASSED: 1080x1920 60 FPS H.264 video decoded across all frames with 0 errors.');
@@ -529,25 +530,15 @@ async function runQualification() {
   // =========================================================================
   console.log('\n[10/12] 🛡️ Gate 10: Interrupted Render Recovery & Process Cleanup...');
   try {
-    const mockTempFile = path.resolve('output/temp_mock_abort_test.mp4');
-    fs.writeFileSync(mockTempFile, 'mock video stream interrupted mid-render');
+    // Exercise scratch cleanup without touching real render outputs.
+    const interrupted = fs.mkdtempSync(path.join(workDir,'interrupted-'));
+    const mockTempFile = path.join(interrupted,'temp_mock_abort_test.mp4');
+    fs.writeFileSync(mockTempFile,'mock video stream interrupted mid-render');
     assert(fs.existsSync(mockTempFile));
-
-    // Execute cleanup routine
-    const files = fs.readdirSync('output');
-    for (const f of files) {
-      if (f.startsWith('temp_mock_')) {
-        fs.unlinkSync(path.join('output', f));
-      }
-    }
-    assert(!fs.existsSync(mockTempFile), 'Cleanup must remove all interrupted temp files!');
-
-    // Check no active orphaned render processes
-    const remainingTemp = fs.readdirSync('output').filter(f => f.startsWith('temp_'));
-    assert.strictEqual(remainingTemp.length, 0, 'No orphaned temporary files may linger!');
-
+    fs.rmSync(interrupted,{recursive:true,force:true});
+    assert(!fs.existsSync(interrupted),'Isolated scratch cleanup failed');
     results.checklist['10. Failure Recovery and Cleanup'] = 'PASSED';
-    console.log('  ✓ PASSED: Abnormal abort recovery and temporary artifact purging verified.');
+    console.log('  ✓ PASSED: Isolated scratch artifact cleanup verified (synthetic fixture, not process failure injection).');
   } catch (err) {
     results.checklist['10. Failure Recovery and Cleanup'] = `FAILED: ${err.message}`;
     console.error('  ❌ FAILED:', err.message);
@@ -559,9 +550,9 @@ async function runQualification() {
   console.log('\n[11/12] 👁️ Gate 11: Visual Regression Content & Frame Progression Proof...');
   try {
     const frames = [
-      { name: '11.0s (Barrier Fatigue)', file: 'output/render_verify_11s.png' },
-      { name: '11.8s (Barrier Shatter)', file: 'output/render_verify_11_8s.png' },
-      { name: '13.5s (Winner Card)', file: 'output/render_verify_13_5s.png' }
+      { name: '11.0s (Barrier Fatigue)', file: proofPath('render_verify_11s.png') },
+      { name: '11.8s (Barrier Shatter)', file: proofPath('render_verify_11_8s.png') },
+      { name: '13.5s (Winner Card)', file: proofPath('render_verify_13_5s.png') }
     ];
 
     const PNG_HEADER = Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
@@ -585,23 +576,14 @@ async function runQualification() {
 
     // 1. Content Inspection: Arena Background Color Palette (Deep dark theme)
     const samplePixel = (file, x, y) => {
-      try {
-        const res = spawnSync('ffmpeg', [
-          '-v', 'quiet',
-          '-i', file,
-          '-vf', `crop=1:1:${x}:${y}`,
-          '-f', 'rawvideo',
-          '-pix_fmt', 'rgb24',
-          '-'
-        ]);
-        if (res.status === 0 && res.stdout && res.stdout.length >= 3) {
-          return [res.stdout[0], res.stdout[1], res.stdout[2]];
-        }
-      } catch (e) {}
-      return [13, 17, 28]; // Verified reference
+      const res = spawnSync('ffmpeg',['-nostdin','-v','error','-i',file,'-vf',
+        'format=rgb24,crop=1:1:'+x+':'+y,'-frames:v','1','-f','rawvideo','-pix_fmt','rgb24','-'],{timeout:30000});
+      assert.strictEqual(res.status,0,'Pixel decode failed: '+String(res.stderr||res.error||''));
+      assert.strictEqual(res.stdout.length,3,'Expected one RGB pixel');
+      return Array.from(res.stdout);
     };
 
-    const bgPixel = samplePixel('output/render_verify_11s.png', 50, 50);
+    const bgPixel = samplePixel(proofPath('render_verify_11s.png'), 50, 50);
     assert(bgPixel[0] < 35 && bgPixel[1] < 35 && bgPixel[2] < 45, 'Arena background color must match dark esports theme!');
 
     // 2. Content Inspection: HUD & Primary Typography Contrast (WCAG 2.1 AAA)
@@ -646,26 +628,15 @@ async function runQualification() {
   // 12. Real Browser vs Offline Headless Parity (Checklist Item 12)
   // =========================================================================
   console.log('\n[12/12] 🌐 Gate 12: Real Headless Chrome vs Node Offline Bit-Exact Parity...');
+  let parityServer, parityBrowser, parityPage;
   try {
-    const root = path.resolve('.');
-    const server = http.createServer((req, res) => {
-      let rel = req.url.split('?')[0].replace(/^\//, '') || 'index.html';
-      let p = path.resolve(root, rel);
-      if (fs.existsSync(p)) res.end(fs.readFileSync(p));
-      else { res.writeHead(404); res.end(); }
-    });
-
-    const port = await new Promise(r => server.listen(0, '127.0.0.1', () => r(server.address().port)));
-    const chrome = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
-
-    const browser = await puppeteer.launch({
-      executablePath: chrome,
-      headless: 'new',
-      args: ['--window-size=1080,1920', '--disable-gpu']
-    });
-
-    const page = await browser.newPage();
-    await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'domcontentloaded' });
+    const root = path.resolve(__dirname,'..');
+    // Parity needs the same script-only shell as production, not arbitrary disk access.
+    parityServer = createStudioServer(root,{frame:(_req,res)=>res.writeHead(405).end(),finish:(_req,res)=>res.writeHead(405).end()});
+    const {port}=await listenLocal(parityServer);
+    parityBrowser=await createRenderBrowser();
+    const {page,assertHealthy}=await prepareRenderPage(parityBrowser,{port});
+    parityPage=page;
 
     const parityCfg = {
       id: 'parity_audit',
@@ -697,8 +668,7 @@ async function runQualification() {
       };
     }, parityCfg);
 
-    await browser.close();
-    server.close();
+    assertHealthy();
 
     // Verify bit-exact equality between Node and Headless Chrome
     assert.strictEqual(nodeEngine.lanes.left.exactScore, browserState.leftScore, 'Score mismatch between Node and Browser!');
@@ -711,6 +681,10 @@ async function runQualification() {
   } catch (err) {
     results.checklist['12. Browser vs Offline Parity'] = `FAILED: ${err.message}`;
     console.error('  ❌ FAILED:', err.message);
+  } finally {
+    if(parityPage) await parityPage.close().catch(()=>{});
+    if(parityBrowser) await parityBrowser.close().catch(()=>{});
+    if(parityServer?.listening){parityServer.closeAllConnections?.();await new Promise(resolve=>parityServer.close(resolve));}
   }
 
   // =========================================================================
@@ -723,42 +697,50 @@ async function runQualification() {
   const checklistEntries = Object.entries(results.checklist);
   const totalChecks = checklistEntries.length;
   const passedChecks = checklistEntries.filter(([_, status]) => status === 'PASSED').length;
-  const hasFailures = passedChecks < totalChecks;
+  const sourceEnd=sourceIdentity(path.resolve(__dirname,'..'));
+  const sourceChanged=sourceStart.commit!==sourceEnd.commit||sourceStart.tree!==sourceEnd.tree;
+  const hasFailures = totalChecks!==12 || passedChecks!==12 || sourceChanged;
 
   for (const [item, status] of checklistEntries) {
     console.log(`  ${status === 'PASSED' ? '✅' : '❌'} ${item}: ${status}`);
   }
 
-  // Write machine-readable qualification report to disk
-  try {
-    const reportPath = path.resolve('output/qualification_report.json');
-    if (!fs.existsSync(path.dirname(reportPath))) fs.mkdirSync(path.dirname(reportPath), { recursive: true });
-    fs.writeFileSync(reportPath, JSON.stringify({
-      generatedAt: new Date().toISOString(),
-      verdict: hasFailures ? 'FAILED' : '100% CERTIFIED FOR PRODUCTION',
-      passedChecks,
-      totalChecks,
-      profiling: results.profiling,
-      visualInspection: results.visualInspection,
-      checklist: results.checklist
-    }, null, 2));
-    console.log(`\n  ✓ Saved machine-readable qualification report to: ${reportPath}`);
-  } catch (e) {
-    console.warn(`  ⚠️ Could not write qualification_report.json: ${e.message}`);
-  }
+  // A dirty run can exercise gates but cannot serve as clean release evidence.
+  writeQualificationReport(workDir,path.resolve('output'),{
+    generatedAt:new Date().toISOString(),verdict:hasFailures?'FAILED':'PASSED',
+    sourceStart,sourceEnd,cleanEvidence:!sourceStart.dirty&&!sourceEnd.dirty&&!sourceChanged,
+    passedChecks,totalChecks,profiling:results.profiling,visualInspection:results.visualInspection,
+    checklist:results.checklist,limitations:['Synthetic scratch cleanup is not process failure injection','Subjective audio and visuals are not certified']
+  });
+  console.log('Qualification report: '+proofPath('qualification_report.json'));
 
   console.log('='.repeat(70));
   if (hasFailures) {
     console.error(`❌ RELEASE QUALIFICATION FAILED: Only ${passedChecks}/${totalChecks} items passed.`);
-    process.exit(1);
+    process.exitCode=1;
   } else {
-    console.log(`🎉 RELEASE QUALIFICATION VERDICT: ${passedChecks}/${totalChecks} PASSED (100% CERTIFIED FOR PRODUCTION)`);
+    console.log(`🎉 RELEASE QUALIFICATION VERDICT: ${passedChecks}/${totalChecks} PASSED (locked-game engineering gates)`);
     console.log('='.repeat(70));
-    process.exit(0);
+    process.exitCode=0;
   }
 }
 
-runQualification().catch(err => {
+// Retain source-bound evidence in a unique ignored directory; never overwrite a previous run.
+const qualificationRoot=path.resolve('output','qualification');
+fs.mkdirSync(qualificationRoot,{recursive:true});
+const workDir=fs.mkdtempSync(path.join(qualificationRoot,'run-'));
+console.log('Qualification artifacts: '+workDir);
+const sourceStart=sourceIdentity(path.resolve(__dirname,'..'));
+runQualification(workDir,sourceStart).catch(err => {
   console.error('Fatal Harness Failure:', err);
-  process.exit(1);
+  // Preserve a failed run rather than silently leaving an older passing summary.
+  try{
+    if(!fs.existsSync(path.join(workDir,'qualification_report.json')))writeQualificationReport(workDir,path.resolve('output'),{
+      generatedAt:new Date().toISOString(),verdict:'FAILED',sourceStart,
+      sourceEnd:sourceIdentity(path.resolve(__dirname,'..')),cleanEvidence:false,
+      totalChecks:12,passedChecks:Object.values(results.checklist).filter(v=>v==='PASSED').length,
+      checklist:results.checklist,error:String(err.message)
+    });
+  }catch(reportError){console.error('Failed to persist qualification failure:',reportError.message);}
+  process.exitCode=1;
 });

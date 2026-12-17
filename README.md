@@ -119,7 +119,7 @@ npm run package:marble-lab-review -- output/review/v4 <evidence1.json> ... <evid
 | `npm run package:marble-lab-review` | Package verified V3 render evidence into a portable review directory |
 | `npm run test:all` | Everything: lock check, all suites, render qualification |
 | `npm run lock:status` / `lock:verify` | Which games are locked / prove locked games are unchanged |
-| `npm run check:repo` | Verify game sync, locked-game integrity, and component audit |
+| `npm run check:repo` | Verify repository boundaries, game sync, locked-game integrity and component inventory |
 | `npm run verify:marble-lab-release` | Full 10-gate native Marble Lab release verification |
 | `npm run benchmark:marble-render` | Matched PR baseline vs candidate render benchmark |
 | `npm run render -- --config configs/<file>.json` | Render one scenario by hand |

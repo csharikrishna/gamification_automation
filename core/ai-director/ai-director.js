@@ -7,16 +7,8 @@ var _ConfigValidator = typeof ConfigValidator !== 'undefined' ? ConfigValidator 
 
 if (typeof require !== 'undefined') {
   try { _GeminiClient = require('./gemini-client').GeminiClient; } catch (e) {}
-  try {
-    if (!_MathEvaluator) _MathEvaluator = require('../utilities/math-evaluator').MathEvaluator;
-  } catch (e) {
-    try { _MathEvaluator = require('../../src/math_evaluator').MathEvaluator; } catch (e2) {}
-  }
-  try {
-    if (!_ConfigValidator) _ConfigValidator = require('../contracts/scenario-schema').ConfigValidator;
-  } catch (e) {
-    try { _ConfigValidator = require('../../src/config_validator').ConfigValidator; } catch (e2) {}
-  }
+  if (!_MathEvaluator) _MathEvaluator = require('../utilities/math-evaluator').MathEvaluator;
+  if (!_ConfigValidator) _ConfigValidator = require('../contracts/scenario-schema').ConfigValidator;
 }
 
 class AIDirector {

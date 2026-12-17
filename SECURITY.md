@@ -20,6 +20,6 @@ If you discover a security vulnerability (for example: credential exposure, path
 ## Security Architecture & Boundaries
 
 - **Credentials & Secrets**: Live API keys (`GEMINI_API_KEY`, `YOUTUBE_*`, `GOOGLE_*`) belong exclusively in local `.env` (git-ignored). Never commit `.env`, `storage/`, or `data/`.
-- **Local Studio Server (`scripts/lib/studio-http.js`)**: Enforces `127.0.0.1`/`localhost` host binding, cross-site POST rejection (`sec-fetch-site`), symlink-alias rejection, and an explicit file allowlist derived from `index.html`.
+- **Local Studio Server (`core/production/studio-http.js`)**: Enforces `127.0.0.1`/`localhost` host binding, cross-site POST rejection (`sec-fetch-site`), symlink-alias rejection, and an explicit file allowlist derived from `index.html`.
 - **Publishing & Approval Gates**: Verified by `npm run test:approval` (`test/approval_security.test.js`). Live publishing requires explicit configuration and never triggers automatically from test or qualification scripts.
 - **Dependency Hygiene**: Production runtime depends only on `puppeteer-core` and Node.js built-ins. CI runs `npm audit --audit-level=high`.
