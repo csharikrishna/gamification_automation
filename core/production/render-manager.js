@@ -427,7 +427,7 @@ async function renderVideo(options = {}) {
       audioDirection={engine:audioKind,style:hasMusic?(audioOptions.musicStyle||'classic'):'sfx_only',
         seed:audioOptions.musicSeed??null,source:'original_procedural',musicPolicy:hasMusic?(audioOptions.music||'legacy'):'off'};
       if(immersive)audioDirection.arrangement=require('../audio/immersive-score').arrangement(clipDuration,finishData.authoritativeResult?.finishTime-clipStartTime,audioOptions.musicSeed);
-      synth.generateWav(immersive?require('../audio/immersive-events').immersiveEvents(audioEvents,finishData.authoritativeResult,clipDuration,clipStartTime):audioEvents,clipDuration,tempWavPath,audioOptions);
+      synth.generateWav(immersive?require('../audio/immersive-events').immersiveEvents(audioEvents,finishData.authoritativeResult,clipDuration,clipStartTime,config.gameType):audioEvents,clipDuration,tempWavPath,audioOptions);
       endAudio();
 
       const endMux = startStage('video_mux_and_finalize');
@@ -436,7 +436,7 @@ async function renderVideo(options = {}) {
       try {
         // Platform-ready loudness: gentle bus compression, then EBU R128 normalisation to ~-14 LUFS with a
         // -1.5 dBTP ceiling (Shorts/Reels play at about -14; the raw mix sits near -25 with clicky peaks).
-        const audioFilter = options.audioFilter !== undefined ? options.audioFilter : AUDIO_MASTER_FILTER;
+        const audioFilter = options.audioFilter !== undefined ? options.audioFilter : immersive ? require('../audio/immersive-master').IMMERSIVE_MASTER_FILTER : AUDIO_MASTER_FILTER;
         execFileSync('ffmpeg',['-y','-i',tempVideoMp4,'-i',tempWavPath,'-c:v','copy',
           ...(audioFilter?['-af',audioFilter]:[]),'-c:a','aac','-b:a','160k','-shortest','-movflags','+faststart',atomicFinalPath],
           {stdio:'pipe',timeout:300000});

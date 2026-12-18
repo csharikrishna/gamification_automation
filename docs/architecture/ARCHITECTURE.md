@@ -61,7 +61,7 @@ burstpoint/
 
 ## 3. Main Application Entry Points
 
-- **Mixed local batch:** `npm run batch:mixed -- --count 90 --out output/monthly-shorts` — mixed 9:16 duration cohorts across existing adapters; bounded candidate windows, source-bound round evidence, Chrome reuse, encoded video concatenation and local posting kit. The existing factory and production approval pipeline remain independent.
+- **Mixed local batch:** `npm run batch:mixed -- --count 90 --out output/monthly-shorts` — mixed 9:16 duration cohorts across existing adapters; bounded candidate windows, source-bound round evidence, Chrome reuse, encoded video concatenation, replay-grounded script/SRT, optional bounded AI phrasing and local speech-stem mixing, and local posting kit. The existing factory and production approval pipeline remain independent.
 - **CLI Production Orchestrator:** `node orchestrator/index.js [command]`
   - `games:list` — Inspect registered game adapters and statuses
   - `game:run --game <type>` — Run autonomous simulation match

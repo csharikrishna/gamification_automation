@@ -3,6 +3,7 @@ const fs=require('node:fs'),path=require('node:path');
 const {createHash}=require('node:crypto');
 const {GameRegistry}=require('../../core/engine/registry');
 const {selectMusicStyle}=require('../../core/audio/music-direction');
+const {HOOKS,select,storyOptions}=require('../../core/narrative/shorts-script');
 const hashJSON=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const FPS=60;
 const BANDS=Object.freeze({QUICK:{min:10,max:22,deadline:18},STANDARD:{min:22,max:40,deadline:30},EXTENDED:{min:42,max:60,deadline:55}});
@@ -49,7 +50,7 @@ function gameConfig(job,seed,profile){
   const cfg=JSON.parse(fs.readFileSync(path.join(__dirname,'../../configs',choices[seed%choices.length]+'.json'),'utf8'));
   const deadline=BANDS[profile].deadline;
   Object.assign(cfg,{id:job.game+'_'+seed,gameType:job.game,seed,fps:FPS,durationSeconds:deadline,theme:'dark_arcade',
-    title:job.label.toUpperCase(),subtitle:'Watch the challenge unfold'});
+    title:job.label.toUpperCase(),subtitle:select(HOOKS[job.game],seed)});
   delete cfg.durationProfile;delete cfg.metadata;delete cfg.expectedWinner;
   // Use the documented existing scenario knobs rather than changing physics.
   // Solo challenges gain a harder target for longer profiles, not a fake victory.
@@ -86,6 +87,7 @@ function genericCandidate(job,seed,profile,{min=0,max=Infinity}={}){
   if(gap>6)return null;
   return {kind:'generic',seed,profile,config,frameCount:frames,duration,finishTime:r.finishTime,
     fullResult:r,result:shown.result,eventHash:hashJSON(shown.events),resultHash:hashJSON(shown.result),
+    story:storyOptions({game:job.game,events:shown.events,result:r,duration,finishTime:r.finishTime,seed}),
     audioStyle:selectMusicStyle('immersive',job.game,seed),firstAction:times[1],longestGap:gap};
 }
 module.exports={FPS,BANDS,MARBLE,MAX_WINDOWS,TEMPLATES,formats,schedule,gameConfig,simulate,genericCandidate,hashJSON};

@@ -143,7 +143,8 @@ function exportPublishingEntries(dir,name,entries){
       realPeople:e.kit.realPeople,durationSeconds:e.kit.durationSeconds,durationProfile:e.kit.durationProfile,roundCount:e.kit.roundCount,result:e.kit.result,hook:e.kit.hook,
       attention:e.kit.attention,publishing:e.kit.publishing,metadataSource:e.kit.metadataSource,audio:e.kit.audio,
       ...(e.kit.creativeIdentity?{creativeIdentity:e.kit.creativeIdentity}:{}),
-      ...(e.kit.cover?{cover:e.kit.cover,coverFrameSeconds:e.kit.coverFrameSeconds}:{})}))},null,2));
+      ...(e.kit.cover?{cover:e.kit.cover,coverFrameSeconds:e.kit.coverFrameSeconds}:{}),
+      ...(e.kit.script?{script:e.kit.script}:{})}))},null,2));
   return {csv,json};
 }
 

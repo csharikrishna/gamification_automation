@@ -80,7 +80,7 @@
     "audit:dependencies": "npm audit --audit-level=high --json",
     "batch:marble-lab": "node scripts/batch-marble-lab.js",
     "batch:mixed": "node scripts/batch-mixed.js",
-    "test:mixed-batch": "node --test test/mixed_batch.test.js test/mixed_media.test.js",
+    "test:mixed-batch": "node --test test/mixed_batch.test.js test/mixed_media.test.js test/shorts_script_audio.test.js",
     "ideas:status": "node scripts/creative-memory.js",
     "ideas:backup": "node scripts/creative-memory.js --backup",
     "ideas:import-marble": "node scripts/creative-memory.js --import-marble",

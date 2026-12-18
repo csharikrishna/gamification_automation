@@ -7,11 +7,13 @@ const {parseArgs,runBatch,validatePlan,kitFor}=require('../scripts/batch-mixed')
 const {selectMusicStyle,renderMusicBed}=require('../core/audio/music-direction');
 const {immersiveEvents}=require('../core/audio/immersive-events');
 const {GameRegistry}=require('../core/engine/registry');
+const {storyOptions}=require('../core/narrative/shorts-script');
 const temp=t=>{const p=fs.mkdtempSync(path.join(os.tmpdir(),'mixed-batch-test-'));t.after(()=>fs.rmSync(p,{recursive:true,force:true}));return p;};
 const source={commit:'a'.repeat(40),tree:'b'.repeat(40),dirty:false};
 function mockRound(j,seed,profile,seconds){
   const result={winner:'verified result',finishTime:seconds-1,isFinished:true};
   return {kind:j.game==='marble_lab'?'marble':'generic',seed,profile,frameCount:seconds*60,duration:seconds,finishTime:seconds-1,
+    story:storyOptions({game:j.game,experience:j.experience,events:[],result,duration:seconds,finishTime:seconds-1,seed}),
     audioStyle:selectMusicStyle('immersive',j.experience||j.game,seed),fullResult:result,result,eventHash:'e'.repeat(64),resultHash:hashJSON(result),traceHash:'t'.repeat(64),conceptHash:'c'.repeat(64),
     config:j.game==='marble_lab'?null:gameConfig(j,seed,profile)};
 }
@@ -82,7 +84,7 @@ test('immersive audio maps authoritative timings without altering source trace o
 test('completed artifacts are reused, failed round attempts retry, tampered output fails closed',async t=>{
   const dir=temp(t),o=parseArgs(['--count','2','--seed','1337','--game','mega_plinko','--profile','QUICK','--out',dir]);
   const digest=f=>require('../scripts/lib/marble-release-evidence').sha256(f);
-  const valid=(f,n)=>({valid:true,filePath:path.basename(f),sha256:digest(f),bitstreamVerified:true,exactFrameCount:n,width:1080,height:1920,fps:60,videoCodec:'h264',audioCodec:'aac',hasAudio:true,
+  const valid=(f,n)=>({valid:true,validationPass:'combined_av',filePath:path.basename(f),sha256:digest(f),bitstreamVerified:true,exactFrameCount:n,width:1080,height:1920,fps:60,videoCodec:'h264',audioCodec:'aac',hasAudio:true,
     truePeakDbtp:-3,loudnessLufs:-14,durationSeconds:n/60,blackFrameScan:{verified:true,intervals:[]}});
   let renders=0,assemblies=0;
   const deps={sourceIdentity:()=>source,planEpisode:async j=>({rounds:[mockRound(j,j.firstSeed,j.profile,16)],totalFrames:960,tested:1}),

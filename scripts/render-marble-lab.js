@@ -506,7 +506,7 @@ async function runMarbleLabRender(options = {}) {
       console.log(`[6/6] Synthesizing synchronized audio & muxing MP4...`);
       audioDirection.mix = await synthesizeAudio(events, narrativePlan, timeline, frameDuration, tempWavPath, opts.music || 'subtle',musicStyle,opts.seed);
       execFileSync('ffmpeg', ['-y', '-i', tempVideoMp4, '-i', tempWavPath,
-        '-c:v', 'copy', '-af', AUDIO_MASTER_FILTER, '-c:a', 'aac', '-b:a', '160k',
+        '-c:v', 'copy', '-af', musicStyle.startsWith('immersive_') ? require('../core/audio/immersive-master').IMMERSIVE_MASTER_FILTER : AUDIO_MASTER_FILTER, '-c:a', 'aac', '-b:a', '160k',
         '-movflags', '+faststart', atomicFinalPath], { stdio: 'pipe' });
     } else {
       fs.copyFileSync(tempVideoMp4, atomicFinalPath);

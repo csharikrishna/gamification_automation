@@ -114,6 +114,10 @@ jobs:
         if: always()
         shell: bash
         run: |
+          for dir in output/ci-mixed-plinko output/ci-mixed-marble; do
+            if test -f "$dir/progress.json"; then cat "$dir/progress.json"; fi
+            if test -f "$dir/mixed_batch.json"; then node -e 'const s=require("./"+process.argv[1]); console.log(JSON.stringify(s.jobs.map(j=>({game:j.game,status:j.status,error:j.error,search:j.search})),null,2))' "$dir/mixed_batch.json"; fi
+          done
           if test -f output/qualification_report.json; then
             cat output/qualification_report.json
           fi

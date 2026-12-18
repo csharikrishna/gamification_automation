@@ -5,6 +5,8 @@ const {GameRegistry}=require('../../core/engine/registry');
 const {MediaValidator}=require('../../core/production/media-validator');
 const {assessMotion}=require('../../core/production/creative-motion-review');
 const {selectMusicStyle}=require('../../core/audio/music-direction');
+const {storyOptions}=require('../../core/narrative/shorts-script');
+const {TimelineExporter}=require('../../core/production/timeline-exporter');
 const {FPS,BANDS,MAX_WINDOWS,genericCandidate,hashJSON}=require('./mixed-duration-plan');
 const {sha256}=require('./marble-release-evidence');
 const HOOKS=['simple_competition','unexpected_mechanics','direct_prediction'];
@@ -28,6 +30,7 @@ async function candidate(job,seed,profile,bounds,root){
     return {kind:'marble',seed,profile,frameCount,duration,finishTime:plan.timeline.finishVideoTime,
       conceptHash:hashJSON(plan.conceptSpec),eventHash:hashJSON(plan.events),resultHash:hashJSON(plan.result),
       traceHash:hashJSON(plan.competitionTrace),fullResult:plan.result,
+      story:storyOptions({game:job.game,experience:job.experience,events:TimelineExporter.remapEventsToVideoTime(plan.timeline,plan.events),result:plan.result,duration,finishTime:plan.timeline.finishVideoTime,seed}),
       audioStyle:selectMusicStyle(STYLE,job.experience,seed),heuristicScore:c.heuristicScore};
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 }
@@ -63,10 +66,10 @@ function mediaSpec(frames,motion=true){return {resolution:'1080x1920',fps:FPS,vi
   requireAudio:true,requireLoudness:true,requireTruePeak:true,rejectBlackFrames:true,scanLowMotion:motion,
   targetDuration:frames/FPS,durationTolerance:.15,minFrames:frames};}
 function assertMedia(v,frames){
-  if(v?.valid!==true||v.bitstreamVerified!==true||v.exactFrameCount!==frames||v.width!==1080||v.height!==1920||v.fps!==FPS||
+  if(v?.valid!==true||v.validationPass!=='combined_av'||v.bitstreamVerified!==true||v.exactFrameCount!==frames||v.width!==1080||v.height!==1920||v.fps!==FPS||
     v.videoCodec!=='h264'||v.audioCodec!=='aac'||!v.hasAudio||v.blackFrameScan?.verified!==true||v.blackFrameScan.intervals.length||
     !Number.isFinite(v.truePeakDbtp)||v.truePeakDbtp>-1||!Number.isFinite(v.loudnessLufs)||v.loudnessLufs<-19||v.loudnessLufs>-10||
-    Math.abs(v.durationSeconds-frames/FPS)>.15)throw Error('Mixed episode media contract failed');
+    Math.abs(v.durationSeconds-frames/FPS)>.15)throw Error('Mixed episode media contract failed: '+JSON.stringify({frames:v?.exactFrameCount,expected:frames,fps:v?.fps,lufs:v?.loudnessLufs,peak:v?.truePeakDbtp,duration:v?.durationSeconds,black:v?.blackFrameScan?.intervals}));
 }
 function saveRound(dir,plan,evidence,video,cover,source){
   const record={source,planHash:hashJSON(plan),video:path.basename(video),cover:path.basename(cover),
@@ -99,6 +102,7 @@ async function renderRound(job,plan,dir,browser,source,api={}){
       e.traceHash!==plan.traceHash||e.browserTraceHash!==plan.traceHash||hashJSON(e.competitionTrace)!==plan.traceHash||
       e.audioDirection?.style!==plan.audioStyle||e.qualityReport?.profile!==plan.profile||!e.qualityReport?.passed||e.qualityReport.issues.length||
       e.frameTransport?.acceptedCount!==plan.frameCount||!e.frameTransport.finished)throw Error('Marble replay/evidence mismatch');
+    if(hashJSON(storyOptions({game:job.game,experience:job.experience,events:TimelineExporter.remapEventsToVideoTime(r.timeline,e.events),result:e.result,duration:plan.duration,finishTime:plan.finishTime,seed:plan.seed}))!==hashJSON(plan.story))throw Error('Marble story replay mismatch');
     assertMedia(e.validation,plan.frameCount);
     if(assessMotion(e).status!=='PASS_MOTION_SCREEN')throw Error('Marble creative motion hold');
     const cover=path.join(dir,e.cover.file);
@@ -114,6 +118,7 @@ async function renderRound(job,plan,dir,browser,source,api={}){
   if(hashJSON(r.result.events)!==plan.eventHash||hashJSON(r.result.authoritativeResult)!==plan.resultHash||
     r.telemetry.totalFrames!==plan.frameCount||r.telemetry.frameTransport?.acceptedCount!==plan.frameCount||
     r.telemetry.audioDirection?.style!==plan.audioStyle)throw Error('Generic render proof mismatch');
+  if(hashJSON(storyOptions({game:job.game,events:r.result.events,result:plan.fullResult,duration:plan.duration,finishTime:plan.finishTime,seed:plan.seed}))!==hashJSON(plan.story))throw Error('Generic story replay mismatch');
   const validation=await MediaValidator.validateVideoFile(video,mediaSpec(plan.frameCount));assertMedia(validation,plan.frameCount);
   if(assessMotion({validation,frameCount:plan.frameCount,fps:FPS,timeline:{finishVideoTime:plan.finishTime}}).status!=='PASS_MOTION_SCREEN')
     throw Error('Gameplay low-motion hold');
@@ -134,7 +139,7 @@ async function assemble(dir,rounds,frames){
     const list=path.join(dir,'concat.txt');
     fs.writeFileSync(list,rounds.map(r=>"file '"+path.relative(dir,r.video).replaceAll('\\','/')+"'\nduration "+(r.frames/FPS).toFixed(9)).join('\n')+'\n');
     execFileSync('ffmpeg',['-nostdin','-v','error','-y','-f','concat','-safe','1','-i',list,'-map','0:v:0','-map','0:a:0',
-      '-c:v','copy','-c:a','aac','-b:a','160k','-ar','48000','-movflags','+faststart',output],{timeout:300000,maxBuffer:8*1024*1024});
+      '-c:v','copy','-af',require('../../core/audio/immersive-master').IMMERSIVE_MASTER_FILTER,'-c:a','aac','-b:a','160k','-ar','48000','-movflags','+faststart',output],{timeout:300000,maxBuffer:8*1024*1024});
   }
   const validation=await MediaValidator.validateVideoFile(output,mediaSpec(frames,false));assertMedia(validation,frames);
   return {video:output,cover,coverHash:sha256(cover),validation:{...validation,filePath:path.basename(output)}};
