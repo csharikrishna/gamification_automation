@@ -36,7 +36,7 @@ const COLUMNS = [
   ['trend_region', e => e.kit.publishing?.trendRegion],
   ['trend_source', e => e.kit.publishing?.trendSource],
   ['trend_evidence_urls', e => (e.kit.publishing?.trendEvidence||[]).flatMap(t=>t.videoIds.map(id=>t.tag+': https://www.youtube.com/watch?v='+id)).join(' ; ')],
-  ['teams', e => `${e.kit.teams.left} vs ${e.kit.teams.right}`],
+  ['teams', e => e.kit.teams?.left&&e.kit.teams?.right?`${e.kit.teams.left} vs ${e.kit.teams.right}`:''],
   ['watch_score', e => e.kit.watchScore],
   ['attention_score_method', e => e.kit.attention?.method||'legacy_heuristic'],
   ['first_payoff_s', e => e.kit.attention?.firstPayoffSeconds],
@@ -55,7 +55,9 @@ const COLUMNS = [
   ['true_peak_dbtp', e => e.kit.audio?.truePeakDbtp],
   ['real_people', e => (e.kit.realPeople ? 'yes' : 'no')],
   ['duration_s', e => e.kit.durationSeconds],
-  ['winner_spoiler', e => e.kit.result.winner]
+  ['winner_spoiler', e => e.kit.result.winner],
+  ['duration_profile', e => e.kit.durationProfile],
+  ['round_count', e => e.kit.roundCount]
 ];
 
 const csvCell = (v) => {
@@ -138,10 +140,11 @@ function exportPublishingEntries(dir,name,entries){
   atomicWrite(json,JSON.stringify({batch:name,videos:entries.length,updatedAt:new Date().toISOString(),
     entries:entries.map(e=>({order:e.order,id:e.id,suggestedPostAt:e.suggestedPostAt||null,files:e.files,drive:e.drive,
       youtube:e.kit.youtube,instagram:e.kit.instagram,teams:e.kit.teams,series:e.kit.series,watchScore:e.kit.watchScore,
-      realPeople:e.kit.realPeople,durationSeconds:e.kit.durationSeconds,result:e.kit.result,hook:e.kit.hook,
+      realPeople:e.kit.realPeople,durationSeconds:e.kit.durationSeconds,durationProfile:e.kit.durationProfile,roundCount:e.kit.roundCount,result:e.kit.result,hook:e.kit.hook,
       attention:e.kit.attention,publishing:e.kit.publishing,metadataSource:e.kit.metadataSource,audio:e.kit.audio,
       ...(e.kit.creativeIdentity?{creativeIdentity:e.kit.creativeIdentity}:{}),
-      ...(e.kit.cover?{cover:e.kit.cover,coverFrameSeconds:e.kit.coverFrameSeconds}:{})}))},null,2));
+      ...(e.kit.cover?{cover:e.kit.cover,coverFrameSeconds:e.kit.coverFrameSeconds}:{}),
+      ...(e.kit.script?{script:e.kit.script}:{})}))},null,2));
   return {csv,json};
 }
 

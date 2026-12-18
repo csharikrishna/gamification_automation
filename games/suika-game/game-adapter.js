@@ -268,6 +268,13 @@
     }
 
     _updateDropper(dt) {
+      // The current fruit is deliberately null during cooldown. Advance that
+      // state before the fruit guard, otherwise the match drops exactly once.
+      if (this.dropperState === 'cooldown') {
+        this.dropperTimer += dt;
+        if (this.dropperTimer >= 0.75) this._loadNextDropperFruit();
+        return;
+      }
       if (!this.currentDropperFruit) return;
 
       if (this.dropperState === 'aiming') {
@@ -302,11 +309,6 @@
           this.currentDropperFruit = null;
           this.dropperState = 'cooldown';
           this.dropperTimer = 0;
-        }
-      } else if (this.dropperState === 'cooldown') {
-        this.dropperTimer += dt;
-        if (this.dropperTimer >= 0.75) {
-          this._loadNextDropperFruit();
         }
       }
     }

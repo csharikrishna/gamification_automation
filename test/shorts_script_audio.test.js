@@ -1,0 +1,77 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{execFileSync}=require('node:child_process');
+const {storyOptions,compileStory,validateScript,toSrt,HOOKS}=require('../core/narrative/shorts-script');
+const {createScriptWriter}=require('../core/ai-director/shorts-script-writer');
+const {immersiveEvents}=require('../core/audio/immersive-events');
+const {IMMERSIVE_MASTER_FILTER}=require('../core/audio/immersive-master');
+const {PremiumAudio}=require('../core/audio/premium-mixer');
+const {MediaValidator}=require('../core/production/media-validator');
+const {voiceProvider,mixVoice}=require('../core/audio/shorts-voice');
+const {schedule,genericCandidate,simulate}=require('../scripts/lib/mixed-duration-plan');
+const temp=t=>{const p=fs.mkdtempSync(path.join(os.tmpdir(),'shorts-story-'));t.after(()=>fs.rmSync(p,{recursive:true,force:true}));return p;};
+function round(game='marble_lab',seed=9,duration=16){
+  const result={winner:'BLUE',isFinished:true,finishTime:duration-1.2};
+  const events=[{type:'lead',time:4.1,data:{leadChanges:0}},{type:'near_miss',time:5.2},{type:'lead',time:10.2,data:{leadChanges:1}},{type:'finish',time:result.finishTime}];
+  return {seed,duration,finishTime:result.finishTime,story:storyOptions({game,experience:game==='marble_lab'?'comeback_machine':null,events,result,duration,finishTime:result.finishTime,seed})};
+}
+test('all 19 premises exist; true event timing, no early spoiler, stable per-round offsets and choices',()=>{
+  assert.equal(Object.keys(HOOKS).length,19);
+  const rounds=[round(),round('marble_lab',12,19)];const script=compileStory(rounds);
+  validateScript(rounds,script);assert.deepEqual(script,compileStory(rounds));
+  const events=script.cues.filter(c=>c.kind==='event');assert(events.length>=2);
+  assert(events.every(c=>c.eventIndex!==0&&c.startMs>=5200));
+  assert(script.cues.filter(c=>c.kind==='result').every(c=>c.startMs>=(c.round===1?14800:33800)));
+  assert(script.cues.every((c,i)=>!i||c.startMs>=script.cues[i-1].endMs));
+  assert(toSrt(script).includes('00:00:16,000 -->'));
+  const bad=structuredClone(script);bad.cues[0].text='BLUE wins with 999 points';assert.throws(()=>validateScript(rounds,bad),/mismatch/);
+  const early=structuredClone(rounds);early[0].story.slots.at(-1).startMs=1;assert.throws(()=>compileStory(early));
+});
+test('script distinguishes real gate mechanics, line counts and knife deflections rather than generic hype',()=>{
+  const result={winner:'BLUE',isFinished:true,finishTime:25};
+  const make=(game,events)=>storyOptions({game,events,result,duration:26.2,finishTime:25,seed:1});
+  const marble=make('marble_lab',[{type:'gate',time:5,data:{newWidth:40}},{type:'gate',time:12,data:{speedBoost:1.5}},{type:'gate',time:20,data:{finishedCount:1}}]);
+  assert(marble.slots[1].options[0].includes('narrow gate'));assert(marble.slots[2].options[0].includes('speed boost'));
+  assert(make('canvas_tetris',[{type:'gate_chime',time:5,frequency:659.25}]).slots[1].options[0].includes('2 lines'));
+  assert(make('knife_hit',[{type:'tally',time:5}]).slots[1].options[0].includes('deflected'));
+  assert(make('suika_game',[{type:'gate_chime',time:5}]).slots.every(s=>s.kind!=='event'));
+});
+test('AI only chooses verified wording; bad responses, outage and exhausted budget use deterministic local fallback',async()=>{
+  const rounds=[round()];let calls=0;
+  const valid={available:true,generateJsonWithRetry:async()=>{calls++;return {choices:[rounds[0].story.slots.map(s=>s.options.length-1)]};}};
+  const writer=createScriptWriter('ai',{client:valid});let s;
+  for(let i=0;i<6;i++){s=await writer.write(rounds);assert.equal(s.source,'gemini');validateScript(rounds,s);}
+  assert.equal((await writer.write(rounds)).source,'procedural');assert.equal(calls,6);writer.close();
+  for(const answer of [{choices:[[999]]},{choices:['BLUE wins']},{choices:[[]]},null]){
+    const w=createScriptWriter('ai',{client:{available:true,generateJsonWithRetry:async()=>answer}});assert.deepEqual(await w.write(rounds),compileStory(rounds));w.close();
+  }
+  const fail=createScriptWriter('ai',{client:{available:true,generateJsonWithRetry:async()=>{throw Error('offline');}}});
+  assert.deepEqual(await fail.write(rounds),compileStory(rounds));fail.close();
+});
+test('dense sound design retains loudest actual cue and original event evidence without flooding the mix',()=>{
+  const input=Array.from({length:100},(_,i)=>({type:'gate',time:1+i/1000,tier:i===45?5:1}));
+  const before=JSON.stringify(input);const out=immersiveEvents(input,{finishTime:3},4,0,'mega_plinko');
+  assert.equal(JSON.stringify(input),before);assert.equal(out.filter(x=>x.type==='gate').length,1);assert.equal(out[0].time,1.045);assert.equal(out.at(-1).type,'finish');
+});
+test('real PR20 Plinko seed 1236: AAC loudness and true peak pass conservative immersive mastering',t=>{
+  const dir=temp(t),job=schedule({count:1,seed:1234,candidates:2,game:'mega_plinko',profile:'STANDARD'})[0];
+  const r=genericCandidate(job,1236,'QUICK',{min:8,max:40});assert(r);const proof=simulate(r.config,r.frameCount);
+  const wav=path.join(dir,'source.wav'),aac=path.join(dir,'master.m4a');
+  new PremiumAudio(48000).generateWav(immersiveEvents(proof.events,proof.result,r.duration,0,'mega_plinko'),r.duration,wav,{music:'subtle',musicStyle:r.audioStyle,musicSeed:r.seed});
+  execFileSync('ffmpeg',['-nostdin','-v','error','-y','-i',wav,'-af',IMMERSIVE_MASTER_FILTER,'-c:a','aac','-b:a','160k',aac],{timeout:60000});
+  const log=require('node:child_process').spawnSync('ffmpeg',['-hide_banner','-i',aac,'-af','ebur128=peak=true','-f','null','-'],{encoding:'utf8',timeout:60000});
+  assert.equal(log.status,0);const m=MediaValidator.parseLoudness(log.stderr);console.log('Plinko regression',m);assert(m.loudnessLufs>=-19&&m.loudnessLufs<=-10&&m.truePeakDbtp<=-1);
+});
+test('optional local speech stem uses actual duration; preserves decoded video and validates final audio',async t=>{
+  const dir=temp(t),input=path.join(dir,'video.mp4'),output=path.join(dir,'voiced.mp4');
+  assert.throws(()=>voiceProvider('piper',{}),/absolute/);
+  execFileSync('ffmpeg',['-nostdin','-v','error','-y','-f','lavfi','-i','testsrc2=size=1080x1920:rate=60','-f','lavfi','-i','sine=frequency=300:sample_rate=48000','-af','volume=2','-ac','2','-t','3','-c:v','libx264','-preset','ultrafast','-pix_fmt','yuv420p','-c:a','aac',input],{timeout:120000});
+  const script={cues:[{startMs:200,endMs:1700,text:'A test cue.'},{startMs:2100,endMs:3000,text:'Short window.'}]};
+  const proof=mixVoice({input,output,dir:path.join(dir,'voice'),script,duration:3,provider:{identity:{mode:'piper',test:true},synthesize(text,wav){
+    execFileSync('ffmpeg',['-v','error','-y','-f','lavfi','-i','sine=frequency=700:sample_rate=48000','-t','0.8',wav]);
+  }}});
+  assert.equal(proof.spoken.length,1);assert.equal(proof.skipped.length,1);
+  const {assertMedia,mediaSpec}=require('../scripts/lib/mixed-episode');const v=await MediaValidator.validateVideoFile(output,mediaSpec(180,false));assertMedia(v,180);
+  const hashes=f=>execFileSync('ffmpeg',['-nostdin','-v','error','-i',f,'-map','0:v:0','-f','framemd5','-'],{encoding:'utf8',timeout:120000}).split('\n').filter(x=>x&&!x.startsWith('#')).map(x=>x.split(',').at(-1).trim());
+  assert.deepEqual(hashes(output),hashes(input));
+});
