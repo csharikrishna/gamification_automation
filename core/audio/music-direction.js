@@ -7,17 +7,20 @@ const PROFILES=Object.freeze({
   mechanical:{bpm:120,peakBpm:152,chords:[[0,3,7],[-2,2,5],[0,5,7],[-5,-2,2]],pad:.012,kick:.080,hat:.017,arp:.014},
   airy:{bpm:96,peakBpm:124,chords:[[0,4,7],[5,9,12],[-3,0,4],[2,5,9]],pad:.020,kick:.044,hat:.008,arp:.016}
 });
-const STYLES=['auto','classic',...Object.keys(PROFILES)];
+const {renderImmersive}=require('./immersive-score');
+const STYLES=['auto','classic',...Object.keys(PROFILES),'immersive',...Object.keys(PROFILES).map(x=>'immersive_'+x)];
 const DEFAULTS={multiplication_vs_speed:'playful',factory_run:'mechanical',giant_vs_swarm:'mechanical',gravity_vs_chaos:'airy',
   last_marble_standing:'suspense',comeback_machine:'suspense',impossible_gate:'mechanical',split_vs_shield:'playful',one_life_challenge:'suspense'};
 function selectMusicStyle(requested='auto',mode='race',seed=0){
   if(!STYLES.includes(requested))throw new Error('Unknown music style');
+  if(requested==='immersive'){const gameStyles={multi_race:'playful',multi_race_premium:'mechanical',mob_multiplier_rush:'mechanical',mega_plinko:'playful',sumo_arena:'suspense',brick_breaker:'mechanical',marble_run:'airy',canvas_tetris:'mechanical',suika_game:'playful',knife_hit:'suspense'};return 'immersive_'+(DEFAULTS[mode]||gameStyles[mode]||Object.keys(PROFILES)[(Number(seed)>>>0)%4]);}
   if(requested!=='auto')return requested;
   return DEFAULTS[mode]||Object.keys(PROFILES)[(Number(seed)>>>0)%4];
 }
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const TAU=2*Math.PI;
 function renderMusicBed({bus,sampleRate,duck,duration,style,seed=0,tensionAt,finishAt,dramaTimes=[],gain=1}){
+  if(typeof style==='string'&&style.startsWith('immersive_'))return renderImmersive({bus,sampleRate,duck,duration,style,seed,tensionAt,finishAt,dramaTimes,gain});
   const p=PROFILES[style];
   if(!p)throw new Error('Unknown adaptive music style');
   if(!Number.isFinite(gain)||gain<0||gain>1)throw new Error('Invalid music gain');

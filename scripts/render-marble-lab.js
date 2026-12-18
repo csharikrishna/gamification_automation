@@ -181,7 +181,7 @@ async function synthesizeAudio(events, narrativePlan, timeline, outputDuration, 
         narrativePlan,
         music: musicPolicy,
         musicStyle,musicSeed,
-        musicGain: musicPolicy === 'full' ? 1 : musicPolicy === 'off' ? 0 : 0.28
+        musicGain: musicPolicy === 'full' ? 1 : musicPolicy === 'off' ? 0 : musicStyle.startsWith('immersive_') ? 0.48 : 0.28
       });
       if (fs.existsSync(tempWavPath)) return director.lastMixStats || null;
     }
@@ -249,6 +249,7 @@ async function runMarbleLabRender(options = {}) {
   const timelinePath = path.join(opts.out, `${baseName}_timeline.json`);
   TimelineExporter.exportToFile(timeline, timelinePath);
   const outputDuration = TimelineExporter.getOutputDuration(timeline);
+  if(audioDirection.style.startsWith('immersive_'))audioDirection.arrangement=require('../core/audio/immersive-score').arrangement(outputDuration,timeline.finishVideoTime,opts.seed);
   console.log(`      Timeline exported -> ${timelinePath} (${outputDuration.toFixed(2)}s output, cover=${timeline.coverFrameSeconds}s)`);
 
   const qualityReport = evaluateQuality({ concept: conceptSpec, events, result, timeline, outputDuration, competitionTrace });

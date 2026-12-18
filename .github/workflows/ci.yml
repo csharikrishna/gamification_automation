@@ -104,6 +104,12 @@ jobs:
       - name: Run native qualification
         run: npm run qualify
 
+      - name: Mixed batch native longer-video smoke
+        run: npm run batch:mixed -- --count 1 --seed 1234 --candidates 2 --game mega_plinko --profile STANDARD --out output/ci-mixed-plinko
+
+      - name: Marble Lab immersive long-video smoke
+        run: npm run batch:mixed -- --count 1 --seed 1344 --candidates 4 --game gravity_vs_chaos --profile EXTENDED --out output/ci-mixed-marble
+
       - name: Print qualification summary
         if: always()
         shell: bash

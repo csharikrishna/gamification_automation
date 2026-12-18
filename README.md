@@ -143,3 +143,11 @@ Production render/qualification defaults to arena revision 4. See [V4 mechanical
 Use `npm run qualify:marble-lab -- --mode comeback_machine --seed 5024 --count 15 --profile QUICK`, then `npm run render:marble-lab -- --mode comeback_machine --seed 5024 --profile QUICK --strict-quality` with a qualified seed. `npm run audit:components -- output/component-audit.json` inventories static component references without deleting code. See [V6 refinement audit](docs/evolution/MARBLE_LAB_V6_REFINEMENT.md).
 
 For logic regression coverage and simulation result contracts, see [Game logic audit closure](docs/operations/GAME_LOGIC_AUDIT_CLOSURE.md).
+
+### Unattended mixed-duration vertical batch
+
+```bash
+npm run batch:mixed -- --count 75 --out output/monthly-shorts
+```
+
+Produces a deterministic plan for 10–22s, 22–40s and 42–60s **1080×1920 / 60 FPS** local review videos across registered game adapters and all nine Marble Lab workloads. A longer episode is either one qualified match or several distinct qualified rounds; no idle padding or false combined winner. Use `--count 60` or `--count 90`, `--plan-only` to qualify before rendering, and repeat the same command to resume. Existing game certification status is preserved. No upload or automatic posting. See [mixed batch production](docs/operations/MIXED_DURATION_PRODUCTION.md) for configuration, audio, verification and limits.

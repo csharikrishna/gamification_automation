@@ -106,6 +106,12 @@ class PremiumAudio {
     // Gentle fade at the very end
     const fade = Math.floor(0.25 * this.sr);
     for (let s = Math.max(0, n - fade); s < n; s++) { const g = (n - s) / fade; outL[s] *= g; outR[s] *= g; }
+    if(typeof opts.musicStyle==='string'&&opts.musicStyle.startsWith('immersive_')){
+      // Linked pre-master safety headroom for the richer arrangement; final
+      // AAC true peak is still checked after the existing FFmpeg master.
+      const {applyRestrainedMastering}=require('./audio-mastering')((v,a,b)=>Math.max(a,Math.min(b,v)));
+      applyRestrainedMastering(outL,outR,this.sr,{targetLufs:-18,ceiling:.70});
+    }
     fs.writeFileSync(outputPath, this.wav([outL, outR]));
     return outputPath;
   }

@@ -1,0 +1,142 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path');
+const {execFileSync}=require('node:child_process');
+const {GameRegistry}=require('../../core/engine/registry');
+const {MediaValidator}=require('../../core/production/media-validator');
+const {assessMotion}=require('../../core/production/creative-motion-review');
+const {selectMusicStyle}=require('../../core/audio/music-direction');
+const {FPS,BANDS,MAX_WINDOWS,genericCandidate,hashJSON}=require('./mixed-duration-plan');
+const {sha256}=require('./marble-release-evidence');
+const HOOKS=['simple_competition','unexpected_mechanics','direct_prediction'];
+const STYLE='immersive';
+const within=(seconds,band)=>seconds>=band.min-1e-8&&seconds<=band.max+1e-8;
+const atomic=(file,data)=>{const tmp=file+'.'+process.pid+'.tmp';try{fs.writeFileSync(tmp,JSON.stringify(data,null,2)+'\n',{flag:'wx'});fs.renameSync(tmp,file);}finally{if(fs.existsSync(tmp))fs.unlinkSync(tmp);}};
+function marbleOptions(job,seed,profile,out){
+  return {mode:job.experience==='factory_run'?'multiplication_vs_speed':job.experience,
+    experience:job.experience==='factory_run'?'factory_run':'arena',seed,profile,fps:FPS,
+    hookStyle:HOOKS[(job.index+seed)%HOOKS.length],musicStyle:STYLE,music:'subtle',out};
+}
+async function candidate(job,seed,profile,bounds,root){
+  if(job.game!=='marble_lab')return genericCandidate(job,seed,profile,bounds);
+  const dir=fs.mkdtempSync(path.join(root,'preflight-'));
+  try{
+    const opts=marbleOptions(job,seed,profile,dir);
+    const plan=await require('../render-marble-lab').runMarbleLabRender({...opts,dryRun:true});
+    const c=GameRegistry.getProductionModule('marble_lab','candidate-selector').candidateRecord(seed,plan);
+    const frameCount=Math.ceil(plan.outputDuration*FPS),duration=frameCount/FPS;
+    if(!c.passed||!within(duration,bounds))return null;
+    return {kind:'marble',seed,profile,frameCount,duration,finishTime:plan.timeline.finishVideoTime,
+      conceptHash:hashJSON(plan.conceptSpec),eventHash:hashJSON(plan.events),resultHash:hashJSON(plan.result),
+      traceHash:hashJSON(plan.competitionTrace),fullResult:plan.result,
+      audioStyle:selectMusicStyle(STYLE,job.experience,seed),heuristicScore:c.heuristicScore};
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
+}
+// Every episode has disjoint seed windows, including fallback rounds. No
+// unbounded seed search, no quality threshold changes, no fixed-frame padding.
+async function planEpisode(job,root,find=candidate){
+  const band=BANDS[job.profile],rounds=[],errors=[];
+  let total=0,tested=0;
+  for(let window=0;window<MAX_WINDOWS;window++){
+    const remaining=band.max-total;
+    if(remaining<8)break;
+    let profile=window===0||job.profile==='QUICK'?job.profile:'QUICK';
+    // A long episode can contain two genuinely different standard matches.
+    // If one does not qualify, the next bounded window uses shorter rounds.
+    if(window===1&&job.profile==='EXTENDED')profile='STANDARD';
+    const bounds=window===0||job.profile==='QUICK'?band:{min:8,max:remaining};
+    let selected=null;
+    for(let k=0;k<job.candidates;k++){
+      const seed=job.firstSeed+window*job.candidates+k;
+      tested++;
+      try{const c=await find(job,seed,profile,bounds,root);
+        if(c&&c.seed===seed&&c.profile===profile&&within(c.duration,bounds)){selected=c;break;}}
+      catch(e){if(errors.length<12)errors.push({seed,message:String(e.message||e).slice(0,220)});}
+    }
+    if(!selected)continue;
+    rounds.push(selected);total+=selected.duration;
+    if(within(total,band))return {rounds,totalFrames:rounds.reduce((n,r)=>n+r.frameCount,0),tested,errors};
+    if(rounds.length>=5)break;
+  }
+  return {rounds:[],tested,errors,rejected:'No distinct qualified round combination in the requested duration band'};
+}
+function mediaSpec(frames,motion=true){return {resolution:'1080x1920',fps:FPS,videoCodec:'h264',audioCodec:'aac',
+  requireAudio:true,requireLoudness:true,requireTruePeak:true,rejectBlackFrames:true,scanLowMotion:motion,
+  targetDuration:frames/FPS,durationTolerance:.15,minFrames:frames};}
+function assertMedia(v,frames){
+  if(v?.valid!==true||v.bitstreamVerified!==true||v.exactFrameCount!==frames||v.width!==1080||v.height!==1920||v.fps!==FPS||
+    v.videoCodec!=='h264'||v.audioCodec!=='aac'||!v.hasAudio||v.blackFrameScan?.verified!==true||v.blackFrameScan.intervals.length||
+    !Number.isFinite(v.truePeakDbtp)||v.truePeakDbtp>-1||!Number.isFinite(v.loudnessLufs)||v.loudnessLufs<-19||v.loudnessLufs>-10||
+    Math.abs(v.durationSeconds-frames/FPS)>.15)throw Error('Mixed episode media contract failed');
+}
+function saveRound(dir,plan,evidence,video,cover,source){
+  const record={source,planHash:hashJSON(plan),video:path.basename(video),cover:path.basename(cover),
+    coverHash:sha256(cover),validation:{...evidence.validation,filePath:path.basename(video)},proof:evidence.proof};
+  atomic(path.join(dir,'round.json'),record);return record;
+}
+function assertRound(dir,plan,source){
+  const recordPath=path.join(dir,'round.json');
+  if(!fs.existsSync(recordPath))return null;
+  {
+    const r=JSON.parse(fs.readFileSync(recordPath,'utf8'));
+    if(hashJSON(r.source)!==hashJSON(source)||r.planHash!==hashJSON(plan)||r.proof?.eventHash!==plan.eventHash||
+      r.proof.resultHash!==plan.resultHash||r.proof.audioStyle!==plan.audioStyle||
+      (plan.kind==='marble'&&(r.proof.traceHash!==plan.traceHash||r.proof.conceptHash!==plan.conceptHash)))throw Error('Round plan/source/proof mismatch');
+    assertMedia(r.validation,plan.frameCount);
+    for(const [name,digest] of [[r.video,r.validation.sha256],[r.cover,r.coverHash]]){
+      if(typeof name!=='string'||path.basename(name)!==name||!fs.lstatSync(path.join(dir,name)).isFile()||sha256(path.join(dir,name))!==digest)throw Error('Round checksum mismatch');
+    }
+    return r;
+  }
+}
+async function renderRound(job,plan,dir,browser,source,api={}){
+  fs.mkdirSync(dir,{recursive:true});
+  if(plan.kind==='marble'){
+    const opts=marbleOptions(job,plan.seed,plan.profile,dir);
+    const r=await (api.marble||require('../render-marble-lab').runMarbleLabRender)({...opts,strictQuality:true,browser});
+    const e=JSON.parse(fs.readFileSync(r.evidencePath,'utf8'));
+    if(hashJSON(e.source)!==hashJSON(source)||hashJSON(e.conceptSpec)!==plan.conceptHash||e.eventHash!==plan.eventHash||
+      e.browserEventHash!==plan.eventHash||hashJSON(e.events)!==plan.eventHash||hashJSON(e.result)!==plan.resultHash||
+      e.traceHash!==plan.traceHash||e.browserTraceHash!==plan.traceHash||hashJSON(e.competitionTrace)!==plan.traceHash||
+      e.audioDirection?.style!==plan.audioStyle||e.qualityReport?.profile!==plan.profile||!e.qualityReport?.passed||e.qualityReport.issues.length||
+      e.frameTransport?.acceptedCount!==plan.frameCount||!e.frameTransport.finished)throw Error('Marble replay/evidence mismatch');
+    assertMedia(e.validation,plan.frameCount);
+    if(assessMotion(e).status!=='PASS_MOTION_SCREEN')throw Error('Marble creative motion hold');
+    const cover=path.join(dir,e.cover.file);
+    if(sha256(r.mp4Path)!==e.validation.sha256||sha256(cover)!==e.cover.sha256)throw Error('Marble artifact checksum mismatch');
+    return saveRound(dir,plan,{validation:e.validation,proof:{eventHash:e.eventHash,resultHash:hashJSON(e.result),traceHash:e.traceHash,
+      conceptHash:hashJSON(e.conceptSpec),audioStyle:e.audioDirection.style}},r.mp4Path,cover,source);
+  }
+  const video=path.join(dir,'video.mp4'),cover=path.join(dir,'cover.jpg');
+  const manifest=GameRegistry.get(job.game),render=manifest.render||{};
+  const r=await (api.generic||require('../../core/production/render-manager').renderVideo)({config:plan.config,output:video,clipDurationSeconds:plan.duration,
+    fps:FPS,quality:render.jpegQuality||.92,crf:render.crf,preset:render.preset,theme:plan.config.theme,browser,handleSignals:false,
+    musicStyle:STYLE,expectedReplay:{eventHash:plan.eventHash,resultHash:plan.resultHash}});
+  if(hashJSON(r.result.events)!==plan.eventHash||hashJSON(r.result.authoritativeResult)!==plan.resultHash||
+    r.telemetry.totalFrames!==plan.frameCount||r.telemetry.frameTransport?.acceptedCount!==plan.frameCount||
+    r.telemetry.audioDirection?.style!==plan.audioStyle)throw Error('Generic render proof mismatch');
+  const validation=await MediaValidator.validateVideoFile(video,mediaSpec(plan.frameCount));assertMedia(validation,plan.frameCount);
+  if(assessMotion({validation,frameCount:plan.frameCount,fps:FPS,timeline:{finishVideoTime:plan.finishTime}}).status!=='PASS_MOTION_SCREEN')
+    throw Error('Gameplay low-motion hold');
+  execFileSync('ffmpeg',['-nostdin','-v','error','-y','-ss','0.35','-i',video,'-frames:v','1','-q:v','2',cover],{timeout:60000});
+  return saveRound(dir,plan,{validation,proof:{eventHash:hashJSON(r.result.events),resultHash:hashJSON(r.result.authoritativeResult),
+    audioStyle:r.telemetry.audioDirection.style}},video,cover,source);
+}
+async function assemble(dir,rounds,frames){
+  const output=path.join(dir,'episode.mp4'),cover=path.join(dir,'cover.jpg');
+  const first=rounds[0];fs.copyFileSync(first.cover,cover);
+  if(rounds.length===1){
+    // Avoid a second full encode or duplicate disk consumption where possible.
+    try{fs.linkSync(first.video,output);}catch{fs.copyFileSync(first.video,output);}
+  }else{
+    // All inputs are individually verified 1080x1920/60fps H.264/AAC. Concat
+    // the encoded video; re-encode audio only to normalize container boundaries.
+    // Relative paths are generated by us, never parsed from an external file.
+    const list=path.join(dir,'concat.txt');
+    fs.writeFileSync(list,rounds.map(r=>"file '"+path.relative(dir,r.video).replaceAll('\\','/')+"'\nduration "+(r.frames/FPS).toFixed(9)).join('\n')+'\n');
+    execFileSync('ffmpeg',['-nostdin','-v','error','-y','-f','concat','-safe','1','-i',list,'-map','0:v:0','-map','0:a:0',
+      '-c:v','copy','-c:a','aac','-b:a','160k','-ar','48000','-movflags','+faststart',output],{timeout:300000,maxBuffer:8*1024*1024});
+  }
+  const validation=await MediaValidator.validateVideoFile(output,mediaSpec(frames,false));assertMedia(validation,frames);
+  return {video:output,cover,coverHash:sha256(cover),validation:{...validation,filePath:path.basename(output)}};
+}
+module.exports={atomic,planEpisode,candidate,assertMedia,mediaSpec,assertRound,renderRound,assemble,marbleOptions,within};

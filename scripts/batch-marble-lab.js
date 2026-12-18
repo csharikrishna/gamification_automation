@@ -24,17 +24,19 @@ const EXPERIENCES=Object.freeze(['multiplication_vs_speed','last_marble_standing
 const HOOKS=['simple_competition','unexpected_mechanics','direct_prediction'];
 const GOALS=['underdog_win','close_finish','any'];
 function parseArgs(argv){
-  const o={count:3,seed:null,candidates:6,out:path.resolve('output/marble-lab-batch'),ai:false,planOnly:false};
+  const o={count:3,seed:null,candidates:6,out:path.resolve('output/marble-lab-batch'),ai:false,planOnly:false,profile:'QUICK',musicStyle:'auto'};
   for(let i=0;i<argv.length;i++){
     const a=argv[i];
     if(a==='--ai')o.ai=true;
     else if(a==='--plan-only')o.planOnly=true;
+    else if((a==='--profile'||a==='--music-style')&&argv[i+1]&&!argv[i+1].startsWith('--')){const v=argv[++i];if(a==='--profile')o.profile=v.toUpperCase();else o.musicStyle=v;}
     else if(['--count','--seed','--candidates','--out'].includes(a)&&argv[i+1]&&!argv[i+1].startsWith('--')){
       const v=argv[++i];o[a.slice(2)]=a==='--out'?path.resolve(v):Number(v);
     }else throw new Error('Unknown or incomplete batch option '+a);
   }
-  if(!Number.isInteger(o.count)||o.count<1||o.count>60||!Number.isInteger(o.candidates)||o.candidates<1||o.candidates>20||
-    (o.seed!==null&&(!Number.isInteger(o.seed)||o.seed<0||o.seed+o.count*o.candidates-1>0xffffffff)))throw new Error('Invalid batch bounds (count 1–60, candidates 1–20, uint32 seeds)');
+  if(!Number.isInteger(o.count)||o.count<1||o.count>90||!Number.isInteger(o.candidates)||o.candidates<1||o.candidates>20||
+    (o.seed!==null&&(!Number.isInteger(o.seed)||o.seed<0||o.seed+o.count*o.candidates-1>0xffffffff)))throw new Error('Invalid batch bounds (count 1–90, candidates 1–20, uint32 seeds)');
+  if(!['QUICK','STANDARD','EXTENDED','MIXED'].includes(o.profile)||!require('../core/audio/music-direction').STYLES.includes(o.musicStyle))throw Error('Unknown batch duration or music style');
   return o;
 }
 function directions(count,memory){
@@ -81,13 +83,14 @@ function verifyCompleted(root,job,source){
   if(!fs.lstatSync(evidencePath).isFile()||!fs.lstatSync(videoPath).isFile())throw new Error('Invalid batch artifact type');
   const evidence=JSON.parse(fs.readFileSync(evidencePath,'utf8'));
   const mode=job.experience==='factory_run'?'multiplication_vs_speed':job.experience;
+  if(job.musicStyle&&evidence.audioDirection?.style!==require('../core/audio/music-direction').selectMusicStyle(job.musicStyle,job.experience,job.seed))throw Error('Completed music direction mismatch');
   if(evidence.source?.commit!==source.commit||evidence.source?.tree!==source.tree||evidence.source?.dirty!==false||
       evidence.seed!==job.seed||evidence.mode!==mode||(evidence.experience||'arena')!==(job.experience==='factory_run'?'factory_run':'arena')||
       evidence.conceptSpec?.openingHook?.style!==job.hook||evidence.conceptSpec?.seed!==job.seed||
       !Array.isArray(evidence.events)||hashJSON(evidence.events)!==evidence.eventHash||evidence.eventHash!==evidence.browserEventHash||
       !Array.isArray(evidence.competitionTrace)||hashJSON(evidence.competitionTrace)!==evidence.traceHash||evidence.traceHash!==evidence.browserTraceHash||
       !evidence.result?.isFinished||!evidence.result.winnerId||evidence.result.isDraw||
-      evidence.qualityReport?.profile!=='QUICK'||evidence.qualityReport?.passed!==true||evidence.qualityReport?.issues?.length!==0||evidence.validation?.valid!==true||evidence.validation?.bitstreamVerified!==true||
+      evidence.qualityReport?.profile!==(job.profile||'QUICK')||evidence.qualityReport?.passed!==true||evidence.qualityReport?.issues?.length!==0||evidence.validation?.valid!==true||evidence.validation?.bitstreamVerified!==true||
       evidence.validation?.width!==1080||evidence.validation?.height!==1920||evidence.fps!==60||evidence.validation?.fps!==60||
       evidence.validation?.videoCodec!=='h264'||evidence.validation?.audioCodec!=='aac'||!Number.isFinite(evidence.validation?.loudnessLufs)||
       evidence.validation?.filePath!==job.video||!Number.isInteger(evidence.frameCount)||evidence.frameCount<1||
@@ -158,18 +161,18 @@ async function runBatch(o,deps={}){
     if(fs.existsSync(file)){
       state=JSON.parse(fs.readFileSync(file,'utf8'));
       if(o.seed===null)o={...o,seed:state.settings?.seed};
-      const settings={count:o.count,seed:o.seed,candidates:o.candidates,ai:o.ai};
+      const settings={count:o.count,seed:o.seed,candidates:o.candidates,ai:o.ai,...(o.profile&&o.profile!=='QUICK'?{profile:o.profile}:{}),...(o.musicStyle&&o.musicStyle!=='auto'?{musicStyle:o.musicStyle}:{})};
       if(state.schemaVersion!==2||typeof state.batchId!=='string'||JSON.stringify(state.settings)!==JSON.stringify(settings)||
         JSON.stringify(state.source)!==JSON.stringify(source)||!Array.isArray(state.jobs)||state.jobs.length!==o.count)
         throw new Error('Batch settings or source differ; use a new output directory');
     }else{
       if(o.seed===null)o={...o,seed:randomInt(0,0x100000000-o.count*o.candidates+1)};
-      const settings={count:o.count,seed:o.seed,candidates:o.candidates,ai:o.ai};
+      const settings={count:o.count,seed:o.seed,candidates:o.candidates,ai:o.ai,...(o.profile&&o.profile!=='QUICK'?{profile:o.profile}:{}),...(o.musicStyle&&o.musicStyle!=='auto'?{musicStyle:o.musicStyle}:{})};
       const client=deps.client||(o.ai?new GeminiClient():null);
       trend=await refreshTrend({dataDir:deps.dataDir});
       const direction=await planDirections(o,client?budgetedClient(client,memory):null,memory,trend);
       state={schemaVersion:2,batchId:randomUUID(),settings,source,direction:direction.source,model:direction.model||null,usage:direction.usage,
-        jobs:direction.rows.map((r,i)=>({...r,index:i,firstSeed:o.seed+i*o.candidates,candidates:o.candidates,status:'pending'}))};
+        jobs:direction.rows.map((r,i)=>({...r,...(o.profile&&o.profile!=='QUICK'?{profile:o.profile==='MIXED'?['QUICK','STANDARD','STANDARD','EXTENDED','QUICK'][i%5]:o.profile}:{}),...(o.musicStyle&&o.musicStyle!=='auto'?{musicStyle:o.musicStyle}:{}),index:i,firstSeed:o.seed+i*o.candidates,candidates:o.candidates,status:'pending'}))};
       save(file,state);
     }
     const verifiedCompleted=new Set();
@@ -190,7 +193,7 @@ async function runBatch(o,deps={}){
     publishIndex();
     for(let i=0;i<state.jobs.length;i++){
       const job=state.jobs[i];
-      if(job.index!==i||job.firstSeed!==o.seed+i*o.candidates||job.candidates!==o.candidates||
+      if((job.profile||'QUICK')!==(o.profile==='MIXED'?['QUICK','STANDARD','STANDARD','EXTENDED','QUICK'][i%5]:o.profile||'QUICK')||(job.musicStyle||'auto')!==(o.musicStyle||'auto')||job.index!==i||job.firstSeed!==o.seed+i*o.candidates||job.candidates!==o.candidates||
         !EXPERIENCES.includes(job.experience)||!HOOKS.includes(job.hook)||!GOALS.includes(job.goal)||!['pending','qualified','rejected','completed','failed'].includes(job.status))
         throw new Error('Invalid batch job '+i);
       const prefix=String(i+1).padStart(3,'0');
@@ -224,7 +227,7 @@ async function runBatch(o,deps={}){
       }
       const mode=job.experience==='factory_run'?'multiplication_vs_speed':job.experience;
       const experience=job.experience==='factory_run'?'factory_run':'arena';
-      const base=renderArgs(['--mode',mode,'--experience',experience,'--profile','QUICK','--hook-style',job.hook]);
+      const base=renderArgs(['--mode',mode,'--experience',experience,'--profile',job.profile||'QUICK','--hook-style',job.hook,'--music-style',job.musicStyle||'auto']);
       if(job.status==='pending'){
         const out=path.join(o.out,prefix+'-qualification');
         fs.mkdirSync(out,{recursive:true});

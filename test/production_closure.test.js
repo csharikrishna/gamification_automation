@@ -36,7 +36,7 @@ test('batch planning only permits valid permutation and known hooks',async()=>{
   const result=await planDirections({ai:true,count:3},{available:true,model:'fake',usage:{requests:1},generateJsonWithRetry:async()=>({
     order:[2,0,1].map(index=>({index,hook:'direct_prediction'}))})});
   assert.equal(result.source,'gemini');assert.equal(result.rows[0].experience,rows[2].experience);
-  assert.throws(()=>parseArgs(['--count','61']));
+  assert.throws(()=>parseArgs(['--count','91']));
   assert.throws(()=>parseArgs(['--seed','4294967295','--count','2']));
 });
 test('batch index rejects unsafe names, invalid schedules and corruption',t=>{

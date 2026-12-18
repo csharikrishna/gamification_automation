@@ -1,0 +1,40 @@
+# Mixed-duration vertical production and immersive audio (PR #20)
+
+## Operator workflow
+
+All outputs are 9:16, 1080×1920 at 60 FPS. The new **local-only** command is independent of the older single-game factory and existing Marble Lab batch. A normal run creates and qualifies slots, renders with one shared Chrome (recycles every six successful rounds or after a failure), checks media, produces opening covers and posting kits, and updates an index. It never uploads or schedules a live post.
+
+    npm ci
+    npm run batch:mixed -- --count 90 --out output/december-batch
+
+Use count 60–90 (default 75; allowed 1–90 for smoke tests), a new folder for each batch, and optionally --seed 1337 to replicate the plan. Without a seed, the manifest stores a cryptographically chosen uint32 seed. Use --profile QUICK/STANDARD/EXTENDED/MIXED, --game <registered ID or Marble experience>, --candidates 1..20 (default 12), or --plan-only. Repeat the identical options (seed may be omitted on resume) to recover. The clean source commit/tree is pinned; do not resume a different revision in the same directory. Generated media, intermediate rounds and evidence remain local and ignored by Git.
+
+## Duration policy
+
+| Profile | Actual output | Intended default share (approx.) |
+|---|---|---:|
+| QUICK | 10–22 seconds | 40% |
+| STANDARD | 22–40 seconds | 40% |
+| EXTENDED | 42–60 seconds | 20% |
+
+Profiles rotate across game families and repeated appearances. All 11 registry entries and nine distinct Marble Lab experiences are represented at 60/90 slots. Prototype, adapted, shelved and in-development status is explicitly visible in the manifest; inclusion is **not** production certification. Existing rule/config templates and real seeds are used. Older commands keep their existing defaults; Marble-only batches now accept up to 90 jobs and an optional --profile MIXED or explicit profile plus --music-style immersive.
+
+Single-match candidates must actually reach the requested duration and pass the existing Marble Lab preflight or generic result, event-continuity and replay checks. Simulation deadlines and presentation clip lengths are separate; generic output retains at most a short 1.2-second result hold rather than rendering a frozen match for its entire requested duration. With no native-duration candidate in the initial bounded window, standard/extended slots try combinations of separate qualified rounds, each with its own genuine result. No post-result idle padding, speed manipulation to manufacture duration, duplicated seed, or invented tournament winner. A maximum of five rounds/nine disjoint seed windows per slot; unresolved slots stay rejected. Episode clips are joined via H.264 stream copy and AAC processing; exact cumulative decoded frame count, A/V codecs, dimensions, loudness, peak, and no black frames are required. Distinct rounds have their own original audio arcs and truthful result screens. Final cover represents the first verified round.
+
+## Audio production
+
+The opt-in immersive score builds seeded mode-specific bass, melodic motif, chord pads, percussion, rhythmic development, real-event accent dips and a short authoritative resolution. Stereo arrangement and harmonic transitions vary deterministically across seeds. Existing SFX remain synchronized with event time; generic immersive mixing maps actual emitted events to the premium modal-impact/chime mixer, with an audio-only resolution cue at an authoritative solo-game result if no finish event was emitted. Marble Lab retains its existing material-specific directives, density controls, master and editorial timeline. Existing classic/auto styles and SFX-only options retain their prior behavior. New immersive styles are original procedural music, using no downloaded/commercial track or API. No claim about subjective listening quality or real audience retention is made.
+
+The generic mixer adds linked stereo pre-master headroom for immersive tracks and retains the established FFmpeg AAC mastering. The final media contract requires measured -19..-10 LUFS and <= -1 dBTP; outputs outside the gate are held, not indexed. Human listening/creative release review remains required and is recorded NOT_LISTENED by default.
+
+## Recovery and operation
+
+- mixed_batch.json is the source/settings/slot and round-plan manifest, written atomically. progress.json summarizes completed, rejected, failed and pending jobs at the end of a run. The CSV/JSON publishing index lists only verified final episodes, including actual duration, profile, round count, original music style and private result(s).
+- Each round has source, plan, replay and media proof plus checksums. Completed rounds and episodes are verified before reuse; corrupt completed evidence fails closed. A transient render failure gets one bounded retry in a fresh attempt directory; completed parts are not repeated. Browser/FFmpeg failure preserves artifacts; an interrupted run can resume. SIGINT/SIGTERM requests stop after the current round; an abrupt process termination may leave a stale lock. Confirm no owner remains before removing .mixed-batch.lock. Use separate folders for different batches. Failed jobs are retried on resume; rejected duration slots require a new seed/batch rather than relaxing thresholds. A run with unresolved slots exits nonzero; count is requested deliverables, not guaranteed acceptance regardless of inputs.
+- No GPU or RAM concurrency explosion; one renderer. Keep enough free storage for component clips and final episodes (multi-round stream copy duplicates the contained video data). No automatic deletion of local-only evidence, no credentials required.
+- Real audience metrics remain null/unmeasured. Evaluate actual AVD, percentage viewed, stayed-to-watch and performance by duration cohort after publishing; never treat a simulation score as a retention forecast.
+- The longer-profile preflight exposed a Suika cooldown bug: the next fruit was unreachable once the current fruit became null. The existing cooldown now advances before the null guard, enabling continuous actual gameplay. Previously generated Suika outcomes are revision-specific; no locked flagship files were changed.
+
+## Validation
+
+Run npm run test:mixed-batch (plans for 60/90 slots, deterministic per-game duration diversity, successful and exhausted fallback, mock interruption/resume/checksum, real Suika progression, generic deterministic slice, 60-second procedural DSP, and real FFmpeg stream-copy decoded-frame equality); npm run test:all; both native mixed batch smoke runs in CI. For the intended Windows GTX 1650 system, run a real multi-game pilot and a 60 or 90 output batch; log duration cohort completion, rejected reasons, NVENC or CPU encoder used, resource consumption, estimated disk and actual visual/audio listening review. A green small smoke and a 90-slot mocked state test do not prove 90 native renders or production-grade performance on the target GPU. Preserve existing release gates, no automatic uploads, no guarantee of audience metrics or arbitrary simulation inputs.

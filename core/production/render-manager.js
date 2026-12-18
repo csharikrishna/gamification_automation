@@ -159,10 +159,11 @@ async function renderVideo(options = {}) {
   if (options.fps) config.fps = options.fps;
 
   const clipStartTime = options.startTime || 0;
-  const clipDuration = options.duration || (config.durationSeconds - clipStartTime);
+  const clipDuration = options.clipDurationSeconds ?? options.duration ?? (config.durationSeconds - clipStartTime);
+  if(options.clipDurationSeconds!==undefined&&(options.duration!==undefined||clipStartTime+clipDuration>config.durationSeconds+(options.expectedReplay?1.5:0)+1e-6))throw new Error("Clip duration must not change the simulation deadline");
   if (!Number.isFinite(clipStartTime) || clipStartTime<0 || !Number.isFinite(clipDuration) || clipDuration<=0 ||
       !Number.isInteger(config.fps||60) || (config.fps||60)<1 || (config.fps||60)>120) throw new Error('Invalid render timing');
-  const totalFrames = Math.ceil(clipDuration * (config.fps || 60));
+  const totalFrames = Math.ceil(clipDuration * (config.fps || 60)-(options.clipDurationSeconds!==undefined?1e-7:0));
 
   const jobId = options.jobId || `job_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
   const configHash = crypto.createHash('sha256').update(JSON.stringify(config)).digest('hex').substring(0, 16);
@@ -314,7 +315,7 @@ async function renderVideo(options = {}) {
     sampler.mark('frame_generation');
     const endFrameStream = startStage('frame_stream');
     // Run deterministic frame generation in browser via GameManager with bounded backpressure streaming
-    const finishData=await page.evaluate(async (simConfig, jpegQuality, clipStartSec, clipDurationSec, renderTheme) => {
+    const finishData=await page.evaluate(async (simConfig, jpegQuality, clipStartSec, clipDurationSec, renderTheme, requestedFrames) => {
       const canvas = document.createElement('canvas');
       canvas.width = 1080;
       canvas.height = 1920;
@@ -330,7 +331,7 @@ async function renderVideo(options = {}) {
       const fps = simConfig.fps || 60;
       const dt = 1 / fps;
       const startFrame = Math.floor(clipStartSec * fps);
-      const endFrame = startFrame + Math.ceil(clipDurationSec * fps);
+      const endFrame = startFrame + requestedFrames;
 
       let pendingUpload = null;
       const work={simulationMs:0,drawMs:0,jpegMs:0,backpressureMs:0,jpegBytes:0,maxJpegBytes:0};
@@ -375,11 +376,16 @@ async function renderVideo(options = {}) {
       return {
         work,
         events: (typeof game.getEvents === 'function' ? game.getEvents() : (game.events || (game.engine && game.engine.events) || [])),
-        winner: (typeof game.getResult === 'function' ? game.getResult()?.winner : game.winner) || null
+        winner: (typeof game.getResult === 'function' ? game.getResult()?.winner : game.winner) || null,
+        authoritativeResult: typeof game.getResult === 'function' ? game.getResult() : null
       };
-    }, config, options.quality || 0.82, clipStartTime, clipDuration, options.theme || config.theme || 'dark_arcade');
+    }, config, options.quality || 0.82, clipStartTime, clipDuration, options.theme || config.theme || 'dark_arcade',totalFrames);
 
     prepared.assertHealthy();
+    if(options.expectedReplay){
+      const hash=v=>crypto.createHash("sha256").update(JSON.stringify(v)).digest("hex");
+      if(hash(finishData.events)!==options.expectedReplay.eventHash||hash(finishData.authoritativeResult)!==options.expectedReplay.resultHash)throw Error("Browser replay mismatch against planned game");
+    }
     const frameTransport=transport.stats();
     if(frameTransport.failed||!frameTransport.finished||frameTransport.acceptedCount!==totalFrames)throw new Error('Incomplete frame sequence');
     const receivedFrames=frameTransport.acceptedCount;
@@ -407,17 +413,21 @@ async function renderVideo(options = {}) {
       // Games declare their mix in the manifest: audio: 'premium' → modelled impacts, music bed, room
       let audioKind = 'classic';
       try { const m = require('../engine/registry').GameRegistry.get(config.gameType); if (m && m.audio === 'premium') audioKind = 'premium'; } catch (e) {}
-      const synth = audioKind === 'premium' ? new PremiumAudio(48000) : new AudioSynthesizer(44100);
+
       const audioOptions={...(config.audio && typeof config.audio==='object'?config.audio:{})};
       if(options.musicStyle){
         audioOptions.musicStyle=selectMusicStyle(options.musicStyle,config.gameType,config.seed);
         audioOptions.musicSeed=config.seed??0;
         if(audioOptions.music===undefined)audioOptions.music='subtle';
       }
+      const immersive=typeof audioOptions.musicStyle==='string'&&audioOptions.musicStyle.startsWith('immersive_');
+      if(immersive)audioKind='premium';
+      const synth = audioKind === 'premium' ? new PremiumAudio(48000) : new AudioSynthesizer(44100);
       const hasMusic=audioOptions.music!==false&&audioOptions.music!=='off'&&(audioKind==='premium'||(audioOptions.musicStyle&&audioOptions.musicStyle!=='classic'));
       audioDirection={engine:audioKind,style:hasMusic?(audioOptions.musicStyle||'classic'):'sfx_only',
         seed:audioOptions.musicSeed??null,source:'original_procedural',musicPolicy:hasMusic?(audioOptions.music||'legacy'):'off'};
-      synth.generateWav(audioEvents,clipDuration,tempWavPath,audioOptions);
+      if(immersive)audioDirection.arrangement=require('../audio/immersive-score').arrangement(clipDuration,finishData.authoritativeResult?.finishTime-clipStartTime,audioOptions.musicSeed);
+      synth.generateWav(immersive?require('../audio/immersive-events').immersiveEvents(audioEvents,finishData.authoritativeResult,clipDuration,clipStartTime):audioEvents,clipDuration,tempWavPath,audioOptions);
       endAudio();
 
       const endMux = startStage('video_mux_and_finalize');
