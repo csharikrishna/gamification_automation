@@ -27,6 +27,15 @@ test('all 19 premises exist; true event timing, no early spoiler, stable per-rou
   const bad=structuredClone(script);bad.cues[0].text='BLUE wins with 999 points';assert.throws(()=>validateScript(rounds,bad),/mismatch/);
   const early=structuredClone(rounds);early[0].story.slots.at(-1).startMs=1;assert.throws(()=>compileStory(early));
 });
+test('script distinguishes real gate mechanics, line counts and knife deflections rather than generic hype',()=>{
+  const result={winner:'BLUE',isFinished:true,finishTime:25};
+  const make=(game,events)=>storyOptions({game,events,result,duration:26.2,finishTime:25,seed:1});
+  const marble=make('marble_lab',[{type:'gate',time:5,data:{newWidth:40}},{type:'gate',time:12,data:{speedBoost:1.5}},{type:'gate',time:20,data:{finishedCount:1}}]);
+  assert(marble.slots[1].options[0].includes('narrow gate'));assert(marble.slots[2].options[0].includes('speed boost'));
+  assert(make('canvas_tetris',[{type:'gate_chime',time:5,frequency:659.25}]).slots[1].options[0].includes('2 lines'));
+  assert(make('knife_hit',[{type:'tally',time:5}]).slots[1].options[0].includes('deflected'));
+  assert(make('suika_game',[{type:'gate_chime',time:5}]).slots.every(s=>s.kind!=='event'));
+});
 test('AI only chooses verified wording; bad responses, outage and exhausted budget use deterministic local fallback',async()=>{
   const rounds=[round()];let calls=0;
   const valid={available:true,generateJsonWithRetry:async()=>{calls++;return {choices:[rounds[0].story.slots.map(s=>s.options.length-1)]};}};
