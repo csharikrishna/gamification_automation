@@ -63,15 +63,18 @@ function gameConfig(job,seed,profile){
   if(job.game==='sumo_arena')cfg.competitorCount=16+(seed%3)*8;
   return cfg;
 }
-function simulate(config,frames){
+function simulate(config,frames,stopOnFinish=false){
   const game=GameRegistry.createGame(structuredClone(config));
   if(typeof game.setTheme==='function')game.setTheme(config.theme);
-  for(let i=0;i<frames;i++)if(typeof game.update==='function')game.update(1/FPS);else game.step(1/FPS);
+  for(let i=0;i<frames;i++){
+    if(typeof game.update==='function')game.update(1/FPS);else game.step(1/FPS);
+    if(stopOnFinish&&game.isFinished())break;
+  }
   return {events:game.getEvents(),result:game.getResult()};
 }
 function genericCandidate(job,seed,profile,{min=0,max=Infinity}={}){
   const config=gameConfig(job,seed,profile),deadlineFrames=Math.round(config.durationSeconds*FPS);
-  const proof=simulate(config,deadlineFrames),r=proof.result;
+  const proof=simulate(config,deadlineFrames,true),r=proof.result;
   if(!r?.isFinished||!Number.isFinite(r.finishTime)||r.finishTime<=0||r.finishTime>config.durationSeconds+.025)return null;
   // Real action and a genuine resolution; a frozen result must not fill time.
   const actions=proof.events.filter(e=>Number.isFinite(e.time)&&e.time<=r.finishTime&&e.type!=='finish');
