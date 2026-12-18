@@ -35,43 +35,8 @@
     { tier: 10, name: 'Watermelon', emoji: '🍉', radius: 210, score: 2048, color: '#ff5252', glow: '#ff1744' }
   ];
 
-  const THEMES = {
-    dark_arcade: {
-      dark: true,
-      bg: '#080c18',
-      gridDot: 'rgba(255, 255, 255, 0.04)',
-      jarBg: 'rgba(12, 18, 36, 0.88)',
-      jarBorder: '#2979ff',
-      jarGlow: 'rgba(41, 121, 255, 0.35)',
-      dangerLine: '#ff1744',
-      cardBg: 'rgba(18, 24, 46, 0.94)',
-      cardBorder: 'rgba(255, 255, 255, 0.12)',
-      textMain: '#f0f4ff',
-      textMuted: '#8c9bb5',
-      accentCyan: '#00f0ff',
-      accentGold: '#ffd700',
-      accentGreen: '#00e676'
-    },
-    light_clean: {
-      dark: false,
-      bg: '#f4f7fc',
-      gridDot: 'rgba(0, 0, 0, 0.04)',
-      jarBg: 'rgba(255, 255, 255, 0.94)',
-      jarBorder: '#0284c7',
-      jarGlow: 'rgba(2, 132, 199, 0.25)',
-      dangerLine: '#dc2626',
-      cardBg: '#ffffff',
-      cardBorder: 'rgba(0, 0, 0, 0.08)',
-      textMain: '#0f172a',
-      textMuted: '#64748b',
-      accentCyan: '#0284c7',
-      accentGold: '#d97706',
-      accentGreen: '#16a34a'
-    }
-  };
-
   if (typeof createArt !== 'function') throw new Error('createSuikaArt missing');
-  const art = createArt({ THEMES, FRUIT_TIERS });
+  const art = createArt({ FRUIT_TIERS });
 
   class SuikaBurstGame extends (GameAdapter || class {}) {
     constructor(config = {}, seed = null) {
@@ -86,7 +51,7 @@
       this.seed = seed ?? config.seed ?? 777;
       this.rng = new PRNG(this.seed);
 
-      this.title = config.title || '🍉 SUIKA MERGE · CAN AI CREATE WATERMELON? 🍉';
+      this.title = config.title || 'Fruit Merge';
       this.subtitle = config.subtitle || 'Drop and merge identical fruits · Avoid the danger line!';
       this.durationSeconds = config.durationSeconds || 16;
       this.fps = config.fps || 60;
@@ -460,9 +425,9 @@
               const noteFreq = baseFreq * Math.pow(1.122, nextTier * 1.5);
               if (nextTier >= 9) {
                 // Massive celebration fanfare for Melon / Watermelon
-                this._logAudioEvent('celebration', noteFreq, 0.6, 1.0);
+                this._logAudioEvent('celebration', noteFreq, 0.6, 1.0, nextTier);
               } else {
-                this._logAudioEvent('multiplication_major', noteFreq, 0.2, 0.7);
+                this._logAudioEvent('multiplication_major', noteFreq, 0.2, 0.7, nextTier);
               }
 
               break;
@@ -548,11 +513,12 @@
       }
     }
 
-    _logAudioEvent(type, freq, duration, gain) {
+    _logAudioEvent(type, freq, duration, gain, tier) {
       const evt = {
         type,
         time: this.simTime,
         frequency: freq,
+        ...(tier === undefined ? {} : {tier,fruit:FRUIT_TIERS[tier].name,score:this.score,merges:this.mergesCount}),
         duration,
         gain
       };
@@ -629,14 +595,6 @@
 
     // 1080x1920 High-Definition Vertical Canvas 2D Renderer
     render(ctx, options = {}) { return art.render(this, ctx, options); }
-    _renderStateA_MatchIntro(ctx, pal) { return art._renderStateA_MatchIntro(this, ctx, pal); }
-    _renderStateB_LiveHeader(ctx, pal) { return art._renderStateB_LiveHeader(this, ctx, pal); }
-    _renderGlassJar(ctx, pal) { return art._renderGlassJar(this, ctx, pal); }
-    _drawFruit(ctx, x, y, radius, tier, pal) { return art._drawFruit(this, ctx, x, y, radius, tier, pal); }
-    _renderDropper(ctx, pal) { return art._renderDropper(this, ctx, pal); }
-    _renderEvolutionLadder(ctx, pal) { return art._renderEvolutionLadder(this, ctx, pal); }
-    _renderStateC_VictoryCard(ctx, pal) { return art._renderStateC_VictoryCard(this, ctx, pal); }
-
   }
 
   return { SuikaBurstGame, FRUIT_TIERS };

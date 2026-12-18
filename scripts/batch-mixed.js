@@ -29,6 +29,11 @@ function validatePlan(job,plan){
   if(!plan||!Array.isArray(plan.rounds)||plan.rounds.length<1||plan.rounds.length>5||!Number.isInteger(plan.totalFrames)||!within(plan.totalFrames/FPS,BANDS[job.profile]))throw Error('Invalid episode plan');
   let frames=0;const seeds=new Set();
   for(const r of plan.rounds){
+    // Solo adapters may still be animating the outro at the last encoded
+    // frame. Every other field must match the final simulation result.
+    const terminal=r.kind==='generic'?{...r.result,isFinished:true}:r.fullResult;
+    if(!r.fullResult||hashJSON(r.fullResult)!==(r.kind==='generic'?hashJSON(terminal):r.resultHash))
+      throw Error('Authoritative result mismatch');
     if(seeds.has(r.seed)||!Number.isInteger(r.seed)||r.seed<job.firstSeed||r.seed>=job.firstSeed+job.candidates*MAX_WINDOWS||
       r.kind!==(job.game==='marble_lab'?'marble':'generic')||!Number.isInteger(r.frameCount)||r.frameCount<8*FPS||r.duration!==r.frameCount/FPS||
       r.audioStyle!==selectMusicStyle('immersive',job.experience||job.game,r.seed)||!r.fullResult||!Number.isFinite(r.finishTime)||r.finishTime<=0||r.finishTime>r.duration+.02)throw Error('Invalid episode round');
@@ -38,16 +43,43 @@ function validatePlan(job,plan){
   if(frames!==plan.totalFrames)throw Error('Episode frame accounting mismatch');
   compileStory(plan.rounds);if(plan.script)validateScript(plan.rounds,plan.script);
 }
-function kitFor(job,source,id,validation){
+// Render evidence covers the exact cues and rematch context that were visible.
+function directedRound(job,k){
+  const {script,rounds}=job.plan,round=rounds[k],prior=rounds[k-1]?.fullResult;
+  const offset=Math.round(rounds.slice(0,k).reduce((n,r)=>n+r.frameCount,0)*1000/FPS);
+  const cues=script.cues.filter(c=>c.round===k+1).map(c=>({...c,startMs:c.startMs-offset,endMs:c.endMs-offset}));
+  const previous=prior?.totalBricks?prior.bricksDemolished+' of '+prior.totalBricks:null;
+  const episode={game:job.game,index:k+1,count:rounds.length,bridge:k+1<rounds.length,previous,cues,rule:round.story.angle.rule};
+  return {...round,episode};
+}
+function kitFor(job,source,id,validation,coverFrameSeconds){
   const story=job.plan.script||compileStory(job.plan.rounds);
-  const title=(story.hook.replace(/\.$/,'')+' · '+job.label+(job.plan.rounds.length>1?' · '+job.plan.rounds.length+' rounds':'')).slice(0,92)+' #shorts';
-  const description=job.plan.rounds.length>1?'Independent simulated rounds, each with its own result. Which challenge was your favorite?':'A deterministic simulated challenge. What do you think will happen?';
+  const {rounds}=job.plan, first=rounds[0],angle=first.story.angle;
+  const topic=job.experience||job.game;
+  const tag='#'+topic.replaceAll('_','');
+  const comment=angle.questions[((first.seed>>>8)+job.index)%angle.questions.length];
+  const title=story.hook.replace(/\.$/,'')+' · '+(rounds.length>1?rounds.length+' rounds':angle.name);
+  let description;
+  if(job.game==='brick_breaker'&&first.fullResult.totalBricks){
+    const n=first.fullResult.totalBricks,shots=rounds.map(r=>r.config.ballCount);
+    description=rounds.length===1?`${shots[0]} balls. A wall of ${n} bricks. How many will hold?`:
+      `The wall resets to ${n} bricks each round. The ball counts are ${shots.slice(0,-1).join(', ')} and ${shots.at(-1)}. Which round clears more?`;
+  }else if(job.game==='suika_game'&&first.config?.targetTier){
+    description=`Match identical fruit to grow the next one. The first goal is ${first.config.targetScore} points or a ${first.config.targetTier}.`;
+  }else if(job.game==='mega_plinko'&&first.config?.ballCount){
+    description=`The two outer pockets pay 1,000×. Count the gold hits in ${first.config.ballCount} drops.`;
+  }else{
+    description=[angle.sub,angle.title,angle.rule].filter(Boolean).join(' · ');
+    if(!/[.?!]$/.test(description))description+='.';
+  }
+  if(rounds.length>1&&job.game!=='brick_breaker')description+=' '+rounds.length+' rounds, each scored separately.';
   // This kit is explicitly not an audience prediction. Never expose a fake
   // aggregate winner in a multi-round episode.
-  return {id,game:job.game,hook:title,teams:{left:'',right:''},durationSeconds:job.plan.totalFrames/FPS,
-    durationProfile:job.profile,roundCount:job.plan.rounds.length,coverFrameSeconds:.35,
-    youtube:{title:title.slice(0,100),description:description+' #shorts #simulation #satisfying',tags:['physics simulation','gaming','satisfying'],hashtags:['#shorts','#simulation','#satisfying'],pinnedComment:'Which moment was your favorite?',categoryId:'24',madeForKids:false,containsSyntheticMedia:false},
-    instagram:{caption:description+' #simulation #satisfying #gaming',hashtags:['#simulation','#satisfying','#gaming'],firstComment:'Which moment was your favorite?'},
+  return {id,game:job.game,hook:story.hook,teams:{left:angle.names?.[0]||'',right:angle.names?.[1]||''},durationSeconds:job.plan.totalFrames/FPS,
+    durationProfile:job.profile,roundCount:job.plan.rounds.length,coverFrameSeconds,
+    cover:{policy:'verified_opening_crop',videoTime:coverFrameSeconds},publishing:{captionStyle:'event-led'},
+    youtube:{title:title.slice(0,91)+' #shorts',description:description+' #shorts '+tag,tags:[angle.name,topic.replaceAll('_',' '),'physics simulation'],hashtags:['#shorts',tag],pinnedComment:comment,categoryId:'24',madeForKids:false,containsSyntheticMedia:false},
+    instagram:{caption:story.hook+'\n'+description+' '+tag+' #gaming',hashtags:[tag,'#gaming'],firstComment:comment},
     metadataSource:story.source,script:{source:story.source,cues:story.cues.length},realPeople:false,attention:{method:'qualified_simulation_only',actualRetention:null},
     audio:{style:[...new Set(job.plan.rounds.map(r=>r.audioStyle))].join('+'),musicPolicy:'subtle',source:'original_procedural',integratedLufs:validation.loudnessLufs,truePeakDbtp:validation.truePeakDbtp,listeningStatus:'NOT_LISTENED'},
     creativeIdentity:{sourceCommit:source.commit,game:job.game,experience:job.experience,seeds:job.plan.rounds.map(r=>r.seed),durationProfile:job.profile},
@@ -58,6 +90,8 @@ function validateFinal(dir,j,source,voiceIdentity){
   const r=JSON.parse(fs.readFileSync(path.join(dir,'episode.json'),'utf8'));
   if(hashJSON(r.source)!==hashJSON(source)||r.planHash!==hashJSON(j.plan))throw Error('Episode plan/source mismatch');
   assertMedia(r.validation,j.plan.totalFrames);
+  if(r.coverEvidence!==hashJSON([r.planHash,r.coverHash,r.coverFrameSeconds])||!Number.isFinite(r.coverFrameSeconds)||r.coverFrameSeconds<0||r.coverFrameSeconds>=j.plan.rounds[0].finishTime)
+    throw Error('Episode cover time mismatch');
   if(r.voice?.mode!==voiceIdentity.mode||(voiceIdentity.mode==='piper'&&(hashJSON(r.voice.engine)!==hashJSON(voiceIdentity)||!r.voice.spoken?.length)))throw Error('Episode voice evidence mismatch');
   if(hashJSON(JSON.parse(fs.readFileSync(path.join(dir,'script.json'),'utf8')))!==hashJSON(j.plan.script)||r.scriptHash!==hashJSON(j.plan.script)||r.captionHash!==sha256(path.join(dir,'script.srt'))||fs.readFileSync(path.join(dir,'script.srt'),'utf8')!==toSrt(j.plan.script))throw Error('Episode script/caption checksum mismatch');
   if(sha256(path.join(dir,'episode.mp4'))!==r.validation.sha256||sha256(path.join(dir,'cover.jpg'))!==r.coverHash)throw Error('Episode checksum mismatch');
@@ -90,7 +124,7 @@ async function runBatch(opts,deps={}){
     const entries=[];
     const exportIndex=()=>!opts.planOnly&&exportPublishingEntries(opts.out,'mixed_batch',entries.sort((a,b)=>a.order-b.order));
     const append=(j,dir,r)=>{
-      const kit=kitFor(j,source,state.id+'-'+(j.index+1),r.validation);
+      const kit=kitFor(j,source,state.id+'-'+(j.index+1),r.validation,r.coverFrameSeconds);
       kit.audio.voice=r.voice;kit.script.captionFile='script.srt';if(r.voice.mode==='piper')kit.youtube.containsSyntheticMedia=true;
       atomic(path.join(dir,'post-kit.json'),kit);
       fs.writeFileSync(path.join(dir,'post-kit.txt'),kit.youtube.title+'\n\n'+kit.youtube.description+'\n\n'+kit.instagram.caption+'\n');
@@ -104,7 +138,8 @@ async function runBatch(opts,deps={}){
       const r=validateFinal(dir,j,source,provider.identity);if(!opts.planOnly)append(j,dir,r);
     }
     exportIndex();
-    for(const j of state.jobs){
+    for(let slot=0;slot<state.jobs.length;slot++){
+      const j=state.jobs[slot];
       if(stopping)break;
       if(j.status==='completed')continue;
       const dir=path.join(opts.out,String(j.index+1).padStart(3,'0'));fs.mkdirSync(dir,{recursive:true});
@@ -114,14 +149,17 @@ async function runBatch(opts,deps={}){
         const planned=await (deps.planEpisode||planEpisode)(j,dir);
         j.search={tested:planned.tested,errors:planned.errors??[]};
         if(!planned.rounds.length){j.status='rejected';j.error=planned.rejected;console.warn('Rejected slot '+(j.index+1)+': '+j.error);stateSave();continue;}
-        j.plan=planned;validatePlan(j,j.plan);j.plan.script=await writer.write(planned.rounds);validateScript(j.plan.rounds,j.plan.script);j.status='qualified';delete j.error;stateSave();
+        j.plan=planned;validatePlan(j,j.plan);const recent=state.jobs.filter(x=>x!==j&&x.plan?.script).map(x=>x.plan.script.hook);
+        j.plan.script=await writer.write(planned.rounds,recent);validateScript(j.plan.rounds,j.plan.script);j.status='qualified';delete j.error;stateSave();
       }
       validatePlan(j,j.plan);validateScript(j.plan.rounds,j.plan.script);
       if(opts.planOnly)continue;
       try{
         const artifacts=[];
         for(let k=0;k<j.plan.rounds.length;k++){
-          const plan=j.plan.rounds[k],folder=path.join(dir,'round-'+(k+1));fs.mkdirSync(folder,{recursive:true});
+          const plan=directedRound(j,k);
+          const root=j.holds?.length?path.join(dir,'replacement-'+j.holds.length):dir;
+          const folder=path.join(root,'round-'+(k+1));fs.mkdirSync(folder,{recursive:true});
           let record=null,found=null;
           for(const name of fs.readdirSync(folder).filter(n=>/^attempt-[1-9][0-9]*$/.test(n)).sort((a,b)=>Number(a.slice(8))-Number(b.slice(8)))){
             const attempt=path.join(folder,name);const previous=assertRound(attempt,plan,source);
@@ -144,7 +182,7 @@ async function runBatch(opts,deps={}){
             }
             if(!record){if(stopping)break;throw lastError||Error('Round failed');}
           }
-          artifacts.push({video:path.join(found,record.video),cover:path.join(found,record.cover),frames:plan.frameCount});
+          artifacts.push({video:path.join(found,record.video),cover:path.join(found,record.cover),frames:plan.frameCount,coverFrameSeconds:record.coverFrameSeconds});
         }
         if(artifacts.length!==j.plan.rounds.length){j.status='qualified';stateSave();break;}
         // Recover complete final artifact if interrupted after evidence write.
@@ -164,11 +202,26 @@ async function runBatch(opts,deps={}){
           }
           atomic(path.join(dir,'script.json'),j.plan.script);
           fs.writeFileSync(path.join(dir,'script.srt'),toSrt(j.plan.script));
-          r={source,planHash:hashJSON(j.plan),scriptHash:hashJSON(j.plan.script),captionHash:sha256(path.join(dir,'script.srt')),voice,validation,coverHash:assembled.coverHash};
+          r={source,planHash:hashJSON(j.plan),scriptHash:hashJSON(j.plan.script),captionHash:sha256(path.join(dir,'script.srt')),voice,validation,coverFrameSeconds:artifacts[0].coverFrameSeconds,coverHash:assembled.coverHash};
+          r.coverEvidence=hashJSON([r.planHash,r.coverHash,r.coverFrameSeconds]);
           atomic(path.join(dir,'episode.json'),r);r=validateFinal(dir,j,source,provider.identity);
         }
         j.status='completed';delete j.error;stateSave();append(j,dir,r);
-      }catch(e){j.status='failed';j.error=String(e.message||e).slice(0,600);console.warn('Failed slot '+(j.index+1)+': '+j.error);stateSave();await api.closeRenderBrowser(browser);browser=null;uses=0;}
+      }catch(e){
+        j.error=String(e.message||e).slice(0,600);
+        await api.closeRenderBrowser(browser);browser=null;uses=0;
+        // Only verified editorial holds can consume a new candidate. Never
+        // discard a checksum, media, browser or replay error as a weak seed.
+        if(['Gameplay low-motion hold','Marble creative motion hold'].includes(j.error)){
+          j.holds??=[];
+          j.holds.push({seeds:j.plan.rounds.map(r=>r.seed),reason:j.error});
+          delete j.plan;
+          j.status=j.holds.length<3?'pending':'rejected';
+          if(j.status==='pending')slot--;
+        }else j.status='failed';
+        console.warn('Slot '+(j.index+1)+' '+j.status+': '+j.error);
+        stateSave();
+      }
     }
     const counts={};for(const j of state.jobs)counts[j.status]=(counts[j.status]||0)+1;
     atomic(path.join(opts.out,'progress.json'),{requested:opts.count,counts,completed:counts.completed||0,stopped:stopping});
@@ -182,4 +235,4 @@ if(require.main===module){loadEnv();const opts=parseArgs(process.argv.slice(2));
   const failures=state.jobs.filter(j=>j.status!==(opts.planOnly?'qualified':'completed')&&!(opts.planOnly&&j.status==='completed'));
   console.log(JSON.stringify({out:opts.out,requested:opts.count,incomplete:failures.length},null,2));if(failures.length)process.exitCode=2;
 }).catch(e=>{console.error(e.message);process.exitCode=1;});}
-module.exports={parseArgs,runBatch,validatePlan,kitFor};
+module.exports={directedRound,parseArgs,runBatch,validatePlan,kitFor};

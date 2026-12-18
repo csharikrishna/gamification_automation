@@ -1,5 +1,5 @@
 // M2 Verification: Four-Game Universal GameAdapter Interface Test
-// Verifies all 4 games implement the GameAdapter contract, run autonomously,
+// Verifies the supported games implement the GameAdapter contract, run autonomously,
 // and exhibit bit-exact determinism across seeded replay.
 
 const assert = require('assert');
@@ -34,16 +34,6 @@ const gamesToTest = [
     }
   },
   {
-    type: 'sumo_arena',
-    name: 'Sumo Battle Royale',
-    config: {
-      gameType: 'sumo_arena',
-      durationSeconds: 3,
-      fps: 60,
-      competitorCount: 16
-    }
-  },
-  {
     type: 'brick_breaker',
     name: 'Neon Brick Breaker',
     config: {
@@ -51,27 +41,6 @@ const gamesToTest = [
       durationSeconds: 3,
       fps: 60,
       ballCount: 40
-    }
-  },
-  {
-    type: 'marble_run',
-    name: 'Rube Goldberg Marble Run',
-    config: {
-      gameType: 'marble_run',
-      durationSeconds: 3,
-      fps: 60,
-      marbleCount: 6
-    }
-  },
-  {
-    type: 'canvas_tetris',
-    name: 'Canvas Arcade Tetris',
-    config: {
-      gameType: 'canvas_tetris',
-      durationSeconds: 3,
-      fps: 60,
-      targetLines: 8,
-      startingLevel: 1
     }
   },
   {
@@ -84,17 +53,6 @@ const gamesToTest = [
       targetTier: 'peach',
       targetScore: 200,
       handicapFruits: 4
-    }
-  },
-  {
-    type: 'knife_hit',
-    name: 'Knife Hit Trick Shot',
-    config: {
-      gameType: 'knife_hit',
-      durationSeconds: 3,
-      fps: 60,
-      targetKnives: 8,
-      hazardKnives: 2
     }
   },
   {

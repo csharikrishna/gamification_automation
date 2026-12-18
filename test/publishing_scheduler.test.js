@@ -16,7 +16,8 @@ const testDir=path.join(fixture.dir,'scheduler');
 fs.mkdirSync(testDir,{recursive:true});
 const scheduler=new PublishingScheduler({outputDir:testDir});
 forbidLiveTransport(scheduler.publisher);
-const catalogPath = path.resolve(__dirname, 'fixtures/candidate_catalog_100.json');
+const catalogPath = path.join(testDir, 'candidate_catalog_100.json');
+new (require('../src/clip_factory').ClipFactory)({outputDir:testDir,targetPerGame:5}).generateBatch100();
 
 // Test 1: Generate 32-day schedule
 console.log('\n▶ [1/4] Generating 32-Day Publishing Calendar (4 Releases per 8 Days)...');
@@ -41,14 +42,14 @@ assert.strictEqual(day2.status, 'GAP_DAY', 'Day 2 must be a Gap Day');
 assert.strictEqual(day3.gameType, 'mega_plinko', 'Day 3 must be Mega Plinko');
 assert.strictEqual(day3.status, 'SCHEDULED');
 assert.strictEqual(day4.status, 'GAP_DAY', 'Day 4 must be a Gap Day');
-assert.strictEqual(day5.gameType, 'sumo_arena', 'Day 5 must be Sumo Battle Royale');
+assert.strictEqual(day5.gameType, 'suika_game', 'Day 5 must be Suika Fruit Merge');
 assert.strictEqual(day5.status, 'SCHEDULED');
 assert.strictEqual(day6.status, 'GAP_DAY', 'Day 6 must be Weekend Maintenance');
 assert.strictEqual(day7.status, 'GAP_DAY', 'Day 7 must be Weekend Rest');
 assert.strictEqual(day8.gameType, 'brick_breaker', 'Day 8 must be Neon Brick Breaker');
 assert.strictEqual(day8.status, 'SCHEDULED');
 
-console.log('  ✓ 8-Day Cadence strictly verified: Mon (Race) → Tue (Gap) → Wed (Plinko) → Thu (Gap) → Fri (Sumo) → Sat/Sun (Maint) → Mon (Bricks).');
+console.log('  ✓ 8-Day Cadence strictly verified: Mon (Race) → Tue (Gap) → Wed (Plinko) → Thu (Gap) → Fri (Suika) → Sat/Sun (Maint) → Mon (Bricks).');
 
 // Test 2: Social Metadata Integrity
 console.log('\n▶ [2/4] Auditing Social Video Metadata & Hooks...');

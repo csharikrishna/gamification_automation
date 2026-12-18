@@ -420,6 +420,7 @@
         dt,
         videoTime: opts.videoTime,
         timeline: opts.timeline,
+        episode: opts.episode,
         presentation,
         layout
       });

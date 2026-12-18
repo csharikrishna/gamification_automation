@@ -15,8 +15,9 @@ function round(game='marble_lab',seed=9,duration=16){
   const events=[{type:'lead',time:4.1,data:{leadChanges:0}},{type:'near_miss',time:5.2},{type:'lead',time:10.2,data:{leadChanges:1}},{type:'finish',time:result.finishTime}];
   return {seed,duration,finishTime:result.finishTime,story:storyOptions({game,experience:game==='marble_lab'?'comeback_machine':null,events,result,duration,finishTime:result.finishTime,seed})};
 }
-test('all 19 premises exist; true event timing, no early spoiler, stable per-round offsets and choices',()=>{
-  assert.equal(Object.keys(HOOKS).length,19);
+test('all retained premises exist; true event timing, no early spoiler, stable per-round offsets and choices',()=>{
+  const {formats}=require('../scripts/lib/mixed-duration-plan');
+  assert.deepEqual(Object.keys(HOOKS).sort(),formats(true).map(x=>x.experience||x.game).sort());
   const rounds=[round(),round('marble_lab',12,19)];const script=compileStory(rounds);
   validateScript(rounds,script);assert.deepEqual(script,compileStory(rounds));
   const events=script.cues.filter(c=>c.kind==='event');assert(events.length>=2);
@@ -27,13 +28,12 @@ test('all 19 premises exist; true event timing, no early spoiler, stable per-rou
   const bad=structuredClone(script);bad.cues[0].text='BLUE wins with 999 points';assert.throws(()=>validateScript(rounds,bad),/mismatch/);
   const early=structuredClone(rounds);early[0].story.slots.at(-1).startMs=1;assert.throws(()=>compileStory(early));
 });
-test('script distinguishes real gate mechanics, line counts and knife deflections rather than generic hype',()=>{
+test('script distinguishes real gate mechanics and scored fruit merges rather than generic hype',()=>{
   const result={winner:'BLUE',isFinished:true,finishTime:25};
   const make=(game,events)=>storyOptions({game,events,result,duration:26.2,finishTime:25,seed:1});
   const marble=make('marble_lab',[{type:'gate',time:5,data:{newWidth:40}},{type:'gate',time:12,data:{speedBoost:1.5}},{type:'gate',time:20,data:{finishedCount:1}}]);
   assert(marble.slots[1].options[0].includes('narrow gate'));assert(marble.slots[2].options[0].includes('speed boost'));
-  assert(make('canvas_tetris',[{type:'gate_chime',time:5,frequency:659.25}]).slots[1].options[0].includes('2 lines'));
-  assert(make('knife_hit',[{type:'tally',time:5}]).slots[1].options[0].includes('deflected'));
+  assert(make('suika_game',[{type:'multiplication_major',time:5,fruit:'Pear',merges:8,score:322}]).slots[1].options[0].includes('322'));
   assert(make('suika_game',[{type:'gate_chime',time:5}]).slots.every(s=>s.kind!=='event'));
 });
 test('AI only chooses verified wording; bad responses, outage and exhausted budget use deterministic local fallback',async()=>{
@@ -51,7 +51,7 @@ test('AI only chooses verified wording; bad responses, outage and exhausted budg
 test('dense sound design retains loudest actual cue and original event evidence without flooding the mix',()=>{
   const input=Array.from({length:100},(_,i)=>({type:'gate',time:1+i/1000,tier:i===45?5:1}));
   const before=JSON.stringify(input);const out=immersiveEvents(input,{finishTime:3},4,0,'mega_plinko');
-  assert.equal(JSON.stringify(input),before);assert.equal(out.filter(x=>x.type==='gate').length,1);assert.equal(out[0].time,1.045);assert.equal(out.at(-1).type,'finish');
+  assert.equal(JSON.stringify(input),before);assert.equal(out.filter(x=>x.type==='gate').length,1);assert.equal(out.find(x=>x.type==='gate').time,1.045);assert(out.some(x=>x.gold));assert(out.filter(x=>x.type==='pocket').length<=2);assert.equal(out.at(-1).type,'finish');
 });
 test('real PR20 Plinko seed 1236: AAC loudness and true peak pass conservative immersive mastering',t=>{
   const dir=temp(t),job=schedule({count:1,seed:1234,candidates:2,game:'mega_plinko',profile:'STANDARD'})[0];
@@ -74,4 +74,26 @@ test('optional local speech stem uses actual duration; preserves decoded video a
   const {assertMedia,mediaSpec}=require('../scripts/lib/mixed-episode');const v=await MediaValidator.validateVideoFile(output,mediaSpec(180,false));assertMedia(v,180);
   const hashes=f=>execFileSync('ffmpeg',['-nostdin','-v','error','-i',f,'-map','0:v:0','-f','framemd5','-'],{encoding:'utf8',timeout:120000}).split('\n').filter(x=>x&&!x.startsWith('#')).map(x=>x.split(',').at(-1).trim());
   assert.deepEqual(hashes(output),hashes(input));
+});
+
+test('fruit and brick events retain their own textures and opening history is reused on resume',async()=>{
+  const events=[{type:'gate_chime',time:1},{type:'multiplication_major',time:2,fruit:'Pear'}];
+  const fruit=immersiveEvents(events,{finishTime:6},8,0,'suika_game');
+  assert.deepEqual(fruit.map(e=>e.type),['fruit_drop','fruit_merge','finish']);
+  const impacts=Array.from({length:100},(_,i)=>({type:'brick_shatter',time:1+i*.001}));
+  const bricks=immersiveEvents(impacts,{finishTime:6},8,0,'brick_breaker');
+  assert(bricks.filter(e=>e.type==='brick').length<=2);
+  assert(bricks.some(e=>e.type==='brick'));
+  const [job]=schedule({count:1,seed:1337,candidates:12,game:'suika_game',profile:'QUICK'});
+  const r=genericCandidate(job,1349,'QUICK'),writer=createScriptWriter('local');
+  const history=[];
+  for(const _ of r.story.angle.hooks){
+    const s=await writer.write([r],history);
+    validateScript([r],s);
+    assert(!history.includes(s.hook));
+    assert.match(s.hook,/pineapple|250/);
+    assert.match(s.cues.at(-1).text,/220 points.*Goal missed/);
+    history.push(s.hook);
+  }
+  writer.close();
 });

@@ -11,11 +11,8 @@ const { EditorialEngine } = require('../core/production/editorial-engine');
 const { TimelineExporter } = require('../core/production/timeline-exporter');
 const { NarrativeDirector } = require('../core/narrative/narrative-director');
 const { MobMultiplierRushGame } = require('../games/mob-multiplier-rush/game-adapter');
-const { SumoArenaGame } = require('../games/sumo-battle-royale/game-adapter');
-const { MarbleRunGame } = require('../games/marble-run/game-adapter');
 const { MegaPlinkoGame } = require('../games/mega-plinko/game-adapter');
 const { BrickBreakerGame } = require('../games/neon-brick-breaker/game-adapter');
-const { TetrisBurstGame } = require('../games/canvas-arcade/game-adapter');
 const { SuikaBurstGame } = require('../games/suika-game/game-adapter');
 const dt = 1/60;
 
@@ -156,31 +153,6 @@ test('P2-03/P3-01: tied current leader is null; history counts only genuine lead
   legacy.simTime=legacy.durationSeconds;legacy._checkWinCondition();assert.equal(legacy.result.winnerId,legacy.teams[0].id);
 });
 
-test('P2-05: Sumo all-out is draw, timeout among current survivors only',()=>{
-  const g=new SumoArenaGame({competitorCount:2},1337);
-  g.marbles.forEach((b,i)=>Object.assign(b,{x:g.centerX+(i?1:-1)*(g.arenaRadius+20),y:g.centerY,vx:0,vy:0}));
-  g.step(dt);assert.equal(g.aliveCount,0);assert.equal(g.getResult().isDraw,true);assert.equal(g.getResult().winner,null);
-  const h=new SumoArenaGame({competitorCount:3},1337);
-  h.simTime=h.durationSeconds-dt;
-  const [a,b,c]=h.marbles;Object.assign(a,{x:h.centerX+h.arenaRadius+30,y:h.centerY,vx:0,vy:0});
-  Object.assign(b,{x:h.centerX+100,y:h.centerY,vx:0,vy:0});Object.assign(c,{x:h.centerX-180,y:h.centerY,vx:0,vy:0});
-  h.step(dt);assert.equal(h.getResult().winner,b.name);assert.equal(h.winner.isTimeout,true);
-});
-
-test('P2-06: Marble Run earliest crossing wins; simultaneous crossing draws independent of array order',()=>{
-  function run(reverse,tie){
-    const g=new MarbleRunGame({marbleCount:2},1337);
-    g.ramps=[];g.pegs=[];g.wheels=[];g.seesaws=[];
-    const [a,b]=g.marbles;
-    Object.assign(a,{y:g.finishY-(tie?5:10),vy:1200,vx:0});
-    Object.assign(b,{y:g.finishY-5,vy:1200,vx:0});
-    if(reverse)g.marbles.reverse();g.step(dt);return [g.getResult(),b.name];
-  }
-  assert.equal(run(false,false)[0].winner,run(false,false)[1]);
-  assert.deepEqual(run(false,false),run(true,false));
-  assert.equal(run(false,true)[0].isDraw,true);assert.deepEqual(run(false,true),run(true,true));
-});
-
 for(const [label,Game] of [['P2-07: Plinko',MegaPlinkoGame],['P2-08: Brick Breaker',BrickBreakerGame]])test(label+' terminal result stays immutable during outro',()=>{
   const g=new Game({durationSeconds:16},1337);
   while(!g.winner)g.step(dt);
@@ -189,7 +161,23 @@ for(const [label,Game] of [['P2-07: Plinko',MegaPlinkoGame],['P2-08: Brick Break
   assert.equal(g.winner.winningScore,score);assert.equal(g.getEvents().at(-1).type,'finish');
   while(!g.isFinished())g.step(dt);
   assert.equal(g.getResult().winningScore,score);assert.equal(g.getResult().finishTime,finish);
-  assert.equal(g.getEvents().length,count);assert.ok(g.winnerBannerAlpha>.95);
+  assert.equal(g.getEvents().length,count);
+  // Check what the viewer actually gets in the persistent score strip.
+  const text=[];
+  const ctx=new Proxy({
+    createLinearGradient:()=>({addColorStop(){}}),
+    fillText:s=>text.push(s)
+  },{get:(target,key)=>target[key]??(()=>{})});
+  g.render(ctx);
+  const r=g.getResult();
+  if(Game===MegaPlinkoGame){
+    assert(text.includes(Math.round(score).toLocaleString('en-US')+' points'));
+    assert(text.includes(r.jackpotHits+(r.jackpotHits===1?' gold hit':' gold hits')));
+  }else{
+    assert(text.includes(r.bricksDemolished+' of '+r.totalBricks+' broken'));
+    assert(text.includes(score+'% damage'));
+  }
+  assert(!text.some(t=>/subscribe|% cleared/i.test(t)));
   const final=structuredClone(g.getResult());g.step(dt);assert.deepEqual(g.getResult(),final);
 });
 
@@ -205,13 +193,6 @@ test('P3-02: fitting a short target never accelerates protected opening or resul
     assert.ok(Math.abs((map(fitted,w.end)-map(fitted,w.start))-(map(original,w.end)-map(original,w.start)))<.001);
   }
   assert.ok(fitted.targetOutputSeconds-fitted.finishVideoTime>=.65);
-});
-test('P3-03: Tetris clear FX deterministic with independent RNG',()=>{
-  const a=new TetrisBurstGame({},1337),b=new TetrisBurstGame({},1337),c=new TetrisBurstGame({},1338);
-  a._spawnClearParticles([10],true);b._spawnClearParticles([10],true);c._spawnClearParticles([10],true);
-  assert.deepEqual(a.particles,b.particles);assert.notDeepEqual(a.particles,c.particles);
-  const unaffected=new TetrisBurstGame({},1337);
-  assert.equal(a.rng.next(),unaffected.rng.next());
 });
 test('Suika objective achievement survives later overflow; danger timer uses supplied delta',()=>{
   const g=new SuikaBurstGame({durationSeconds:16},1337);

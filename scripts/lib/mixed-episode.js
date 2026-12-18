@@ -8,11 +8,18 @@ const {selectMusicStyle}=require('../../core/audio/music-direction');
 const {storyOptions}=require('../../core/narrative/shorts-script');
 const {TimelineExporter}=require('../../core/production/timeline-exporter');
 const {FPS,BANDS,MAX_WINDOWS,genericCandidate,hashJSON}=require('./mixed-duration-plan');
+const {makeCover}=require('./episode-cover');
 const {sha256}=require('./marble-release-evidence');
 const HOOKS=['simple_competition','unexpected_mechanics','direct_prediction'];
 const STYLE='immersive';
 const within=(seconds,band)=>seconds>=band.min-1e-8&&seconds<=band.max+1e-8;
 const atomic=(file,data)=>{const tmp=file+'.'+process.pid+'.tmp';try{fs.writeFileSync(tmp,JSON.stringify(data,null,2)+'\n',{flag:'wx'});fs.renameSync(tmp,file);}finally{if(fs.existsSync(tmp))fs.unlinkSync(tmp);}};
+function marbleStory(job,e,timeline,duration,finishTime,seed){
+  return storyOptions({game:job.game,experience:job.experience,config:e.conceptSpec,
+    events:TimelineExporter.remapEventsToVideoTime(timeline,e.events),
+    trace:TimelineExporter.remapEventsToVideoTime(timeline,e.competitionTrace),
+    result:e.result,duration,finishTime,seed});
+}
 function marbleOptions(job,seed,profile,out){
   return {mode:job.experience==='factory_run'?'multiplication_vs_speed':job.experience,
     experience:job.experience==='factory_run'?'factory_run':'arena',seed,profile,fps:FPS,
@@ -30,9 +37,26 @@ async function candidate(job,seed,profile,bounds,root){
     return {kind:'marble',seed,profile,frameCount,duration,finishTime:plan.timeline.finishVideoTime,
       conceptHash:hashJSON(plan.conceptSpec),eventHash:hashJSON(plan.events),resultHash:hashJSON(plan.result),
       traceHash:hashJSON(plan.competitionTrace),fullResult:plan.result,
-      story:storyOptions({game:job.game,experience:job.experience,events:TimelineExporter.remapEventsToVideoTime(plan.timeline,plan.events),result:plan.result,duration,finishTime:plan.timeline.finishVideoTime,seed}),
+      story:marbleStory(job,plan,plan.timeline,duration,plan.timeline.finishVideoTime,seed),
       audioStyle:selectMusicStyle(STYLE,job.experience,seed),heuristicScore:c.heuristicScore};
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
+}
+// Compare real alternatives before rendering. A second attempt should change
+// the setup. Prefer suspense and action throughout, never a particular winner.
+function storyScore(round,prior){
+  const r=round.fullResult;
+  const different=prior.length&&prior.at(-1).config?.ballCount!==round.config?.ballCount;
+  let score=(different?10:0)-(round.longestGap||0);
+  if(r.totalBricks){
+    // A lone survivor and a full clear are equally good. Change the margin
+    // on a rematch when two setups otherwise offer similar action.
+    const left=r.totalBricks-r.bricksDemolished;
+    score+=Math.max(0,6-Math.max(0,left-1));
+    if(prior.at(-1)?.fullResult.bricksDemolished===r.bricksDemolished)score-=2;
+  }
+  if(r.mergesCount)score+=Math.min(4,r.mergesCount/round.duration*3);
+  if(r.stats?.collectedBalls)score+=r.stats.collectedBalls/r.stats.totalBalls;
+  return score;
 }
 // Every episode has disjoint seed windows, including fallback rounds. No
 // unbounded seed search, no quality threshold changes, no fixed-frame padding.
@@ -47,14 +71,22 @@ async function planEpisode(job,root,find=candidate){
     // If one does not qualify, the next bounded window uses shorter rounds.
     if(window===1&&job.profile==='EXTENDED')profile='STANDARD';
     const bounds=window===0||job.profile==='QUICK'?band:{min:8,max:remaining};
-    let selected=null;
+    const options=[];
+    // Vary the first candidate without changing the disjoint seed ranges.
+    const rotation=Math.floor(job.index/8)%job.candidates;
     for(let k=0;k<job.candidates;k++){
-      const seed=job.firstSeed+window*job.candidates+k;
+      const seed=job.firstSeed+window*job.candidates+(k+rotation)%job.candidates;
+      if(job.holds?.some(h=>h.seeds.includes(seed)))continue;
       tested++;
       try{const c=await find(job,seed,profile,bounds,root);
-        if(c&&c.seed===seed&&c.profile===profile&&within(c.duration,bounds)){selected=c;break;}}
+        if(c&&c.seed===seed&&c.profile===profile&&within(c.duration,bounds)){
+          options.push(c);
+          // The race and lab have their own expensive replay and quality checks.
+          if(!['brick_breaker','suika_game','mega_plinko'].includes(job.game)||options.length===3)break;
+        }}
       catch(e){if(errors.length<12)errors.push({seed,message:String(e.message||e).slice(0,220)});}
     }
+    const selected=options.sort((a,b)=>storyScore(b,rounds)-storyScore(a,rounds))[0];
     if(!selected)continue;
     rounds.push(selected);total+=selected.duration;
     if(within(total,band))return {rounds,totalFrames:rounds.reduce((n,r)=>n+r.frameCount,0),tested,errors};
@@ -72,7 +104,7 @@ function assertMedia(v,frames){
     Math.abs(v.durationSeconds-frames/FPS)>.15)throw Error('Mixed episode media contract failed: '+JSON.stringify({frames:v?.exactFrameCount,expected:frames,fps:v?.fps,lufs:v?.loudnessLufs,peak:v?.truePeakDbtp,duration:v?.durationSeconds,black:v?.blackFrameScan?.intervals}));
 }
 function saveRound(dir,plan,evidence,video,cover,source){
-  const record={source,planHash:hashJSON(plan),video:path.basename(video),cover:path.basename(cover),
+  const record={source,coverFrameSeconds:evidence.coverFrameSeconds,planHash:hashJSON(plan),video:path.basename(video),cover:path.basename(cover),
     coverHash:sha256(cover),validation:{...evidence.validation,filePath:path.basename(video)},proof:evidence.proof};
   atomic(path.join(dir,'round.json'),record);return record;
 }
@@ -85,6 +117,8 @@ function assertRound(dir,plan,source){
       r.proof.resultHash!==plan.resultHash||r.proof.audioStyle!==plan.audioStyle||
       (plan.kind==='marble'&&(r.proof.traceHash!==plan.traceHash||r.proof.conceptHash!==plan.conceptHash)))throw Error('Round plan/source/proof mismatch');
     assertMedia(r.validation,plan.frameCount);
+    if(!Number.isFinite(r.coverFrameSeconds)||r.coverFrameSeconds<0||r.coverFrameSeconds>=plan.finishTime)
+      throw Error('Round cover time mismatch');
     for(const [name,digest] of [[r.video,r.validation.sha256],[r.cover,r.coverHash]]){
       if(typeof name!=='string'||path.basename(name)!==name||!fs.lstatSync(path.join(dir,name)).isFile()||sha256(path.join(dir,name))!==digest)throw Error('Round checksum mismatch');
     }
@@ -95,35 +129,36 @@ async function renderRound(job,plan,dir,browser,source,api={}){
   fs.mkdirSync(dir,{recursive:true});
   if(plan.kind==='marble'){
     const opts=marbleOptions(job,plan.seed,plan.profile,dir);
-    const r=await (api.marble||require('../render-marble-lab').runMarbleLabRender)({...opts,strictQuality:true,browser});
+    const r=await (api.marble||require('../render-marble-lab').runMarbleLabRender)({...opts,strictQuality:true,browser,episode:plan.episode});
     const e=JSON.parse(fs.readFileSync(r.evidencePath,'utf8'));
     if(hashJSON(e.source)!==hashJSON(source)||hashJSON(e.conceptSpec)!==plan.conceptHash||e.eventHash!==plan.eventHash||
       e.browserEventHash!==plan.eventHash||hashJSON(e.events)!==plan.eventHash||hashJSON(e.result)!==plan.resultHash||
       e.traceHash!==plan.traceHash||e.browserTraceHash!==plan.traceHash||hashJSON(e.competitionTrace)!==plan.traceHash||
       e.audioDirection?.style!==plan.audioStyle||e.qualityReport?.profile!==plan.profile||!e.qualityReport?.passed||e.qualityReport.issues.length||
       e.frameTransport?.acceptedCount!==plan.frameCount||!e.frameTransport.finished)throw Error('Marble replay/evidence mismatch');
-    if(hashJSON(storyOptions({game:job.game,experience:job.experience,events:TimelineExporter.remapEventsToVideoTime(r.timeline,e.events),result:e.result,duration:plan.duration,finishTime:plan.finishTime,seed:plan.seed}))!==hashJSON(plan.story))throw Error('Marble story replay mismatch');
+    if(hashJSON(marbleStory(job,e,r.timeline,plan.duration,plan.finishTime,plan.seed))!==hashJSON(plan.story))throw Error('Marble story replay mismatch');
     assertMedia(e.validation,plan.frameCount);
     if(assessMotion(e).status!=='PASS_MOTION_SCREEN')throw Error('Marble creative motion hold');
-    const cover=path.join(dir,e.cover.file);
-    if(sha256(r.mp4Path)!==e.validation.sha256||sha256(cover)!==e.cover.sha256)throw Error('Marble artifact checksum mismatch');
-    return saveRound(dir,plan,{validation:e.validation,proof:{eventHash:e.eventHash,resultHash:hashJSON(e.result),traceHash:e.traceHash,
+    const original=path.join(dir,e.cover.file),cover=path.join(dir,'poster.jpg');
+    if(sha256(r.mp4Path)!==e.validation.sha256||sha256(original)!==e.cover.sha256)throw Error('Marble artifact checksum mismatch');
+    const coverFrameSeconds=await makeCover({browser,video:r.mp4Path,cover,job,plan,marble:{path:original,frameIndex:e.cover.frameIndex}});
+    return saveRound(dir,plan,{coverFrameSeconds,validation:e.validation,proof:{eventHash:e.eventHash,resultHash:hashJSON(e.result),traceHash:e.traceHash,
       conceptHash:hashJSON(e.conceptSpec),audioStyle:e.audioDirection.style}},r.mp4Path,cover,source);
   }
   const video=path.join(dir,'video.mp4'),cover=path.join(dir,'cover.jpg');
   const manifest=GameRegistry.get(job.game),render=manifest.render||{};
   const r=await (api.generic||require('../../core/production/render-manager').renderVideo)({config:plan.config,output:video,clipDurationSeconds:plan.duration,
     fps:FPS,quality:render.jpegQuality||.92,crf:render.crf,preset:render.preset,theme:plan.config.theme,browser,handleSignals:false,
-    musicStyle:STYLE,expectedReplay:{eventHash:plan.eventHash,resultHash:plan.resultHash}});
+    episode:plan.episode,musicStyle:STYLE,expectedReplay:{eventHash:plan.eventHash,resultHash:plan.resultHash}});
   if(hashJSON(r.result.events)!==plan.eventHash||hashJSON(r.result.authoritativeResult)!==plan.resultHash||
     r.telemetry.totalFrames!==plan.frameCount||r.telemetry.frameTransport?.acceptedCount!==plan.frameCount||
     r.telemetry.audioDirection?.style!==plan.audioStyle)throw Error('Generic render proof mismatch');
-  if(hashJSON(storyOptions({game:job.game,events:r.result.events,result:plan.fullResult,duration:plan.duration,finishTime:plan.finishTime,seed:plan.seed}))!==hashJSON(plan.story))throw Error('Generic story replay mismatch');
+  if(hashJSON(storyOptions({game:job.game,config:plan.config,events:r.result.events,result:plan.fullResult,duration:plan.duration,finishTime:plan.finishTime,seed:plan.seed}))!==hashJSON(plan.story))throw Error('Generic story replay mismatch');
   const validation=await MediaValidator.validateVideoFile(video,mediaSpec(plan.frameCount));assertMedia(validation,plan.frameCount);
   if(assessMotion({validation,frameCount:plan.frameCount,fps:FPS,timeline:{finishVideoTime:plan.finishTime}}).status!=='PASS_MOTION_SCREEN')
     throw Error('Gameplay low-motion hold');
-  execFileSync('ffmpeg',['-nostdin','-v','error','-y','-ss','0.35','-i',video,'-frames:v','1','-q:v','2',cover],{timeout:60000});
-  return saveRound(dir,plan,{validation,proof:{eventHash:hashJSON(r.result.events),resultHash:hashJSON(r.result.authoritativeResult),
+  const coverFrameSeconds=await makeCover({browser,video,cover,job,plan});
+  return saveRound(dir,plan,{coverFrameSeconds,validation,proof:{eventHash:hashJSON(r.result.events),resultHash:hashJSON(r.result.authoritativeResult),
     audioStyle:r.telemetry.audioDirection.style}},video,cover,source);
 }
 async function assemble(dir,rounds,frames){

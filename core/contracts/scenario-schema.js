@@ -105,21 +105,16 @@ class ConfigValidator {
     const rawType = config.gameType || config.type || 'multi_race';
     let gameType = rawType;
     if (rawType === 'suika' || rawType === 'fruits_maker' || rawType === 'fruit_merge' || rawType === 'watermelon') gameType = 'suika_game';
-    if (rawType === 'knife' || rawType === 'knifehit' || rawType === 'knife_hit_replica') gameType = 'knife_hit';
     if (rawType === 'mob' || rawType === 'mob_rush' || rawType === 'mob_control' || rawType === 'mob_multiplier_rush') gameType = 'mob_multiplier_rush';
-    const supportedTypes = ['multi_race', 'multi_race_premium', 'mega_plinko', 'sumo_arena', 'brick_breaker', 'marble_run', 'canvas_tetris', 'suika_game', 'knife_hit', 'mob_multiplier_rush'];
+    const supportedTypes = ['multi_race', 'mega_plinko', 'brick_breaker', 'suika_game', 'mob_multiplier_rush'];
     if (!supportedTypes.includes(gameType)) {
       errors.push(`Unsupported gameType "${rawType}". Supported: ${supportedTypes.join(', ')}.`);
     }
 
-    if (gameType === 'multi_race' || gameType === 'multi_race_premium') {   // premium: same race format
+    if (gameType === 'multi_race') {
       this._validateMultiRace(config, errors, warnings);
-    } else if (gameType === 'canvas_tetris') {
-      this._validateTetris(config, errors, warnings);
     } else if (gameType === 'suika_game') {
       this._validateSuika(config, errors, warnings);
-    } else if (gameType === 'knife_hit') {
-      this._validateKnifeHit(config, errors, warnings);
     } else if (gameType === 'mob_multiplier_rush') {
       this._validateMobMultiplierRush(config, errors, warnings);
     }
@@ -220,29 +215,6 @@ class ConfigValidator {
     }
   }
 
-  static _validateTetris(config, errors, warnings) {
-    if (config.targetLines !== undefined) {
-      if (typeof config.targetLines !== 'number' || config.targetLines < 1 || config.targetLines > 100) {
-        errors.push(`Invalid targetLines (${config.targetLines}). Must be an integer between 1 and 100.`);
-      }
-    }
-    if (config.startingLevel !== undefined) {
-      if (typeof config.startingLevel !== 'number' || config.startingLevel < 1 || config.startingLevel > 15) {
-        errors.push(`Invalid startingLevel (${config.startingLevel}). Must be an integer between 1 and 15.`);
-      }
-    }
-    if (config.garbageRows !== undefined) {
-      if (typeof config.garbageRows !== 'number' || config.garbageRows < 0 || config.garbageRows > 12) {
-        errors.push(`Invalid garbageRows (${config.garbageRows}). Must be an integer between 0 and 12.`);
-      }
-    }
-    if (config.pace !== undefined) {
-      if (typeof config.pace !== 'number' || config.pace < 1 || config.pace > 10) {
-        errors.push(`Invalid pace (${config.pace}). Must be an integer between 1 and 10.`);
-      }
-    }
-  }
-
   static _validateSuika(config, errors, warnings) {
     if (config.targetTier !== undefined) {
       const validTiers = ['cherry', 'strawberry', 'grape', 'orange', 'lemon', 'apple', 'pear', 'peach', 'pineapple', 'melon', 'watermelon'];
@@ -274,39 +246,6 @@ class ConfigValidator {
     if (config.pace !== undefined) {
       if (typeof config.pace !== 'number' || config.pace < 1 || config.pace > 10) {
         errors.push(`Invalid pace (${config.pace}). Must be between 1 and 10.`);
-      }
-    }
-  }
-
-  static _validateKnifeHit(config, errors, warnings) {
-    const spec = config.gameSpecific || {};
-
-    const targetKnives = spec.targetKnives ?? config.targetKnives;
-    if (targetKnives !== undefined) {
-      if (typeof targetKnives !== 'number' || targetKnives < 1 || targetKnives > 40) {
-        errors.push(`Invalid targetKnives (${targetKnives}). Must be an integer between 1 and 40.`);
-      }
-    }
-
-    const hazardKnives = spec.hazardKnives ?? config.hazardKnives;
-    if (hazardKnives !== undefined) {
-      if (typeof hazardKnives !== 'number' || hazardKnives < 0 || hazardKnives > 10) {
-        errors.push(`Invalid hazardKnives (${hazardKnives}). Must be between 0 and 10.`);
-      }
-    }
-
-    const spinProfile = spec.spinProfile ?? config.spinProfile;
-    if (spinProfile !== undefined) {
-      const validProfiles = ['constant', 'wave', 'reversal'];
-      if (!validProfiles.includes(spinProfile)) {
-        errors.push(`Invalid spinProfile "${spinProfile}". Supported: ${validProfiles.join(', ')}.`);
-      }
-    }
-
-    const baseSpinSpeed = spec.baseSpinSpeed ?? config.baseSpinSpeed;
-    if (baseSpinSpeed !== undefined) {
-      if (typeof baseSpinSpeed !== 'number' || baseSpinSpeed <= 0 || baseSpinSpeed > 10) {
-        errors.push(`Invalid baseSpinSpeed (${baseSpinSpeed}). Must be between 0.1 and 10.0 rad/s.`);
       }
     }
   }
