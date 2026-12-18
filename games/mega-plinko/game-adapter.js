@@ -116,8 +116,17 @@ class MegaPlinkoGame extends _GameAdapter {
   }
 
   update(dt = 1 / 60) {
+    if (this.finished) return;
     this.simTime += dt;
     this.frameIndex++;
+    if (this.winner) {
+      // The result is immutable during the outro, but the banner can animate.
+      this._advanceOutroEffects(dt);
+      this.displayScore = this.totalScore;
+      this.winnerBannerAlpha = Math.min(1.0, this.winnerBannerAlpha + dt * 2.2);
+      if (this.simTime >= this.durationSeconds - 0.001) this.finished = true;
+      return;
+    }
 
     const gravity = 1150;
     const bounce = 0.72;
@@ -232,27 +241,7 @@ class MegaPlinkoGame extends _GameAdapter {
       }
     }
 
-    // Flash decay
-    if (this.jackpotFlash > 0) {
-      this.jackpotFlash = Math.max(0, this.jackpotFlash - dt * 2.0);
-    }
-
-    // Particles & Floating texts
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      const p = this.particles[i];
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.vy += (p.gravity || 350) * dt;
-      p.life -= dt;
-      if (p.life <= 0) this.particles.splice(i, 1);
-    }
-
-    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
-      const ft = this.floatingTexts[i];
-      ft.y -= ft.speed * dt;
-      ft.life -= dt;
-      if (ft.life <= 0) this.floatingTexts.splice(i, 1);
-    }
+    this._advanceOutroEffects(dt);
 
     // Finish & Winner summary
     if (this.simTime >= this.durationSeconds - 2.5 && !this.winner) {
@@ -260,9 +249,10 @@ class MegaPlinkoGame extends _GameAdapter {
         name: 'TOTAL PAYOUT',
         color: '#ffd700',
         winningScore: Math.round(this.totalScore),
-        jackpots: this.jackpotHits
+        jackpots: this.jackpotHits,
+        finishTime: this.simTime
       };
-      this.events.push({ time: this.simTime, type: 'finish' });
+      this.events.push({ time: this.simTime, type: 'finish', data: { ...this.winner } });
     }
 
     if (this.winner) {
@@ -325,6 +315,25 @@ class MegaPlinkoGame extends _GameAdapter {
     };
   }
 
+  _advanceOutroEffects(dt) {
+    this.jackpotFlash = Math.max(0, this.jackpotFlash - dt * 2);
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += (p.gravity || 350) * dt;
+      p.life -= dt;
+      if (p.life <= 0) this.particles.splice(i, 1);
+    }
+
+    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = this.floatingTexts[i];
+      ft.y -= ft.speed * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) this.floatingTexts.splice(i, 1);
+    }
+  }
+
   isFinished() {
     return !!this.finished;
   }
@@ -342,7 +351,7 @@ class MegaPlinkoGame extends _GameAdapter {
       score: Math.round(this.totalScore),
       winningScore: Math.round(this.totalScore),
       jackpotHits: this.jackpotHits,
-      finishTime: this.simTime,
+      finishTime: this.winner?.finishTime ?? this.simTime,
       isFinished: this.isFinished(),
       stats: {
         totalBalls: this.balls.length,

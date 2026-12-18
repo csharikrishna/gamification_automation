@@ -351,7 +351,7 @@
       // Winner Announcement
       ctx.fillStyle = topFruit.glow;
       ctx.font = '950 48px Inter, system-ui, sans-serif';
-      ctx.fillText(game.targetAchieved ? '🍉 TARGET ACHIEVED! 🍉' : '🏆 MATCH COMPLETE 🏆', 540, cardY + 210);
+      ctx.fillText(game.finishReason === 'TARGET_OBJECTIVE_ACHIEVED' ? '🍉 TARGET ACHIEVED! 🍉' : game.finishReason === 'CONTAINER_OVERFLOW' ? 'CONTAINER OVERFLOW' : 'MATCH COMPLETE', 540, cardY + 210);
 
       ctx.fillStyle = pal.textMain;
       ctx.font = '800 32px Inter, system-ui, sans-serif';

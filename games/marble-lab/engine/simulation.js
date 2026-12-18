@@ -35,6 +35,7 @@
   class MarbleLabSimulation {
     constructor(config = {}) {
       this.config = config || {};
+      config = this.config;
       this.seed = config.seed != null ? config.seed : 1337;
       this.rng = new _PRNG(this.seed);
 
@@ -43,24 +44,36 @@
       const rules = config.rules || {};
 
       this.fps = config.fps || 60;
-      this.durationSeconds = config.durationSeconds || rules.targetDurationSeconds || this.modeDef.defaultDuration || 18;
-      this.maxEntities = rules.maxEntities || config.maxEntities || 240;
+      this.durationSeconds = config.durationSeconds ?? rules.targetDurationSeconds ?? this.modeDef.defaultDuration ?? 18;
+      if (!Number.isFinite(this.durationSeconds) || this.durationSeconds <= 0) throw new RangeError('Invalid simulation duration');
+      this.maxEntities = rules.maxEntities ?? config.maxEntities ?? 240;
+      if (!Number.isInteger(this.maxEntities) || this.maxEntities < 2 || this.maxEntities > 2000) {
+        throw new RangeError('maxEntities must be an integer between 2 and 2000');
+      }
       this.winCondition = rules.winCondition || this.modeDef.winCondition || 'highest_count';
-      this.scoringVersion = rules.scoringVersion === 2 ? 2 : 1;
+      this.scoringVersion = rules.scoringVersion === 2 || (rules.arenaRevision === 4 && rules.scoringVersion == null) ? 2 : 1;
+      if (rules.arenaRevision === 4 && this.scoringVersion !== 2) throw new Error('V4 requires scoringVersion 2');
+      // Explicit legacy scoring retains historical tie behavior only for pre-V4 replays.
+      this.legacyTie = rules.scoringVersion === 1 && (rules.arenaRevision || 2) < 4;
       this.arenaRevision = rules.arenaRevision || 2;
       if (this.arenaRevision === 4 && !Reactive) throw new Error('Reactive tile engine missing');
       this.gravityMode = rules.gravityMode || this.modeDef.gravityMode || 'normal';
       this.comebackThreshold = rules.comebackThreshold != null ? rules.comebackThreshold : (this.modeDef.comebackThreshold || 4);
 
       this.baseGravity = config.gravity != null ? config.gravity : (this.scoringVersion === 2 && this.winCondition === 'last_standing' ? (rules.arenaRevision >= 3 && this.mode === 'last_marble_standing' ? 130 : 560) : 780);
+      if (!Number.isFinite(this.baseGravity)) throw new RangeError('Invalid gravity');
       this.gravityX = 0;
       this.gravityY = this.baseGravity;
       this.chaosGravityX = 0;
       this.chaosGravityY = this.baseGravity;
       this.nextGravityShiftTime = 0.9;
 
-      this.minSubsteps = Math.max(2, config.substeps || 3);
-      this.maxSubsteps = config.maxSubsteps || 10;
+      this.minSubsteps = Math.max(2, config.substeps ?? 3);
+      this.maxSubsteps = config.maxSubsteps ?? 10;
+      if (!Number.isInteger(this.minSubsteps) || !Number.isInteger(this.maxSubsteps) ||
+          this.maxSubsteps < this.minSubsteps || this.maxSubsteps > 32) {
+        throw new RangeError('Invalid physics substep limits');
+      }
       this.substeps = this.minSubsteps;
       this.maxBallRadius = 48;
       this.simTime = 0;
@@ -72,6 +85,7 @@
       this.events = [];
       this.nextEventSeq = 1;
       this.leader = null;
+      this.lastNonTiedLeader = null;
       this.leadChanges = 0;
       this.lastTensionTime = -10;
       this.lastBounceEventFrame = -10;
@@ -135,6 +149,9 @@
 
     step(dt = 1 / 60) {
       if (this.isFinished) return;
+      if (!Number.isFinite(dt) || dt <= 0 || dt > 1 / 30 + 1e-9) {
+        throw new RangeError('Physics step must be positive and at most 1/30 second');
+      }
 
       this.simTime += dt;
       this.frameIndex++;
@@ -344,10 +361,32 @@
     _resolveBarrierCollision(b, bar) { return collisionSolver._resolveBarrierCollision(this, b, bar); }
     _resolveAABBWall(b, minX, maxX, minY, maxY, restitution = 0.82, friction = 0.18) { return collisionSolver._resolveAABBWall(this, b, minX, maxX, minY, maxY, restitution, friction); }
 
-    _checkGate(b, gate) {
+    // For a shared narrowing gate, process crossings by swept time. Exact
+    // simultaneous crossings share the pre-group opening; all credited passes
+    // shrink it for subsequent (later) crossings, independent of pool order.
+    _checkNarrowingGate(gate, balls) {
+      const crossing = [], others = [];
+      for (const b of balls) {
+        if (!b.active || b.eliminated || (gate.teamId && gate.teamId !== b.teamId)) continue;
+        if (b.prevY <= gate.y && b.y > gate.y) {
+          crossing.push({ b, time: (gate.y - b.prevY) / (b.y - b.prevY) });
+        } else others.push(b);
+      }
+      crossing.sort((a, b) => a.time - b.time || a.b.id - b.b.id);
+      for (let i = 0; i < crossing.length;) {
+        const width = gate.width;
+        const time = crossing[i].time;
+        do {
+          this._checkGate(crossing[i++].b, gate, width);
+        } while (i < crossing.length && Math.abs(crossing[i].time - time) <= 1e-9);
+      }
+      for (const b of others) this._checkGate(b, gate);
+    }
+
+    _checkGate(b, gate, openingWidth = gate.width) {
       if (gate.teamId && gate.teamId !== b.teamId) return;
       const halfH = gate.height * 0.5;
-      const halfW = gate.width * 0.5;
+      const halfW = openingWidth * 0.5;
 
       if (gate.kind === 'narrowing') {
         const gateMinY = gate.y - halfH;
@@ -501,8 +540,10 @@
       if (this.arena.safeZone && this.arena.safeZone.active) {
         const sz = this.arena.safeZone;
         const d = DetMath.dist(b.x, b.y, sz.x, sz.y);
+        if (d < sz.radius - b.radius - 2) b._hazardContacts?.delete('safe_zone');
         if (d > sz.radius + b.radius * 0.5) {
-          this._eliminateBall(b, 'safe_zone');
+          this._handleHazardContact(b, 'safe_zone', -(b.x - sz.x) / d, -(b.y - sz.y) / d,
+            d - Math.max(0, sz.radius - b.radius - 1));
           return;
         } else if (d > sz.radius - 14 && this.frameIndex % 20 === 0) {
           this.emitEvent('near_miss', {
@@ -520,27 +561,56 @@
         const h = this.hazards[i];
         if (!h.active) continue;
         if (h.kind === 'spike_wall') {
+          if (Math.abs(b.x-h.x) > h.width*.5+b.radius+2 ||
+              Math.abs(b.y-h.y) > h.height*.5+b.radius+2) b._hazardContacts?.delete(h.id);
           if (DetMath.abs(b.x - h.x) < h.width * 0.5 + b.radius &&
               DetMath.abs(b.y - h.y) < h.height * 0.5 + b.radius) {
-            this._eliminateBall(b, h.id);
+            const dx = b.x - h.x, dy = b.y - h.y;
+            const ox = h.width * .5 + b.radius - Math.abs(dx);
+            const oy = h.height * .5 + b.radius - Math.abs(dy);
+            this._handleHazardContact(b, h.id, ox <= oy ? (Math.sign(dx) || 1) : 0,
+              ox <= oy ? 0 : (Math.sign(dy) || 1), Math.min(ox, oy) + 1);
             return;
           }
         } else if (h.kind === 'sweeper') {
           const d = DetMath.dist(b.x, b.y, h.x, h.y);
+          if (d > h.radius + b.radius + 2) b._hazardContacts?.delete(h.id);
           if (d < h.radius + b.radius) {
-            this._eliminateBall(b, h.id);
+            const nx = d > 1e-8 ? (b.x - h.x) / d : 1;
+            const ny = d > 1e-8 ? (b.y - h.y) / d : 0;
+            this._handleHazardContact(b, h.id, nx, ny, h.radius + b.radius - d + 1);
             return;
           }
         }
       }
     }
 
-    _eliminateBall(b, reason) {
+    _handleHazardContact(b, reason, nx, ny, separation) {
+      // A shield absorbs one hazard impact, not one hit per solver substep.
+      // Resolve the contact along its normal so a lateral safe-ring impact
+      // returns the marble inward rather than repeatedly stripping shields.
+      if (b._hazardContacts?.has(reason) || b._hazardFrames?.get(reason) === this.frameIndex) {
+        b.x += nx * separation; b.y += ny * separation;
+        return;
+      }
+      if (b.shield <= 0) { this._eliminateBall(b, reason); return; }
+      (b._hazardContacts ??= new Set()).add(reason);
+      (b._hazardFrames ??= new Map()).set(reason, this.frameIndex);
+      this._eliminateBall(b, reason, false);
+      b.x += nx * separation; b.y += ny * separation;
+      const normalSpeed = b.vx * nx + b.vy * ny;
+      if (normalSpeed < 180) {
+        b.vx += (180 - normalSpeed) * nx;
+        b.vy += (180 - normalSpeed) * ny;
+      }
+    }
+
+    _eliminateBall(b, reason, legacyBounce = true) {
       if (b.eliminated) return;
       if (b.shield > 0) {
         b.shield--;
         b.shieldCooldown = 2.5;
-        b.vy = -DetMath.abs(b.vy) - 180;
+        if (legacyBounce) b.vy = -DetMath.abs(b.vy) - 180;
         const team = this._teamMap.get(b.teamId);
         if (team) team.shieldBlocks++;
         this.emitEvent('shield_block', {
@@ -593,6 +663,16 @@
 
     _minClearanceAt(x, y, radius) {
       let minClearance = Infinity;
+      const zone = this.arena.safeZone;
+      if (zone?.active) minClearance = Math.min(minClearance, zone.radius - radius - 2 - Math.hypot(x-zone.x,y-zone.y));
+      for (const h of this.hazards) {
+        if (!h.active) continue;
+        if (h.kind === 'sweeper') minClearance = Math.min(minClearance, Math.hypot(x-h.x,y-h.y) - h.radius - radius - 2);
+        else if (h.kind === 'spike_wall') {
+          const dx = Math.max(0, Math.abs(x-h.x)-h.width/2), dy = Math.max(0, Math.abs(y-h.y)-h.height/2);
+          minClearance = Math.min(minClearance, Math.hypot(dx,dy)-radius-2);
+        }
+      }
       const balls = this.pool.active;
       for (let i = 0; i < balls.length; i++) {
         const other = balls[i];
@@ -649,10 +729,7 @@
       const baseX = DetMath.clamp(x, bounds.minX, bounds.maxX);
       const baseY = DetMath.clamp(y, bounds.minY, bounds.maxY);
 
-      let bestX = baseX;
-      let bestY = baseY;
-      let bestClearance = this._minClearanceAt(baseX, baseY, radius);
-      if (bestClearance >= 0) {
+      if (this._minClearanceAt(baseX, baseY, radius) >= 0) {
         return { x: baseX, y: baseY };
       }
 
@@ -668,14 +745,9 @@
           if (clearance >= 0) {
             return { x: cx, y: cy };
           }
-          if (clearance > bestClearance) {
-            bestClearance = clearance;
-            bestX = cx;
-            bestY = cy;
-          }
         }
       }
-      return { x: bestX, y: bestY };
+      return null;
     }
 
     _spawnBallFromTeam(team, x, y, radius, speedScale = 1.0) {
@@ -686,10 +758,12 @@
       if (this.pool.active.length >= this.maxEntities) return null;
 
       const r = radius || team.radius;
-      if (r > this.maxBallRadius) this.maxBallRadius = r;
+      if (!Number.isFinite(r) || r < 6 || r > 48) return null;
       const arena = this.arena;
       const lane = arena.splitLanes ? team.lane : 'center';
       const pos = this._findCollisionFreeSpawnPos(x, y, r, lane);
+      if (!pos) return null;
+      if (r > this.maxBallRadius) this.maxBallRadius = r;
       const sx = pos.x;
       const sy = pos.y;
 
@@ -759,16 +833,11 @@
       const m0 = this._getTeamMetric(t0);
       const m1 = this._getTeamMetric(t1);
 
-      let currentLeader = this.leader;
-      if (m0 > m1) currentLeader = t0.id;
-      else if (m1 > m0) currentLeader = t1.id;
-
-      if (this.scoringVersion === 2 && m0 === m1) currentLeader = null;
-      if (currentLeader && currentLeader !== this.leader) {
-        if (this.leader !== null) {
-          this.leadChanges++;
-        }
-        this.leader = currentLeader;
+      const currentLeader = m0 > m1 ? t0.id : m1 > m0 ? t1.id : null;
+      this.leader = currentLeader;
+      if (currentLeader && currentLeader !== this.lastNonTiedLeader) {
+        if (this.lastNonTiedLeader !== null) this.leadChanges++;
+        this.lastNonTiedLeader = currentLeader;
         const lt = this._teamMap.get(currentLeader);
         this.emitEvent('lead', {
           teamId: currentLeader,
@@ -836,7 +905,7 @@
         if (t0 && t1) {
           const m0 = this._getTeamMetric(t0);
           const m1 = this._getTeamMetric(t1);
-          if (this.scoringVersion === 2 && m0 === m1) {
+          if (!this.legacyTie && m0 === m1) {
             // A tied race is a draw, not an arbitrary left-side victory.
           } else if (m0 >= m1) {
             winnerTeam = t0;

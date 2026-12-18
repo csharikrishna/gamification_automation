@@ -141,3 +141,5 @@ Production render/qualification defaults to arena revision 4. See [V4 mechanical
 ### Marble Lab refinement workflow
 
 Use `npm run qualify:marble-lab -- --mode comeback_machine --seed 5024 --count 15 --profile QUICK`, then `npm run render:marble-lab -- --mode comeback_machine --seed 5024 --profile QUICK --strict-quality` with a qualified seed. `npm run audit:components -- output/component-audit.json` inventories static component references without deleting code. See [V6 refinement audit](docs/evolution/MARBLE_LAB_V6_REFINEMENT.md).
+
+For logic regression coverage and simulation result contracts, see [Game logic audit closure](docs/operations/GAME_LOGIC_AUDIT_CLOSURE.md).

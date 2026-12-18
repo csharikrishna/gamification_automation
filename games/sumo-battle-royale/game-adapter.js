@@ -94,8 +94,16 @@ class SumoArenaGame extends _GameAdapter {
   }
 
   update(dt = 1 / 60) {
+    if (this.finished) return;
     this.simTime += dt;
     this.frameIndex++;
+    if (this.winner) {
+      // The result is immutable during the outro, but the banner can animate.
+      this._advanceOutroEffects(dt);
+      this.winnerBannerAlpha = Math.min(1.0, this.winnerBannerAlpha + dt * 2.2);
+      if (this.simTime >= this.durationSeconds - 0.001) this.finished = true;
+      return;
+    }
 
     // Shrink arena
     if (this.arenaRadius > this.minArenaRadius) {
@@ -187,46 +195,42 @@ class SumoArenaGame extends _GameAdapter {
       }
     }
 
-    // Update Particles
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      const p = this.particles[i];
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.vy += (p.gravity || 300) * dt;
-      p.life -= dt;
-      if (p.life <= 0) this.particles.splice(i, 1);
-    }
+    this._advanceOutroEffects(dt);
 
     // Winner resolution
     if (this.aliveCount <= 1 && !this.winner) {
-      const survivor = this.marbles.find(m => m.alive) || alive[0] || this.marbles[0];
+      const survivor = this.marbles.find(m => m.alive);
       this.winner = {
-        name: survivor.name,
-        color: survivor.color,
-        flag: survivor.flag,
-        kills: survivor.kills,
-        winningScore: 1,
+        name: survivor?.name ?? 'DRAW',
+        color: survivor?.color ?? '#ffffff',
+        flag: survivor?.flag ?? '',
+        kills: survivor?.kills ?? 0,
+        winningScore: survivor ? 1 : 0,
+        isDraw: !survivor,
         finishTime: this.simTime
       };
-      this.events.push({ time: this.simTime, type: 'finish', winner: survivor.name });
+      this.events.push({ time: this.simTime, type: 'finish', winner: survivor?.name ?? null, data: { ...this.winner } });
     } else if (this.simTime >= this.durationSeconds - 0.001 && !this.winner) {
       // Timeout resolution: closest to center wins
-      alive.sort((a, b) => {
+      const survivors = this.marbles.filter(m => m.alive).sort((a, b) => {
         const distA = Math.hypot(a.x - this.centerX, a.y - this.centerY);
         const distB = Math.hypot(b.x - this.centerX, b.y - this.centerY);
-        return distA - distB;
+        return distA - distB || a.id - b.id;
       });
-      const top = alive[0] || this.marbles[0];
+      const top = survivors[0];
+      const tied = survivors.length > 1 && Math.abs(Math.hypot(top.x-this.centerX,top.y-this.centerY) -
+        Math.hypot(survivors[1].x-this.centerX,survivors[1].y-this.centerY)) <= 1e-9;
       this.winner = {
-        name: top.name,
-        color: top.color,
-        flag: top.flag,
-        kills: top.kills,
-        winningScore: 1,
+        name: tied ? 'DRAW' : top.name,
+        color: tied ? '#ffffff' : top.color,
+        flag: tied ? '' : top.flag,
+        kills: tied ? 0 : top.kills,
+        winningScore: tied ? 0 : 1,
+        isDraw: tied,
         finishTime: this.simTime,
         isTimeout: true
       };
-      this.events.push({ time: this.simTime, type: 'finish', winner: top.name });
+      this.events.push({ time: this.simTime, type: 'finish', winner: tied ? null : top.name, data: { ...this.winner } });
     }
 
     if (this.winner) {
@@ -235,6 +239,17 @@ class SumoArenaGame extends _GameAdapter {
 
     if (this.simTime >= this.durationSeconds - 0.001) {
       this.finished = true;
+    }
+  }
+
+  _advanceOutroEffects(dt) {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += (p.gravity || 300) * dt;
+      p.life -= dt;
+      if (p.life <= 0) this.particles.splice(i, 1);
     }
   }
 
@@ -286,13 +301,14 @@ class SumoArenaGame extends _GameAdapter {
     return {
       gameType: 'sumo_arena',
       title: this.title,
-      winner: this.winner ? this.winner.name : (this.marbles.find(m => m.alive)?.name || 'UNKNOWN'),
+      winner: this.winner?.isDraw ? null : this.winner?.name ?? null,
       winnerColor: this.winner ? this.winner.color : '#ffd700',
       score: this.aliveCount,
-      winningScore: 1,
+      winningScore: this.winner?.winningScore ?? 0,
+      isDraw: this.winner?.isDraw === true,
       aliveCount: this.aliveCount,
       totalCompetitors: this.totalInitial,
-      finishTime: this.simTime,
+      finishTime: this.winner?.finishTime ?? this.simTime,
       isFinished: this.isFinished(),
       stats: {
         totalKnockouts: this.totalInitial - this.aliveCount,
@@ -461,7 +477,7 @@ class SumoArenaGame extends _GameAdapter {
       ctx.textAlign = 'center';
       ctx.font = '900 48px "Inter", sans-serif';
       ctx.fillStyle = '#ffd700';
-      ctx.fillText('👑 SOLE SURVIVOR! 👑', w / 2, cardY + 95);
+      ctx.fillText(this.winner.isDraw ? 'DRAW' : this.winner.isTimeout ? 'TIME LIMIT WINNER' : '👑 SOLE SURVIVOR! 👑', w / 2, cardY + 95);
 
       ctx.font = '950 64px "Inter", sans-serif';
       ctx.fillStyle = this.winner.color;
@@ -472,7 +488,8 @@ class SumoArenaGame extends _GameAdapter {
       ctx.shadowBlur = 0;
       ctx.font = '800 32px "Inter", sans-serif';
       ctx.fillStyle = '#ffffff';
-      ctx.fillText(`OUTLASTED ALL 31 COMPETITORS!`, w / 2, cardY + 285);
+      ctx.fillText(this.winner.isDraw ? (this.aliveCount === 0 ? 'NO MARBLES SURVIVED' : 'TIED AT TIME LIMIT') :
+        this.winner.isTimeout ? 'CLOSEST TO CENTER AT TIME LIMIT' : `OUTLASTED ${this.totalInitial-1} COMPETITORS!`, w / 2, cardY + 285);
 
       ctx.font = '700 24px "Inter", sans-serif';
       ctx.fillStyle = 'rgba(255,255,255,0.7)';

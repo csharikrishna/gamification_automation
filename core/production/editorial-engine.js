@@ -190,7 +190,7 @@
       let segments = this._buildSegments(totalSimSeconds, beats, deadZones, climaxWindow, opts, protectedWindows);
 
       if (opts.fitTargetDuration && requestedTargetOutput > 0) {
-        segments = this._scaleSegmentsToTarget(segments, requestedTargetOutput);
+        segments = this._scaleSegmentsToTarget(segments, requestedTargetOutput, protectedWindows);
       }
 
       const actualOutputSeconds = roundTime(computeVideoTimeFromSegments(segments, totalSimSeconds));
@@ -423,7 +423,23 @@
       return merged;
     }
 
-    _scaleSegmentsToTarget(segments, targetOutputSeconds) {
+    _scaleSegmentsToTarget(segments, targetOutputSeconds, protectedWindows = []) {
+      if (protectedWindows.length) {
+        // Split at window edges even if the segment builder merged identical
+        // adjacent rates. Fit only the unprotected portion of the timeline.
+        const split = segments.flatMap(s => {
+          const cuts = [...new Set([s.simStart, s.simEnd, ...protectedWindows.flatMap(w => [w.start,w.end])
+            .filter(t => t > s.simStart && t < s.simEnd)])].sort((a,b) => a-b);
+          return cuts.slice(1).map((end,i) => ({ ...s, simStart: cuts[i], simEnd: end }));
+        });
+        const fixed = s => protectedWindows.some(w => s.simStart < w.end - TIME_EPSILON && s.simEnd > w.start + TIME_EPSILON);
+        const duration = s => (s.simEnd-s.simStart)/s.playbackRate;
+        const fixedTime = split.filter(fixed).reduce((n,s) => n+duration(s),0);
+        const flexibleTime = split.filter(s=>!fixed(s)).reduce((n,s)=>n+duration(s),0);
+        if (targetOutputSeconds <= fixedTime || flexibleTime <= 0) return segments;
+        const factor = clamp(flexibleTime / (targetOutputSeconds-fixedTime), .5, 2.2);
+        return split.map(s => fixed(s) ? s : { ...s, playbackRate: roundTime(clamp(s.playbackRate*factor,.35,4)) });
+      }
       const currentTotal = segments.reduce((acc, s) => acc + (s.simEnd - s.simStart) / s.playbackRate, 0);
       if (currentTotal <= 0) return segments;
       const factor = clamp(currentTotal / targetOutputSeconds, 0.5, 2.2);

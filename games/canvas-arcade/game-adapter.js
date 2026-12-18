@@ -104,6 +104,7 @@
       super.initialize(config, seed);
       this.seed = seed ?? config.seed ?? 42;
       this.rng = createRng(this.seed);
+      this.fxRng = createRng((this.seed ^ 0x9e3779b9) >>> 0);
 
       this.title = config.title || '⚡ TETRIS SPEED SPRINT · AUTONOMOUS CHALLENGE ⚡';
       this.subtitle = config.subtitle || 'Can the Pierre Dellacherie autopilot clear target lines before time runs out?';
@@ -166,7 +167,7 @@
       if (this.finished) {
         this.simTime += deltaTime;
         this.frameIndex++;
-        this._updateParticles();
+        this._updateParticles(deltaTime);
         return;
       }
 
@@ -216,9 +217,10 @@
             this._logAudioEvent('gate_fanfare', 740, 0.3, 0.8);
           } else if (evt === 'over') {
             this.finished = true;
-            this.finishReason = 'TOPPED_OUT';
+            this.finishReason = this.state.lines >= this.targetLines || this.targetAchieved
+              ? 'TARGET_LINES_REACHED' : 'TOPPED_OUT';
             this.finishTime = this.simTime;
-            this._logAudioEvent('timeout_draw', 130, 0.5, 0.9);
+            if (this.finishReason === 'TOPPED_OUT') this._logAudioEvent('timeout_draw', 130, 0.5, 0.9);
           }
         }
       }
@@ -243,7 +245,7 @@
       // Trim action feed
       if (this.actionFeed.length > 5) this.actionFeed.pop();
 
-      this._updateParticles();
+      this._updateParticles(deltaTime);
     }
 
     _logAudioEvent(type, freq, duration, volume = 0.5) {
@@ -265,25 +267,24 @@
       for (const r of rows) {
         const py = 380 + (r - HIDDEN_ROWS) * 54 + 27;
         for (let i = 0; i < count; i++) {
-          const px = 150 + Math.random() * 540;
-          const angle = Math.random() * Math.PI * 2;
-          const speed = (isTetris ? 220 : 140) * (0.4 + Math.random() * 0.8);
+          const px = 150 + this.fxRng.next() * 540;
+          const angle = this.fxRng.next() * Math.PI * 2;
+          const speed = (isTetris ? 220 : 140) * (0.4 + this.fxRng.next() * 0.8);
           this.particles.push({
             x: px,
             y: py,
             vx: Math.cos(angle) * speed,
             vy: Math.sin(angle) * speed - 40,
-            color: colors[Math.floor(Math.random() * colors.length)],
-            radius: 2 + Math.random() * 4,
+            color: colors[Math.floor(this.fxRng.next() * colors.length)],
+            radius: 2 + this.fxRng.next() * 4,
             alpha: 1.0,
-            life: 0.6 + Math.random() * 0.5
+            life: 0.6 + this.fxRng.next() * 0.5
           });
         }
       }
     }
 
-    _updateParticles() {
-      const dt = 1 / 60;
+    _updateParticles(dt = 1 / 60) {
       for (let i = this.particles.length - 1; i >= 0; i--) {
         const p = this.particles[i];
         p.x += p.vx * dt;
@@ -853,7 +854,7 @@
       ctx.restore();
 
       // Card Header
-      const isVictory = this.finishReason === 'TARGET_LINES_REACHED' || this.targetAchieved;
+      const isVictory = this.finishReason === 'TARGET_LINES_REACHED';
       ctx.fillStyle = isVictory ? pal.accentGold : pal.accentMagenta;
       ctx.font = '950 42px Inter, system-ui, sans-serif';
       ctx.textAlign = 'center';
@@ -865,7 +866,7 @@
       ctx.font = '900 24px Inter, system-ui, sans-serif';
       const reasonText = isVictory
         ? `METHODICAL AI CLEARED TARGET WITH ${this.state.lines} LINES!`
-        : `CLEARED ${this.state.lines} / ${this.targetLines} LINES BEFORE TIMEOUT`;
+        : `CLEARED ${this.state.lines} / ${this.targetLines} LINES BEFORE ${this.finishReason === 'TOPPED_OUT' ? 'LOCKOUT' : 'TIMEOUT'}`;
       ctx.fillText(reasonText, 540, my + 130);
 
       // Comparable Final Stats Grid

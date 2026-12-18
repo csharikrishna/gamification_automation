@@ -264,7 +264,7 @@
       this._updateParticles(dt);
 
       // 5. Danger Line Overflow & Milestone Victory Checks
-      this._checkMilestones(matchClimaxTime);
+      this._checkMilestones(matchClimaxTime, dt);
     }
 
     _updateDropper(dt) {
@@ -513,7 +513,7 @@
       }
     }
 
-    _checkMilestones(matchClimaxTime) {
+    _checkMilestones(matchClimaxTime, dt = 1/60) {
       // Check Target Achievement
       const targetMet = this.highestTier >= this.targetTier || this.score >= this.targetScore;
       if (!this.targetAchieved && targetMet) {
@@ -525,12 +525,12 @@
       // Check Danger Line Overflow
       for (const f of this.fruits) {
         if (f.y - f.radius < this.dangerLineY && Math.abs(f.vy) < 25) {
-          f.dangerTimer += 1 / 60;
+          f.dangerTimer += dt;
           if (f.dangerTimer > 2.8) {
             this.finished = true;
             this.finishTime = this.simTime;
-            this.finishReason = 'CONTAINER_OVERFLOW';
-            this._logAudioEvent('timeout_draw', 140, 0.5, 0.9);
+            this.finishReason = this.targetAchieved ? 'TARGET_OBJECTIVE_ACHIEVED' : 'CONTAINER_OVERFLOW';
+            if (this.finishReason === 'CONTAINER_OVERFLOW') this._logAudioEvent('timeout_draw', 140, 0.5, 0.9);
             return;
           }
         } else {

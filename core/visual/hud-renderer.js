@@ -327,9 +327,11 @@
       } else if (state.winCondition === 'barrier_damage') {
         reason = `${winner.label} dealt ${winScore} dmg vs ${loseScore}`;
       } else if (state.winCondition === 'first_to_finish') {
-        reason = `${winner.label} finished with ${winScore} vs ${loseScore} completed runs`;
+        reason = state.arenaRevision === 4 ? `${winner.label} finished with ${winScore} vs ${loseScore} completed runs`
+          : `${winner.label} led ${winScore} to ${loseScore} points`;
       } else if (state.winCondition === 'last_standing') {
-        reason = `${winner.label} survived with ${winScore} left`;
+        reason = state.scoringVersion === 2 ? `${winner.label} survived with ${winScore} left`
+          : `${winner.label} led ${winScore} to ${loseScore} points`;
       } else {
         reason = `${winner.label} led ${winScore} to ${loseScore}`;
       }
@@ -351,8 +353,9 @@
       const isFinish = state.winCondition === 'first_to_finish';
       const laps = state.winCondition === 'most_laps';
       const damage = state.winCondition === 'barrier_damage';
-      const scoreLabel = isSurvival ? 'ALIVE' : laps ? 'LAPS' : damage ? 'DAMAGE' : isFinish ? 'FINISHED' : 'POINTS';
-      const value = team => isSurvival ? team.activeCount : isFinish ? team.finishedCount : team.metric;
+      const weighted = (isSurvival && state.scoringVersion !== 2) || (isFinish && state.arenaRevision !== 4);
+      const scoreLabel = weighted ? 'POINTS' : isSurvival ? 'ALIVE' : laps ? 'LAPS' : damage ? 'DAMAGE' : isFinish ? 'FINISHED' : 'POINTS';
+      const value = team => team.metric;
       const formatValue = v => damage && !Number.isInteger(v) ? Number(v).toFixed(1) : String(v);
       const modeTitles = {
         multiplication_vs_speed: 'MULTIPLY vs SPEED',
@@ -430,13 +433,13 @@
       // State the actual rule rather than displaying a vague slogan or a
       // misleading count. The HUD does not cover the starting position.
       const remaining = Math.max(0, state.durationSeconds - state.simTime);
-      let rule = isSurvival ? (state.scoringVersion === 2 ? 'MOST SURVIVORS WIN' : 'LAST TEAM ALIVE')
+      let rule = isSurvival ? (state.scoringVersion === 2 ? 'MOST SURVIVORS WIN' : '100 / SURVIVOR + POINTS')
         : laps ? 'MOST COMPLETED LAPS WINS'
         : damage ? 'MOST BARRIER DAMAGE WINS'
-        : isFinish ? 'FIRST TO ' + state.finishTarget + ' FINISHERS'
+        : isFinish ? 'FIRST TO ' + state.finishTarget + ' FINISHERS · WEIGHTED POINTS'
         : state.winCondition === 'score_threshold' ? '1 / BALL  •  15 / BARRIER'
         : '1 / BALL  •  10 / FINISH';
-      if (state.mode === 'impossible_gate' && isFinish) rule = 'FIRST TO ' + state.finishTarget + ' FINISHERS';
+      if (state.mode === 'impossible_gate' && isFinish && !weighted) rule = 'FIRST TO ' + state.finishTarget + ' FINISHERS';
       const counts = teams.map(team => team.initialCount).join(' vs ');
       const clock = remaining.toFixed(1) + 's LEFT';
       const status = done ? 'FINAL RESULT' : videoTime < 2.2 ? 'START: ' + counts + '  •  ' + clock :

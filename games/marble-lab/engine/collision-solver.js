@@ -57,7 +57,9 @@
         b.spin *= spinDamp;
 
         // Clamp max speed for stability
-        const maxSpd = 1350 * b.speedMultiplier;
+        // A bounded travel distance also protects against impulses and
+        // custom configurations that exceed the adaptive substep budget.
+        const maxSpd = Math.min(1350 * b.speedMultiplier, (2 * b.radius) / dt);
         const spdSq = b.vx * b.vx + b.vy * b.vy;
         if (spdSq > maxSpd * maxSpd) {
           const inv = maxSpd / Math.sqrt(spdSq);
@@ -154,12 +156,20 @@
         }
       }
 
-      // 4. Gates
-      for (let i = 0; i < balls.length; i++) {
-        const b = balls[i];
-        if (!b.active || b.eliminated) continue;
-        for (let g = 0; g < sim.gates.length; g++) {
-          sim._checkGate(b, sim.gates[g]);
+      // 4. Gates. Shared narrowing gates need chronological arbitration;
+      // preserve the original per-ball order for ordinary independent gates.
+      if (sim.gates.some(g => g.kind === 'narrowing')) {
+        for (const gate of sim.gates) {
+          if (gate.kind === 'narrowing') sim._checkNarrowingGate(gate, balls);
+          else for (const b of balls) {
+            if (b.active && !b.eliminated) sim._checkGate(b, gate);
+          }
+        }
+      } else {
+        for (let i = 0; i < balls.length; i++) {
+          const b = balls[i];
+          if (!b.active || b.eliminated) continue;
+          for (const gate of sim.gates) sim._checkGate(b, gate);
         }
       }
 
@@ -364,11 +374,11 @@
 
       // Split on hit (attacker ability: still triggers on shielded impacts, with spawn grace)
       if (attacker.abilities.includes('split_on_hit') && attacker.multiplyCooldown <= 0 && (sim.simTime - attacker.spawnTime) > 0.4) {
-        attacker.multiplyCooldown = 1.4;
         if (attacker.radius >= 11) {
           const offset = attacker.radius * 1.15;
           const child = sim._spawnBallFromTeam(teamA, attacker.x + offset, attacker.y - 8, DetMath.max(10, attacker.radius * 0.85), 1.0);
           if (child) {
+            attacker.multiplyCooldown = 1.4;
             child.vx = -attacker.vx * 0.85;
             child.vy = attacker.vy;
             child.spin = -attacker.spin * 0.8;
@@ -508,10 +518,10 @@
 
         // Multiply on hit (multiplication_vs_speed)
         if (b.abilities.includes('multiply_on_hit') && b.multiplyCooldown <= 0 && b.hitCount % 3 === 0) {
-          b.multiplyCooldown = 1.6;
           const team = sim._teamMap.get(b.teamId);
           const child = sim._spawnBallFromTeam(team, b.x + nx * (b.radius + 6), b.y + ny * (b.radius + 6), b.radius, 1.0);
           if (child) {
+            b.multiplyCooldown = 1.6;
             child.vx = -b.vx * 0.9;
             child.vy = b.vy * 0.95;
             child.spin = -b.spin * 0.85;
@@ -604,6 +614,32 @@
 
   function _resolveAABBOverlap(sim, b, minX, maxX, minY, maxY) {
       if (minX > maxX || minY > maxY) return null;
+      // A fast marble can end beyond the mid-plane of a thin wall.
+      // Resolve a swept face entry on the approach side, not the nearest
+      // (exit) face. Ordinary overlap handling remains unchanged.
+      const dxTravel = b.x - b.prevX, dyTravel = b.y - b.prevY;
+      const midX = (minX + maxX) * .5, midY = (minY + maxY) * .5;
+      let hitT = Infinity, hitNX = 0, hitNY = 0;
+      if (b.prevY <= minY-b.radius && b.y >= midY && dyTravel > 0 && b.vy > 0) {
+        const t = (minY-b.radius-b.prevY)/dyTravel, cross = b.prevX+dxTravel*t;
+        if (cross >= minX && cross <= maxX) { hitT=t; hitNY=-1; }
+      } else if (b.prevY >= maxY+b.radius && b.y <= midY && dyTravel < 0 && b.vy < 0) {
+        const t = (maxY+b.radius-b.prevY)/dyTravel, cross = b.prevX+dxTravel*t;
+        if (cross >= minX && cross <= maxX) { hitT=t; hitNY=1; }
+      }
+      if (b.prevX <= minX-b.radius && b.x >= midX && dxTravel > 0 && b.vx > 0) {
+        const t = (minX-b.radius-b.prevX)/dxTravel, cross = b.prevY+dyTravel*t;
+        if (t < hitT && cross >= minY && cross <= maxY) { hitT=t; hitNX=-1; hitNY=0; }
+      } else if (b.prevX >= maxX+b.radius && b.x <= midX && dxTravel < 0 && b.vx < 0) {
+        const t = (maxX+b.radius-b.prevX)/dxTravel, cross = b.prevY+dyTravel*t;
+        if (t < hitT && cross >= minY && cross <= maxY) { hitT=t; hitNX=1; hitNY=0; }
+      }
+      if (hitT <= 1) {
+        b.x = b.prevX+dxTravel*hitT;
+        b.y = b.prevY+dyTravel*hitT;
+        sim._clampBallToArena(b);
+        return { nx: hitNX, ny: hitNY };
+      }
       const closestX = DetMath.clamp(b.x, minX, maxX);
       const closestY = DetMath.clamp(b.y, minY, maxY);
       const dx = b.x - closestX;
