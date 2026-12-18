@@ -1,6 +1,7 @@
 # `test/` — Automated Regression, Physics, Audio, & Qualification Suites
 
 ## Marble Lab V3 & V4 Suites
+- `game_logic_native.test.js` — native Chrome production-shell parity (9 workloads at 30/60 FPS), actual Canvas frame smoke and adverse gate/shield fixtures (included in `npm run qualify`).
 - `game_logic_audit.test.js` — adversarial logic regressions for shared gate arbitration, shield contacts, spawn bounds, finish evidence, cross-game results and protected editorial windows (included in `npm run test:marble-lab`).
 - `marble_lab_v4_physics.test.js` — V4 reactive machines (springs, motors, clone presses, brittle tiles), momentum/energy conservation, narrowing jaws, comeback unlocking, trace auditing, and all 8 modes (`npm run test:marble-lab-v4`)
 - `marble_lab_v4_presentation.test.js` — V4 module load order, mechanical art, sensors, fragments, gears/jaws, mobile `360x640` layout, HUD outcome truth, and victory cue timing (`npm run test:marble-lab-v4`)
