@@ -118,9 +118,9 @@ All 8 modes are registered in [manifest.js](../../games/marble-lab/manifest.js) 
 - `most_laps`: `team.finishedCount`
 - `barrier_damage`: `Math.round(team.score * 10) / 10`
 - `last_standing`: `team.activeCount` (when `scoringVersion === 2`) or `team.activeCount * 100 + team.score` (v1)
-- `first_to_finish`: `team.finishedCount * 100 + team.score`
+- `first_to_finish`: `team.finishedCount` in V4; legacy weighted count in V2/V3. Outcomes resolve at the completed simulation tick.
 - `score_threshold` / `highest_count`: `team.score + team.activeCount`
-- **Ties**: When `scoringVersion === 2` and `m0 === m1`, `winnerTeam` is `null` and `result.isDraw === true`.
+- **Ties**: Equal metrics resolve as a draw, except explicitly selected pre-V4 `scoringVersion: 1` historical tie rules. Tied live leader is null. V4 requires scoring version 2.
 
 ---
 
@@ -134,7 +134,7 @@ All 8 modes are registered in [manifest.js](../../games/marble-lab/manifest.js) 
 ### Preflight Quality Gate (`games/marble-lab/production/quality.js`)
 `evaluateQuality()` checks every simulated candidate against format and pacing thresholds:
 - **Duration bounds**: `QUICK` (`8–22s`), `STANDARD` (`12–42s`), `EXTENDED` (`20–75s`) → `TOO_SHORT` / `TOO_LONG` / `INVALID_DURATION`
-- **Resolution & Matchup**: `NO_RESOLUTION` (missing `finish` event or `!result.isFinished`), `NO_MATCHUP` (`< 2` competitors)
+- **Resolution & Matchup**: `NO_RESOLUTION` (missing `finish` event or `!result.isFinished`), `NO_MATCHUP` (not exactly 2 competitors); V4 also validates the unique terminal event, result, and final competition trace
 - **Pacing**: `LATE_FIRST_PAYOFF` (no payoff event within first `3s` of videoTime), `LONG_INACTIVITY` (`> 4s` gap between meaningful events)
 - **Outro**: `LONG_OUTRO` (`> 1.35s` after finish), `UNREADABLE_RESULT` (`< 0.35s` after finish, severity `error`)
 - **Competitiveness**: `ONE_SIDED` (`marginRatio > 0.85` on non-`last_standing` modes)

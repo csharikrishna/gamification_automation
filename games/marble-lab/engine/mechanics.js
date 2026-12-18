@@ -248,6 +248,8 @@
       b.spawnTime = props.spawnTime || 0;
       b._queried = false;
       b._lastGateId = null;
+      b._hazardContacts = null;
+      b._hazardFrames = null;
       this.active.push(b);
       return b;
     }
@@ -383,7 +385,8 @@
   };
 
   function resolveModeDefinition(mode) {
-    return MODE_DEFINITIONS[mode] || MODE_DEFINITIONS.multiplication_vs_speed;
+    if (!Object.prototype.hasOwnProperty.call(MODE_DEFINITIONS, mode)) throw new Error('Unknown Marble Lab mode: ' + mode);
+    return MODE_DEFINITIONS[mode];
   }
 
   function buildScenario(config, pool, rng) {
@@ -431,9 +434,11 @@
       };
     }
 
-    const rawCompetitors = Array.isArray(config.competitors) && config.competitors.length >= 2
-      ? config.competitors
-      : def.competitors;
+    if (config.competitors != null && (!Array.isArray(config.competitors) || config.competitors.length !== 2)) {
+      throw new Error('Marble Lab requires exactly two competitors');
+    }
+    const rawCompetitors = config.competitors ?? def.competitors;
+    if (rawCompetitors.some(c => !c || typeof c !== 'object' || Array.isArray(c))) throw new Error('Invalid competitor');
 
     const teams = rawCompetitors.map((c, idx) => {
       const fallback = def.competitors[idx] || def.competitors[0];
@@ -461,6 +466,18 @@
       };
     });
 
+    if (new Set(teams.map(t => t.id)).size !== 2) throw new Error('Competitor IDs must be distinct');
+    for (const t of teams) {
+      if (!Number.isInteger(t.initialCount) || t.initialCount < 1 ||
+          !Number.isFinite(t.radius) || t.radius < 6 || t.radius > 48 ||
+          !Number.isFinite(t.mass) || t.mass <= 0 ||
+          !Number.isFinite(t.speedMultiplier) || t.speedMultiplier <= 0 || t.speedMultiplier > 3) {
+        throw new RangeError('Invalid competitor physics or population for ' + t.id);
+      }
+    }
+    if (teams.reduce((n, t) => n + t.initialCount, 0) > pool.maxCapacity) {
+      throw new Error('Entity cap cannot accommodate the declared initial matchup');
+    }
     const obstacles = [];
     const gates = [];
     const hazards = [];
@@ -780,7 +797,7 @@
           bestX = DetMath.clamp(bestX, zone.x - dx, zone.x + dx);
         }
 
-        if (v4 && !placed) {
+        if (!placed) {
           // Deterministic fallback search, rather than emitting a marble
           // overlapping its neighbors or a mechanical body.
           const step = Math.max(7, team.radius * 1.25);
@@ -830,7 +847,7 @@
         if (ball) {
           team.activeCount++;
           team.totalSpawned++;
-        } else if (v4) {
+        } else {
           throw new Error('Entity cap cannot accommodate the declared initial matchup');
         }
       }

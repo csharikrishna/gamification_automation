@@ -27,6 +27,7 @@
 - [RING_ESCAPE.md](games/RING_ESCAPE.md) — Game #2 design specification
 
 ## Audits & History
+- [GAME_LOGIC_AUDIT_CLOSURE.md](operations/GAME_LOGIC_AUDIT_CLOSURE.md) — Logic hardening, regression mapping and qualification requirements
 - [INITIAL_REPOSITORY_AUDIT.md](history/INITIAL_REPOSITORY_AUDIT.md)
 - [MULTIPLYING_BALL_RACE_RELEASE_REPORT.md](history/MULTIPLYING_BALL_RACE_RELEASE_REPORT.md)
 - [REMEDIATION_TRACKER.md](history/REMEDIATION_TRACKER.md)

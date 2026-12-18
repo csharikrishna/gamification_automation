@@ -10,11 +10,12 @@ function analyzeCompetition(trace, result) {
   const errors = [];
   if (!Array.isArray(trace) || trace.length < 2) return { valid: false, errors: ['MISSING_TRACE'] };
   const first = trace[0], last = trace[trace.length - 1];
-  if (first.time !== 0 || !last.finished || !finite(last.time) || last.time <= 0 ||
+  if (!first || !last || first.time !== 0 || !last.finished || !finite(last.time) || last.time <= 0 ||
       !Array.isArray(first.teams) || first.teams.length !== 2) {
     return { valid: false, errors: ['INVALID_TRACE_BOUNDARY'] };
   }
-  const ids = first.teams.map(t => t.id);
+  const ids = first.teams.map(t => t?.id);
+  if (ids.some(id => typeof id !== 'string' || !id) || new Set(ids).size !== 2) return { valid: false, errors: ['INVALID_TRACE_TEAMS'] };
   let lastTime = -1, lateSamples = 0, lateClose = 0, stagnant = 0, total = 0;
   let maximumStall = 0, firstScoreAt = null;
   const winners = new Set(), touched = new Set();
@@ -22,8 +23,8 @@ function analyzeCompetition(trace, result) {
   const intervals = [];
   for (let i = 0; i < trace.length; i++) {
     const row = trace[i];
-    if (!finite(row.time) || row.time <= lastTime || !Array.isArray(row.teams) ||
-        row.teams.length !== 2 || row.teams.some((t, j) => t.id !== ids[j] || !finite(t.score) || t.score < 0)) {
+    if (!row || (i < trace.length - 1 && row.finished) || !finite(row.time) || row.time <= lastTime || !Array.isArray(row.teams) ||
+        row.teams.length !== 2 || row.teams.some((t, j) => !t || t.id !== ids[j] || !finite(t.score) || t.score < 0)) {
       errors.push('INVALID_TRACE_SAMPLE'); break;
     }
     if (!Array.isArray(row.machines) || !Array.isArray(row.gates) || !Array.isArray(row.barriers) ||
@@ -71,11 +72,13 @@ function analyzeCompetition(trace, result) {
       previousMachines.set(t.id, t);
     }
   }
-  const scores = Array.isArray(last.teams) ? last.teams.map(t => t.score).sort((a,b) => b-a) : [];
+  const scores = Array.isArray(last.teams) ? last.teams.map(t => t?.score).sort((a,b) => b-a) : [];
   if (!result?.isFinished || scores[0] !== result.winningScore || scores[1] !== result.losingScore) {
     errors.push('FINAL_TRACE_SCORE_MISMATCH');
   }
-  if (result?.winnerId && last.teams.find(t => t.id === result.winnerId)?.score !== result.winningScore) {
+  if (!result || Math.abs(last.time - result.finishTime) > .0006 || !finite(result.finishTime) ||
+      (scores[0] === scores[1] ? result.isDraw !== true || result.winnerId !== null
+        : result.isDraw !== false || last.teams?.find(t => t?.id === result.winnerId)?.score !== scores[0])) {
     errors.push('FINAL_TRACE_WINNER_MISMATCH');
   }
   const finalMachines = Array.isArray(last.machines) ? last.machines : [];

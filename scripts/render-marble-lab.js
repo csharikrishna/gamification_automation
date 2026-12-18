@@ -269,6 +269,7 @@ async function runMarbleLabRender(options = {}) {
       timelinePath,
       outputDuration,
       eventCount: events.length,
+      events,
       competitionTrace,
       result
     };

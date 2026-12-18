@@ -40,8 +40,12 @@ function evaluateQuality({ concept = {}, events = [], result = null, timeline = 
   else if (outputDuration < minimum) add('TOO_SHORT', 'Race ends before the selected format has time to develop.');
   else if (outputDuration > maximum) add('TOO_LONG', 'Race exceeds the selected format duration.');
   if (!finish || !result?.isFinished) add('NO_RESOLUTION', 'No authoritative finish event or result.', 'error');
-  if (!Array.isArray(concept.competitors) || concept.competitors.length < 2) {
-    add('NO_MATCHUP', 'A competitive Short requires at least two visible competitors.', 'error');
+  if (v4) {
+    const outcomeErrors = validateFinish(concept, events, result, competitionTrace);
+    for (const code of outcomeErrors) add(code, 'Finish, result and competition evidence must agree.', 'error');
+  }
+  if (!Array.isArray(concept.competitors) || concept.competitors.length !== 2) {
+    add('NO_MATCHUP', 'A competitive Short requires exactly two visible competitors.', 'error');
   }
   const firstPayoff = validEvents.find(event => PAYOFF_TYPES.has(event.type) || (v4 && ['tile_boost', 'tile_break'].includes(event.type)));
   const firstPayoffSeconds = firstPayoff ? eventVideoTime(firstPayoff, timeline) : null;
@@ -204,4 +208,40 @@ function evaluateQuality({ concept = {}, events = [], result = null, timeline = 
   };
 }
 
-module.exports = { evaluateQuality };
+// Strict terminal contract for production V4. Historical heuristic-only
+// callers can still inspect their legacy reports without inventing evidence.
+function validateFinish(concept, events, result, trace) {
+  const errors = [];
+  const finishes = Array.isArray(events) ? events.filter(e => e?.type === 'finish') : [];
+  const finish = finishes[0];
+  if (finishes.length !== 1 || finish !== events.at(-1) ||
+      !events.every((e, i) => Number.isFinite(e?.time) && (i === 0 || e.time >= events[i-1].time))) {
+    errors.push('INVALID_TERMINAL_EVENT');
+  }
+  const fields = ['gameType', 'mode', 'winner', 'winnerId', 'winnerSide', 'winnerColor',
+    'winningScore', 'losingScore', 'isDraw', 'leadChanges', 'finishTime', 'isFinished'];
+  if (!finish || !result?.isFinished || !fields.every(k => Object.hasOwn(result, k) &&
+      Object.hasOwn(finish.data || {}, k) && finish.data[k] === result[k]) ||
+      finish.teamId !== result.winnerId || result.gameType !== 'marble_lab' || result.mode !== concept.mode || !Number.isFinite(result.finishTime) ||
+      Math.abs(finish.time - result.finishTime) > 0.0006) errors.push('FINISH_RESULT_MISMATCH');
+  const final = Array.isArray(trace) ? trace.at(-1) : null;
+  const teams = final?.teams;
+  if (!Array.isArray(teams) || teams.length !== 2 || !result ||
+      Math.abs(final.time - result.finishTime) > .0006 ||
+      !Number.isFinite(final.time) || !final.finished || trace.slice(0,-1).some(row => row?.finished)) {
+    errors.push('FINISH_TRACE_MISMATCH');
+  } else {
+    const ordered = [...teams].sort((a,b) => b.score - a.score);
+    const tied = ordered[0].score === ordered[1].score;
+    const winner = concept.competitors?.find(c => c.id === ordered[0].id);
+    const lane = concept.competitors?.[0]?.id === ordered[0].id ? 'left' : 'right';
+    if (result.winningScore !== ordered[0].score || result.losingScore !== ordered[1].score ||
+        result.isDraw !== tied || result.winnerId !== (tied ? null : ordered[0].id) ||
+        result.winner !== (tied ? null : winner?.label) ||
+        result.winnerSide !== (tied ? null : lane) ||
+        result.winnerColor !== (tied ? '#ffffff' : winner?.color)) errors.push('FINISH_TRACE_MISMATCH');
+  }
+  return errors;
+}
+
+module.exports = { evaluateQuality, validateFinish };

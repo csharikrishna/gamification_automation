@@ -2,6 +2,8 @@
 
 // Select only from honestly simulated, reproducible races. A high heuristic
 // score never overrides failed creative preflight. No result is manufactured.
+const { validateFinish } = require('./quality');
+const { analyzeCompetition } = require('./machine-analysis');
 const MAX_CANDIDATES = 100;
 const PROFILES = new Set(['QUICK', 'STANDARD', 'EXTENDED']);
 const TARGET_SECONDS = { QUICK: 14, STANDARD: 23, EXTENDED: 45 };
@@ -69,6 +71,11 @@ function candidateRecord(seed, plan) {
   // A draw can be intentional in other formats. Competitive winner-reveal
   // episodes require an unambiguous outcome.
   if (draw && !issues.some(issue=>issue.code==='DRAW')) issues.push({ code: 'DRAW', severity: 'warning' });
+  if (plan.conceptSpec.rules?.arenaRevision === 4) {
+    const codes = validateFinish(plan.conceptSpec, plan.events, plan.result, plan.competitionTrace);
+    if (!analyzeCompetition(plan.competitionTrace, plan.result).valid) codes.push('INVALID_COMPETITION_TRACE');
+    for (const code of codes) if (!issues.some(issue => issue.code === code)) issues.push({ code, severity: 'error' });
+  }
   const passed = report.passed === true && issues.length === 0;
   return {
     seed,

@@ -69,7 +69,7 @@ test('native combined validation decodes video/audio and rejects actual black fo
   await assert.rejects(MediaValidator.validateVideoFile(truncated,opts));
 });
 
-test('qualified QUICK release seeds reproduce the original truthful outcomes',async t=>{
+test('qualified QUICK release seeds reproduce the audited truthful outcomes',async t=>{
   const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
   const {runMarbleLabRender,parseArgs:renderArgs}=require('../scripts/render-marble-lab');
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'release-planning-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
@@ -82,13 +82,22 @@ test('qualified QUICK release seeds reproduce the original truthful outcomes',as
     ['gravity_vs_chaos',4021,'arena','simple_competition','left',37,33],
     ['multiplication_vs_speed',1031,'factory_run','simple_competition','right',57,55],
     ['impossible_gate',7011,'arena','simple_competition','left',7,3],
-    ['split_vs_shield',6002,'arena','simple_competition','left',4,2]
+    // Post-contact/spawn correctness: seed 6002 changes from left 4–2 to right 6–0.
+    ['split_vs_shield',6002,'arena','simple_competition','right',6,0]
   ]){
     const p=await runMarbleLabRender({mode,seed,experience,profile:'QUICK',out:dir,dryRun:true,strictQuality:true});
     assert.equal(p.qualityReport.passed,true);
     assert.equal(p.conceptSpec.openingHook.style,hook);
     assert.equal(p.result.winnerId,winner);
     assert.deepEqual([p.result.winningScore,p.result.losingScore],[winningScore,losingScore]);
+    assert.equal(p.events.filter(e=>e.type==='finish').length,1);
+    assert.deepEqual(p.competitionTrace.at(-1).teams.map(t=>t.score).sort((a,b)=>b-a),[winningScore,losingScore]);
+    if(mode==='split_vs_shield'){
+      const replay=await runMarbleLabRender({mode,seed,experience,profile:'QUICK',out:dir,dryRun:true,strictQuality:true});
+      assert.deepEqual(replay.result,p.result);
+      assert.deepEqual(replay.events,p.events);
+      assert.deepEqual(replay.competitionTrace,p.competitionTrace);
+    }
   }
 });
 test('direct release proof requires matched native evidence, alternating pairs and final candidate hash',()=>{

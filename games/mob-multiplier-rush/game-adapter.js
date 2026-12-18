@@ -289,16 +289,27 @@
     }
 
     getResult() {
-      const winnerName = this.winner?.name || (
-        this.isVs
-          ? (this.leftTrack.ballCount >= this.rightTrack.ballCount ? 'EXPONENTIAL 1 BALL' : 'LINEAR 10,000')
-          : (this.vaultDestroyed ? 'SWARM VICTORY' : 'COMPLETED')
-      );
+      if (this.isVs) {
+        const left = this.winner?.leftFinal ?? this.leftTrack.ballCount;
+        const right = this.winner?.rightFinal ?? this.rightTrack.ballCount;
+        const side = this.winner?.side ?? (left === right ? 'draw' : left > right ? 'left' : 'right');
+        return {
+          gameType: 'mob_multiplier_rush',
+          winner: side === 'draw' ? null : this.winner?.name ?? (side === 'left' ? 'EXPONENTIAL 1 BALL' : 'LINEAR 10,000'),
+          winnerSide: side === 'draw' ? null : side,
+          isDraw: side === 'draw',
+          winningScore: Math.max(left, right), losingScore: Math.min(left, right),
+          swarmSize: Math.max(left, right), leftFinal: left, rightFinal: right,
+          maxSwarmSize: this.maxSwarmSize,
+          finishTime: this.finishTime ?? this.simTime, isFinished: this.finished
+        };
+      }
+      const winnerName = this.winner?.name || (this.vaultDestroyed ? 'SWARM VICTORY' : 'COMPLETED');
       return {
         gameType: 'mob_multiplier_rush',
         winner: winnerName,
         winningScore: this.score,
-        swarmSize: this.isVs ? this.leftTrack.ballCount : this.playerBalls.length,
+        swarmSize: this.playerBalls.length,
         maxSwarmSize: this.maxSwarmSize,
         finishTime: this.finishTime || this.simTime,
         isFinished: this.finished

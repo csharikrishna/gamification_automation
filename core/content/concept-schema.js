@@ -204,8 +204,8 @@
       }
 
       // competitors
-      if (!Array.isArray(concept.competitors) || concept.competitors.length < 2) {
-        errors.push('competitors must be an array with at least 2 entries.');
+      if (!Array.isArray(concept.competitors) || concept.competitors.length !== 2) {
+        errors.push('competitors must be an array with exactly 2 entries.');
       } else {
         const seenIds = new Set();
         concept.competitors.forEach((comp, idx) => {
@@ -231,14 +231,14 @@
           if (!Number.isInteger(comp.initialCount) || comp.initialCount < 1) {
             errors.push(`${prefix}.initialCount must be an integer >= 1.`);
           }
-          if (typeof comp.radius !== 'number' || !Number.isFinite(comp.radius) || comp.radius <= 0) {
-            errors.push(`${prefix}.radius must be a positive number.`);
+          if (typeof comp.radius !== 'number' || !Number.isFinite(comp.radius) || comp.radius < 6 || comp.radius > 48) {
+            errors.push(`${prefix}.radius must be between 6 and 48.`);
           }
           if (typeof comp.mass !== 'number' || !Number.isFinite(comp.mass) || comp.mass <= 0) {
             errors.push(`${prefix}.mass must be a positive number.`);
           }
-          if (typeof comp.speedMultiplier !== 'number' || !Number.isFinite(comp.speedMultiplier) || comp.speedMultiplier <= 0) {
-            errors.push(`${prefix}.speedMultiplier must be a positive number.`);
+          if (typeof comp.speedMultiplier !== 'number' || !Number.isFinite(comp.speedMultiplier) || comp.speedMultiplier <= 0 || comp.speedMultiplier > 3) {
+            errors.push(`${prefix}.speedMultiplier must be greater than 0 and at most 3.`);
           }
           if (!Array.isArray(comp.abilities) || comp.abilities.some((a) => !isNonEmptyString(a))) {
             errors.push(`${prefix}.abilities must be an array of non-empty strings.`);
@@ -262,6 +262,13 @@
           errors.push(`rules.targetDurationSeconds (${dur}) out of range for ${concept.rules.durationProfile} [${profile.min}..${profile.max}].`);
         }
 
+        if (Array.isArray(concept.competitors) && concept.competitors.reduce((n, c) => n + (c?.initialCount || 0), 0) > concept.rules.maxEntities) {
+          errors.push('rules.maxEntities cannot accommodate the declared initial matchup.');
+        }
+        if (concept.rules.scoringVersion !== undefined && ![1,2].includes(concept.rules.scoringVersion) ||
+            concept.rules.arenaRevision === 4 && concept.rules.scoringVersion === 1) {
+          errors.push('V4 requires scoringVersion 2; legacy scoring is limited to pre-V4.');
+        }
         if (concept.rules.arenaRevision !== undefined && ![2, 3, 4].includes(concept.rules.arenaRevision)) {
           errors.push('rules.arenaRevision must be 2, 3 or 4 when supplied.');
         }

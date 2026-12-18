@@ -49,7 +49,7 @@ burstpoint/
 ## 2. Important Module Boundaries
 
 1. **Simulation vs. Rendering:**
-   Physical simulation state (`step`, `observe`) is completely detached from rendering (`render(ctx)`). Simulators advance deterministically with fixed delta-time (`dt = 1 / 60`) independent of display frame rate, screen dimensions, or canvas availability.
+   Physical simulation state (`step`, `observe`) is completely detached from rendering (`render(ctx)`). In the audited adapters, a terminal gameplay result freezes scoring while the outro advances presentation-only effects. Simulators advance deterministically with fixed delta-time (`dt = 1 / 60`) independent of display frame rate, screen dimensions, or canvas availability.
 2. **Deterministic Replay vs. Production Orchestration:**
    Every game emits a bit-exact Replay package (`getReplay()`) containing initial seed, configuration, and chronological events. The Candidate Scorer and Video Renderer replay simulation outcomes offline with byte-level parity without re-running random numbers.
 3. **Approval Security & Zero Credential Leakage:**

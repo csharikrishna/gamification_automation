@@ -88,8 +88,16 @@ class BrickBreakerGame extends _GameAdapter {
   }
 
   update(dt = 1 / 60) {
+    if (this.finished) return;
     this.simTime += dt;
     this.frameIndex++;
+    if (this.winner) {
+      // The result is immutable during the outro, but the banner can animate.
+      this._advanceOutroEffects(dt);
+      this.winnerBannerAlpha = Math.min(1.0, this.winnerBannerAlpha + dt * 2.2);
+      if (this.simTime >= this.durationSeconds - 0.001) this.finished = true;
+      return;
+    }
 
     // Launch swarm from bottom cannon with deterministic seeded spread
     if (this.spawnIndex < this.totalBallBudget && this.frameIndex % 2 === 0) {
@@ -180,15 +188,7 @@ class BrickBreakerGame extends _GameAdapter {
       }
     }
 
-    // Update Particles
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      const p = this.particles[i];
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.vy += (p.gravity || 400) * dt;
-      p.life -= dt;
-      if (p.life <= 0) this.particles.splice(i, 1);
-    }
+    this._advanceOutroEffects(dt);
 
     // Calculate Board Clearance %
     const remainingHp = this.bricks.filter(b => b.alive).reduce((sum, b) => sum + b.hp, 0);
@@ -203,7 +203,7 @@ class BrickBreakerGame extends _GameAdapter {
         winningScore: this.clearedPct,
         finishTime: this.simTime
       };
-      this.events.push({ time: this.simTime, type: 'finish' });
+      this.events.push({ time: this.simTime, type: 'finish', data: { ...this.winner } });
     }
 
     if (this.winner) {
@@ -212,6 +212,17 @@ class BrickBreakerGame extends _GameAdapter {
 
     if (this.simTime >= this.durationSeconds - 0.001) {
       this.finished = true;
+    }
+  }
+
+  _advanceOutroEffects(dt) {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += (p.gravity || 400) * dt;
+      p.life -= dt;
+      if (p.life <= 0) this.particles.splice(i, 1);
     }
   }
 
@@ -273,7 +284,7 @@ class BrickBreakerGame extends _GameAdapter {
       clearedPct: this.clearedPct,
       totalBricks: this.bricks.length,
       bricksDemolished: this.bricks.filter(b => !b.alive).length,
-      finishTime: this.simTime,
+      finishTime: this.winner?.finishTime ?? this.simTime,
       isFinished: this.isFinished(),
       stats: {
         totalBalls: this.balls.length,

@@ -137,8 +137,15 @@ class MarbleRunGame extends _GameAdapter {
   }
 
   update(dt = 1 / 60) {
+    if (this.finished) return;
     this.simTime += dt;
     this.frameIndex++;
+    if (this.winner) {
+      // The result is immutable during the outro, but the banner can animate.
+      this.winnerBannerAlpha = Math.min(1.0, this.winnerBannerAlpha + dt * 2.2);
+      if (this.simTime >= this.durationSeconds - 0.001) this.finished = true;
+      return;
+    }
 
     const gravity = 1250;
     const bounce = 0.65;
@@ -162,8 +169,10 @@ class MarbleRunGame extends _GameAdapter {
     // Update Marbles
     let lowestY = 0;
     let leadMarble = this.marbles[0];
+    const finishers = [];
 
     for (const m of this.marbles) {
+      const prevY = m.y;
       m.vy += gravity * dt;
       m.vx *= friction;
       m.vy *= friction;
@@ -236,19 +245,25 @@ class MarbleRunGame extends _GameAdapter {
       }
 
       // Finish line check
-      if (m.y >= this.finishY && !this.winner) {
-        this.winner = {
-          name: m.name,
-          color: m.color,
-          winningScore: 1
-        };
-        this.events.push({ time: this.simTime, type: 'finish' });
+      if (prevY < this.finishY && m.y >= this.finishY) {
+        finishers.push({ marble: m, fraction: (this.finishY - prevY) / (m.y - prevY) });
       }
 
-      if (m.y > lowestY) {
+      if (m.y > lowestY || (m.y === lowestY && m.id < leadMarble.id)) {
         lowestY = m.y;
         leadMarble = m;
       }
+    }
+
+    if (finishers.length) {
+      finishers.sort((a,b) => a.fraction - b.fraction || a.marble.id - b.marble.id);
+      const first = finishers[0];
+      const tied = finishers.length > 1 && Math.abs(first.fraction - finishers[1].fraction) <= 1e-9;
+      this.winner = { name: tied ? 'DRAW' : first.marble.name,
+        color: tied ? '#ffffff' : first.marble.color, winningScore: tied ? 0 : 1,
+        isDraw: tied, finishReason: tied ? 'SIMULTANEOUS_FINISH' : 'FINISH_LINE',
+        finishTime: this.simTime, crossingTime: this.simTime - dt + first.fraction * dt };
+      this.events.push({ time: this.winner.finishTime, type: 'finish', data: { ...this.winner } });
     }
 
     // Camera smoothly follows the action downwards
@@ -256,12 +271,16 @@ class MarbleRunGame extends _GameAdapter {
     this.camY += (desiredCamY - this.camY) * 0.08;
 
     if (this.simTime >= this.durationSeconds - 2.5 && !this.winner) {
+      const tied = this.marbles.filter(m => Math.abs(m.y - leadMarble.y) <= 1e-9).length > 1;
       this.winner = {
-        name: leadMarble.name,
-        color: leadMarble.color,
-        winningScore: 1
+        name: tied ? 'DRAW' : leadMarble.name,
+        color: tied ? '#ffffff' : leadMarble.color,
+        winningScore: tied ? 0 : 1,
+        isDraw: tied,
+        finishTime: this.simTime,
+        finishReason: 'TIME_LIMIT_PROGRESS'
       };
-      this.events.push({ time: this.simTime, type: 'finish' });
+      this.events.push({ time: this.simTime, type: 'finish', data: { ...this.winner } });
     }
 
     if (this.winner) {
@@ -322,11 +341,13 @@ class MarbleRunGame extends _GameAdapter {
     return {
       gameType: 'marble_run',
       title: this.title,
-      winner: this.winner ? this.winner.name : null,
+      winner: this.winner?.isDraw ? null : this.winner?.name ?? null,
+      isDraw: this.winner?.isDraw === true,
+      finishReason: this.winner?.finishReason ?? null,
       winnerColor: this.winner ? this.winner.color : null,
       score: this.winner ? this.winner.winningScore : 0,
       winningScore: this.winner ? this.winner.winningScore : 0,
-      finishTime: this.simTime,
+      finishTime: this.winner?.finishTime ?? this.simTime,
       isFinished: this.isFinished(),
       color: this.winner ? this.winner.color : null
     };
@@ -542,7 +563,8 @@ class MarbleRunGame extends _GameAdapter {
       ctx.shadowBlur = 0;
       ctx.font = '800 32px "Inter", sans-serif';
       ctx.fillStyle = '#ffffff';
-      ctx.fillText(`CROSSED THE FINISH LINE 1ST!`, w / 2, cardY + 295);
+      ctx.fillText(this.winner.isDraw ? 'TIED RACE' :
+        this.winner.finishReason === 'TIME_LIMIT_PROGRESS' ? 'FURTHEST AT TIME LIMIT' : 'CROSSED THE FINISH LINE 1ST!', w / 2, cardY + 295);
 
       ctx.font = '700 24px "Inter", sans-serif';
       ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';

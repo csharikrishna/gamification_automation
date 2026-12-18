@@ -206,7 +206,7 @@
       this.leftTrack.ballCount = this.leftTrack.displayCount = left.balls.length;
       this.rightTrack.ballCount = this.rightTrack.displayCount = right.balls.length;
       this.score = left.balls.length;
-      this.maxSwarmSize = Math.max(this.maxSwarmSize, left.balls.length);
+      this.maxSwarmSize = Math.max(this.maxSwarmSize, left.balls.length, right.balls.length);
 
       this._vsTrackLead(dt);
       this._vsCheckFinish();
