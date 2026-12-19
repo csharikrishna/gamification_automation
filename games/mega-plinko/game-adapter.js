@@ -27,8 +27,7 @@ class MegaPlinkoGame extends _GameAdapter {
     this.seed = seed ?? config.seed ?? 1337;
     this.rng = new (_PRNG || class { random() { return 0.5; } range(a, b) { return (a + b) / 2; } choice(arr) { return arr[0]; } })(this.seed);
 
-    this.title = config.title || '⚡ 1,000× JACKPOT PLINKO · CAN ANYONE HIT 1000×? ⚡';
-    this.subtitle = config.subtitle || 'Dropping 250 balls · Pick your slot!';
+    this.title = config.title || 'Plinko';
     this.durationSeconds = config.durationSeconds || 16;
     this.fps = config.fps || 60;
     this.simTime = 0;
@@ -38,9 +37,6 @@ class MegaPlinkoGame extends _GameAdapter {
     this.events = [];
     this.balls = [];
     this.particles = [];
-    this.floatingTexts = [];
-    this.jackpotActive = false;
-    this.jackpotFlash = 0;
 
     // Plinko geometry
     this.topY = 320;
@@ -84,11 +80,11 @@ class MegaPlinkoGame extends _GameAdapter {
 
     for (let i = 0; i < slotCount; i++) {
       const val = slotValues[i];
-      let color = '#79ef43';
-      if (val >= 1000) color = '#ffd700';
-      else if (val >= 100) color = '#ff007f';
-      else if (val >= 10) color = '#cb72ff';
-      else if (val >= 2) color = '#00f0ff';
+      let color = '#a5c5e3';
+      if (val >= 1000) color = '#ffcb55';
+      else if (val >= 100) color = '#ff855b';
+      else if (val >= 10) color = '#faac90';
+      else if (val >= 2) color = '#68dbca';
 
       this.slotBins.push({
         index: i,
@@ -108,7 +104,6 @@ class MegaPlinkoGame extends _GameAdapter {
     this.jackpotHits = 0;
     this.lastBounceTime = 0;
     this.winner = null;
-    this.winnerBannerAlpha = 0;
   }
 
   step(dt = 1 / 60) {
@@ -123,7 +118,6 @@ class MegaPlinkoGame extends _GameAdapter {
       // The result is immutable during the outro, but the banner can animate.
       this._advanceOutroEffects(dt);
       this.displayScore = this.totalScore;
-      this.winnerBannerAlpha = Math.min(1.0, this.winnerBannerAlpha + dt * 2.2);
       if (this.simTime >= this.durationSeconds - 0.001) this.finished = true;
       return;
     }
@@ -217,22 +211,9 @@ class MegaPlinkoGame extends _GameAdapter {
               multiplier: slot.value >= 10
             });
 
-            // Floating text
-            this.floatingTexts.push({
-              text: `+${slot.value}×`,
-              x: (slot.minX + slot.maxX) / 2,
-              y: this.bottomY - 10,
-              color: slot.color,
-              speed: 70,
-              scale: slot.value >= 1000 ? 2.2 : slot.value >= 100 ? 1.6 : 1.2,
-              life: 1.0,
-              maxLife: 1.0
-            });
-
             // Jackpot celebration if 1000x!
             if (slot.value >= 1000) {
               this.jackpotHits++;
-              this.jackpotFlash = 1.0;
               this.triggerJackpotBurst((slot.minX + slot.maxX) / 2, this.bottomY);
             }
             break;
@@ -247,7 +228,7 @@ class MegaPlinkoGame extends _GameAdapter {
     if (this.simTime >= this.durationSeconds - 2.5 && !this.winner) {
       this.winner = {
         name: 'TOTAL PAYOUT',
-        color: '#ffd700',
+        color: '#ffcb55',
         winningScore: Math.round(this.totalScore),
         jackpots: this.jackpotHits,
         finishTime: this.simTime
@@ -256,7 +237,6 @@ class MegaPlinkoGame extends _GameAdapter {
     }
 
     if (this.winner) {
-      this.winnerBannerAlpha = Math.min(1.0, this.winnerBannerAlpha + dt * 2.2);
     }
 
     if (this.simTime >= this.durationSeconds - 0.001) {
@@ -265,7 +245,7 @@ class MegaPlinkoGame extends _GameAdapter {
   }
 
   spawnBall() {
-    const colors = ['#00f0ff', '#cb72ff', '#79ef43', '#ffd700', '#ff007f'];
+    const colors = ['#80e7d9', '#ffe3a1', '#a8d8ff', '#ffbb72', '#fff4e0'];
     const color = this.rng.choice(colors);
     this.balls.push({
       x: this.centerX + this.rng.range(-30, 30),
@@ -294,7 +274,7 @@ class MegaPlinkoGame extends _GameAdapter {
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed - 100,
         radius: this.rng.range(3, 7),
-        color: '#ffd700',
+        color: '#ffcb55',
         life: 1.2,
         maxLife: 1.2,
         gravity: 400
@@ -316,7 +296,6 @@ class MegaPlinkoGame extends _GameAdapter {
   }
 
   _advanceOutroEffects(dt) {
-    this.jackpotFlash = Math.max(0, this.jackpotFlash - dt * 2);
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.x += p.vx * dt;
@@ -326,12 +305,6 @@ class MegaPlinkoGame extends _GameAdapter {
       if (p.life <= 0) this.particles.splice(i, 1);
     }
 
-    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
-      const ft = this.floatingTexts[i];
-      ft.y -= ft.speed * dt;
-      ft.life -= dt;
-      if (ft.life <= 0) this.floatingTexts.splice(i, 1);
-    }
   }
 
   isFinished() {
@@ -347,7 +320,7 @@ class MegaPlinkoGame extends _GameAdapter {
       gameType: 'mega_plinko',
       title: this.title,
       winner: 'TOTAL PAYOUT',
-      winnerColor: '#ffd700',
+      winnerColor: '#ffcb55',
       score: Math.round(this.totalScore),
       winningScore: Math.round(this.totalScore),
       jackpotHits: this.jackpotHits,
@@ -375,7 +348,7 @@ class MegaPlinkoGame extends _GameAdapter {
     };
   }
 
-  render(ctx) {
+  render(ctx, options={}) {
     const w = 1080;
     const h = 1920;
 
@@ -387,48 +360,15 @@ class MegaPlinkoGame extends _GameAdapter {
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, w, h);
 
-    // Screen flash on jackpot
-    if (this.jackpotFlash > 0.02) {
-      ctx.fillStyle = `rgba(255, 215, 0, ${this.jackpotFlash * 0.28})`;
-      ctx.fillRect(0, 0, w, h);
+    if(!options.cue){
+      ctx.save();
+      ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#ffda69';
+      ctx.font='900 76px Inter, Arial, sans-serif';
+      ctx.fillText(this.simTime<2?this.ballBudget+' drops':this.jackpotHits+(this.jackpotHits===1?' gold hit':' gold hits'),530,107,950);
+      ctx.fillStyle='#fff7de';ctx.font='700 40px Inter, Arial, sans-serif';
+      ctx.fillText(this.simTime<2?'Can they find 1,000×?':Math.round(this.totalScore).toLocaleString('en-US')+' points',530,206);
+      ctx.restore();
     }
-
-    // Top hook banner
-    ctx.save();
-    ctx.font = '700 24px "Inter", "Segoe UI", sans-serif';
-    const textW = ctx.measureText(this.title).width;
-    const pillW = textW + 56;
-    const pillH = 46;
-    ctx.beginPath();
-    ctx.roundRect((w - pillW) / 2, 32, pillW, pillH, 23);
-    ctx.fillStyle = 'rgba(255, 215, 0, 0.12)';
-    ctx.fill();
-    ctx.strokeStyle = '#ffd700';
-    ctx.lineWidth = 1.8;
-    ctx.stroke();
-
-    ctx.fillStyle = '#fff4a3';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(this.title, w / 2, 55);
-
-    // Dynamic Live Score Ticker
-    ctx.font = '900 36px "Inter", sans-serif';
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
-    ctx.fillText('TOTAL WINNINGS', w / 2, 130);
-
-    ctx.font = '950 86px "Inter", sans-serif';
-    ctx.fillStyle = '#ffd700';
-    ctx.shadowColor = '#ffd700';
-    ctx.shadowBlur = 24;
-    ctx.fillText(`$${this.displayScore.toLocaleString()}`, w / 2, 215);
-
-    // Subtitle
-    ctx.shadowBlur = 0;
-    ctx.font = '600 22px "Inter", sans-serif';
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
-    ctx.fillText(this.subtitle, w / 2, 275);
-    ctx.restore();
 
     // Pegs Pyramid
     for (const p of this.pegs) {
@@ -436,7 +376,7 @@ class MegaPlinkoGame extends _GameAdapter {
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
       ctx.fillStyle = p.glow > 0.1 ? '#ffffff' : '#6c7a9c';
-      ctx.shadowColor = '#00f0ff';
+      ctx.shadowColor = '#68dbca';
       ctx.shadowBlur = p.glow * 18;
       ctx.fill();
       ctx.restore();
@@ -453,7 +393,7 @@ class MegaPlinkoGame extends _GameAdapter {
       ctx.strokeStyle = slot.color;
       ctx.lineWidth = 2.5 + slot.glow * 3;
       ctx.shadowColor = slot.color;
-      ctx.shadowBlur = 12 + slot.glow * 20;
+      ctx.shadowBlur = slot.glow * 8;
       ctx.stroke();
 
       ctx.shadowBlur = 0;
@@ -462,13 +402,13 @@ class MegaPlinkoGame extends _GameAdapter {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const label = slot.value >= 1000 ? '1000×' : `${slot.value}×`;
-      ctx.fillText(label, (slot.minX + slot.maxX) / 2, this.bottomY + 45);
+      ctx.fillText(label, (slot.minX + slot.maxX) / 2, this.bottomY + 37, sw - 10);
 
       // Hit count badge
       if (slot.hitCount > 0) {
-        ctx.font = '700 16px "Inter", sans-serif';
+        ctx.font = '800 24px "Inter", sans-serif';
         ctx.fillStyle = slot.glow > 0.1 ? '#000000' : slot.color;
-        ctx.fillText(`${slot.hitCount} hits`, (slot.minX + slot.maxX) / 2, this.bottomY + 75);
+        ctx.fillText(String(slot.hitCount), (slot.minX + slot.maxX) / 2, this.bottomY + 75);
       }
       ctx.restore();
     }
@@ -478,10 +418,10 @@ class MegaPlinkoGame extends _GameAdapter {
       if (b.collected) continue;
       ctx.save();
       ctx.beginPath();
-      ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+      ctx.arc(b.x, b.y, b.radius + 1.5, 0, Math.PI * 2);
       ctx.fillStyle = b.color;
       ctx.shadowColor = b.color;
-      ctx.shadowBlur = 14;
+      ctx.shadowBlur = 4;
       ctx.fill();
       ctx.restore();
     }
@@ -494,62 +434,11 @@ class MegaPlinkoGame extends _GameAdapter {
       ctx.fillStyle = p.color;
       ctx.globalAlpha = p.life / p.maxLife;
       ctx.shadowColor = p.color;
-      ctx.shadowBlur = 10;
+      ctx.shadowBlur = 2;
       ctx.fill();
       ctx.restore();
     }
 
-    // Floating Texts
-    for (const ft of this.floatingTexts) {
-      ctx.save();
-      ctx.font = `950 ${Math.round(28 * ft.scale)}px "Inter", sans-serif`;
-      ctx.fillStyle = ft.color;
-      ctx.textAlign = 'center';
-      ctx.globalAlpha = ft.life / ft.maxLife;
-      ctx.shadowColor = ft.color;
-      ctx.shadowBlur = 15;
-      ctx.fillText(ft.text, ft.x, ft.y);
-      ctx.restore();
-    }
-
-    // Winner Banner Overlay
-    if (this.winnerBannerAlpha > 0.01) {
-      ctx.save();
-      ctx.globalAlpha = this.winnerBannerAlpha;
-      ctx.fillStyle = 'rgba(5, 7, 16, 0.85)';
-      ctx.fillRect(0, 0, w, h);
-
-      const cardW = 900, cardH = 500;
-      const cardX = (w - cardW) / 2, cardY = (h - cardH) / 2;
-      ctx.beginPath();
-      ctx.roundRect(cardX, cardY, cardW, cardH, 30);
-      ctx.fillStyle = 'rgba(16, 20, 36, 0.96)';
-      ctx.fill();
-      ctx.strokeStyle = '#ffd700';
-      ctx.lineWidth = 4;
-      ctx.shadowColor = '#ffd700';
-      ctx.shadowBlur = 30;
-      ctx.stroke();
-
-      ctx.textAlign = 'center';
-      ctx.font = '900 48px "Inter", sans-serif';
-      ctx.fillStyle = '#ffd700';
-      ctx.fillText('🎰 PLINKO TOURNAMENT OVER 🎰', w / 2, cardY + 90);
-
-      ctx.font = '950 64px "Inter", sans-serif';
-      ctx.fillStyle = '#ffffff';
-      ctx.shadowBlur = 20;
-      ctx.fillText(`$${Math.round(this.totalScore).toLocaleString()}`, w / 2, cardY + 200);
-
-      ctx.font = '800 32px "Inter", sans-serif';
-      ctx.fillStyle = '#00f0ff';
-      ctx.fillText(`JACKPOT 1,000× HITS: ${this.jackpotHits}`, w / 2, cardY + 290);
-
-      ctx.font = '800 24px "Inter", sans-serif';
-      ctx.fillStyle = 'rgba(255,255,255,0.7)';
-      ctx.fillText('DID YOUR PICK WIN? COMMENT BELOW ⬇️', w / 2, cardY + 370);
-      ctx.restore();
-    }
   }
 }
 

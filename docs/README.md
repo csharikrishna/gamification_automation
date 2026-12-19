@@ -13,7 +13,7 @@
 - [FUTURE_GAMES.md](architecture/FUTURE_GAMES.md) — Roadmap concepts on the shared engine
 
 ## Operations & Production
-- [MIXED_DURATION_PRODUCTION.md](operations/MIXED_DURATION_PRODUCTION.md) — 60–90-slot local mixed vertical batches, grounded script direction, optional commentary and immersive audio
+- [MIXED_DURATION_PRODUCTION.md](operations/MIXED_DURATION_PRODUCTION.md) — Five-game rotation, migration from the previous lineup, 60–90 vertical Shorts, covers, script direction, audio and recovery
 - [PRODUCTION.md](operations/PRODUCTION.md) — Full runbook: setup, Drive auth, Docker, troubleshooting
 - [FINAL_PRODUCTION_HANDOVER.md](operations/FINAL_PRODUCTION_HANDOVER.md) — Unattended factory handover
 - [CREATIVE_PRODUCTION.md](operations/CREATIVE_PRODUCTION.md) — Persistent creative memory and operating controls

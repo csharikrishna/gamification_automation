@@ -503,7 +503,7 @@
             : 2.0;
           mixer.riser(bus, at, riserDur);
         } else if (d.cue === 'payoff') {
-          mixer.finishHit(bus, at);
+          if(options.bridge)mixer.bridge(bus,at);else mixer.finishHit(bus,at);
         } else if (d.cue === 'shield') {
           this._renderShieldChime(mixer, bus, at, pan, d);
         } else if (d.cue === 'elimination') {

@@ -19,7 +19,11 @@ console.log('\n▶ Test 1: Every games/<folder>/manifest.js is discovered');
 const folders = fs.readdirSync(path.join(ROOT, 'games')).filter(d => fs.existsSync(path.join(ROOT, 'games', d, 'manifest.js')));
 const games = GameRegistry.list();
 assert.strictEqual(games.length, folders.length, 'every manifest folder registers exactly one game');
-assert.ok(games.length >= 9, `expected at least 9 games, found ${games.length}`);
+for(const id of ['marble_lab','multi_race','mega_plinko','brick_breaker','suika_game','mob_multiplier_rush']) assert.ok(GameRegistry.has(id),id);
+for(const retired of ['canvas_tetris','sumo_arena','knife_hit','marble_run','multi_race_premium']) {
+  assert.equal(GameRegistry.has(retired),false);
+  assert.throws(()=>GameRegistry.createGame({gameType:retired}),/Unsupported/);
+}
 console.log(`  ✔ ${games.length} games: ${games.map(g => g.id).join(', ')}`);
 
 // 2. Manifests reference real files
@@ -51,7 +55,7 @@ for (const m of games) {
 
 // 4. Aliases (including legacy folder names) and the GameManager facade
 console.log('\n▶ Test 4: Aliases and legacy names resolve to canonical ids');
-const aliasCases = { 'mob-control': 'mob_multiplier_rush', 'mob-multiplier-rush': 'mob_multiplier_rush', tetris: 'canvas_tetris', plinko: 'mega_plinko', 'multiplying-ball-race': 'multi_race', suika: 'suika_game', knife: 'knife_hit', '': 'multi_race' };
+const aliasCases = { 'mob-control': 'mob_multiplier_rush', 'mob-multiplier-rush': 'mob_multiplier_rush', plinko: 'mega_plinko', 'multiplying-ball-race': 'multi_race', suika: 'suika_game', '': 'multi_race' };
 for (const [alias, id] of Object.entries(aliasCases)) {
   assert.strictEqual(GameRegistry.normalizeGameType(alias), id, `alias "${alias}"`);
 }

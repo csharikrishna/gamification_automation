@@ -33,6 +33,7 @@ function hash01(a, b = 0) {
 
 // Modal recipes per material: [frequency ratio, decay seconds, gain] + base frequency range + click
 const MATERIALS = {
+  pin:   { base: [550, 850], modes: [[1, 0.035, 1], [2.37, 0.016, 0.42]], click: 0.21, gain: 0.16, ref: 650 },
   peg:   { base: [2300, 3300], modes: [[1, 0.11, 1], [2.76, 0.06, 0.55], [5.4, 0.03, 0.3], [8.9, 0.015, 0.15]], click: 0.25, gain: 0.30, ref: 650 },
   tile:  { base: [700, 1000],  modes: [[1, 0.045, 1], [2.32, 0.028, 0.5], [4.1, 0.015, 0.25], [0.27, 0.09, 0.45]], click: 0.45, gain: 0.34, ref: 700 },
   wall:  { base: [3200, 4400], modes: [[1, 0.035, 1], [2.1, 0.02, 0.4]], click: 0.35, gain: 0.16, ref: 600 },
@@ -72,9 +73,13 @@ class PremiumAudio {
       if (ev.type === 'impact') {
         const dens = bins[Math.floor(at / win)] || 1;
         this.impact(bus, at, ev, i, pan, 1 / Math.sqrt(Math.max(1, dens / 3)), duck);
+      } else if (['fruit_drop','fruit_merge','brick','pocket'].includes(ev.type)) {
+        this.accent(bus,at,ev,pan);
       } else if (ev.type === 'gate') {
         const k = gateCount[ev.lane] = (gateCount[ev.lane] || 0) + 1;
-        this.gate(bus, at, ev, k, pan);
+        // Dense Plinko runs need short notes. Keep the glass crash for race gates.
+        if (ev.gold) this.accent(bus,at,{type:'gold',tier:[3,5,4,7][(k-1)%4]},pan);
+        else this.gate(bus, at, ev, k, pan);
       } else if (ev.type === 'multiplication') {
         this.sparkle(bus, at, ev.count || 6, pan, i);
       } else if (ev.type === 'intro') {
@@ -84,7 +89,7 @@ class PremiumAudio {
       } else if (ev.type === 'lead') {
         this.leadCue(bus, at, pan);
       } else if (ev.type === 'finish') {
-        this.finishHit(bus, at);
+        if(opts.bridge)this.bridge(bus,at);else this.finishHit(bus,at);
       }
     });
 
@@ -235,6 +240,27 @@ class PremiumAudio {
       const f = noteHz(semi), len = Math.floor(0.4 * this.sr);
       for (let s = 0; s < len; s++) { const t = s / this.sr; w(s, Math.sin(TAU * f * t) * Math.exp(-t / 0.12) * 0.09); }
     }
+  }
+
+  // Soft pitch bend on a drop, a rising bell on a merge, a short wooden
+  // transient for a shattered tile. Ordinary actions leave room for the bed.
+  accent(bus, at, ev, pan) {
+    const [l,r]=this.gains(pan),write=this.put(bus,at,l,r,.14);
+    const merge=ev.type==='fruit_merge'||ev.type==='gold',tile=ev.type==='brick';
+    const hz=merge?noteHz(PENTA[Math.min(8,ev.tier??1)]):tile?330:ev.type==='pocket'?245:176;
+    const amp=merge?.24:tile?.17:.095,decay=merge?.135:tile?.045:.055;
+    for(let i=0;i<decay*6*this.sr&&at+i<bus.n;i++){
+      const t=i/this.sr;
+      const phase=TAU*hz*(t+(merge?0:.006*(1-Math.exp(-70*t))));
+      const onset=Math.min(1,t/.004),env=onset*Math.exp(-t/decay);
+      write(i,amp*env*(Math.sin(phase)+.32*Math.sin(phase*(tile?2.72:2))+
+        (merge&&t>.055?.48*Math.sin(TAU*hz*1.5*(t-.055)):0)));
+    }
+  }
+
+  bridge(bus,at){
+    this.accent(bus,at,{type:'fruit_merge',tier:1},-.25);
+    this.accent(bus,at+Math.round(.19*this.sr),{type:'fruit_merge',tier:3},.25);
   }
 
   finishHit(bus, at) {

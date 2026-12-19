@@ -22,16 +22,11 @@ burstpoint/
 │
 ├── games/                        # Autonomous simulation games adhering to GameAdapter (see games/README.md)
 │   ├── multiplying-ball-race/    # 🔒 Flagship multiplying marble race (locked v1.0.0)
-│   ├── multiplying-ball-race-premium/ # Premium multiplying marble race variant
 │   ├── marble-lab/               # The Marble Lab (8-mode V3/V4 physics Shorts engine; see games/marble-lab/README.md)
 │   ├── mob-multiplier-rush/      # Crowd-multiplier lane game
 │   ├── mega-plinko/              # 1,000x jackpot plinko physics environment
-│   ├── sumo-battle-royale/       # 16-competitor ring-out battle royale
 │   ├── neon-brick-breaker/       # High-speed brick destruction swarm
-│   ├── marble-run/               # Rube Goldberg mechanical course
-│   ├── canvas-arcade/            # Adapted canvas Tetris with autopilot
-│   ├── suika-game/               # Adapted Suika fruit-merge game
-│   └── knife-hit/                # Adapted Knife Hit game
+│   └── suika-game/               # Adapted Suika fruit-merge game
 │
 ├── orchestrator/                 # Multi-game CLI & staged proof-of-work pipeline (see orchestrator/README.md)
 ├── scripts/                      # Active production-worker, Marble Lab CLI, game-lock & studio sync (see scripts/README.md)
@@ -61,7 +56,7 @@ burstpoint/
 
 ## 3. Main Application Entry Points
 
-- **Mixed local batch:** `npm run batch:mixed -- --count 90 --out output/monthly-shorts` — mixed 9:16 duration cohorts across existing adapters; bounded candidate windows, source-bound round evidence, Chrome reuse, encoded video concatenation, replay-grounded script/SRT, optional bounded AI phrasing and local speech-stem mixing, and local posting kit. The existing factory and production approval pipeline remain independent.
+- **Mixed local batch:** `npm run batch:mixed -- --count 90 --out output/monthly-shorts` — five games in eight default formats. `scripts/lib/mixed-duration-plan.js` owns selection, `core/narrative/episode-premise.js` supplies shared facts and `scripts/lib/episode-cover.js` crops a verified frame. The runner handles bounded candidate windows, source-bound round evidence, Chrome reuse, encoded video concatenation, replay-grounded script/SRT, optional bounded AI phrasing and local speech-stem mixing, and local posting kit. The existing factory and production approval pipeline remain independent.
 - **CLI Production Orchestrator:** `node orchestrator/index.js [command]`
   - `games:list` — Inspect registered game adapters and statuses
   - `game:run --game <type>` — Run autonomous simulation match
@@ -125,6 +120,7 @@ Adding a new game to Burstpoint requires zero modifications to the core orchestr
 
 - **Extending Rendering:**
   For Marble Lab (`games/marble-lab/rendering/`), arena art, machine art, obstacles, materials, and HUD live in focused UMD modules composed by `renderer.js`. For the locked flagship (`games/multiplying-ball-race/rendering/layers/`), each layer exports a dedicated draw function (`renderBackground`, `renderHeader`, `renderTracks`, etc.) operating on `(ctx, engine, theme, director, w, h)`.
+  Mixed episode cue and poster typography share the measured two-line layout in `core/visual/episode-typography.js`; the separate poster page loads the same local font as the replay canvas.
   Color palettes and visual styles are decoupled in `games/multiplying-ball-race/rendering/themes.js`.
 - **Extending Physics:**
   Simulation algorithms reside in `games/<game>/engine/`. To customize ball interactions, spatial grid neighbor searches, or restitution parameters, extend `CollisionSolver` in `collisions.js` and `PhysicsWorld` in `physics.js`.

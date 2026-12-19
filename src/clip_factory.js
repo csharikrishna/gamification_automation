@@ -31,11 +31,11 @@ class ClipFactory {
 
       if (gameType === 'multi_race') {
         const archetypes = [
-          { title: '⚡ 1 BALL VS 100 BALLS: CAN MULTIPLY WIN? ⚡', leftStart: 1, rightStart: 100, lType: 'multiply', lVal: 3, rType: 'add', rVal: 8 },
-          { title: '📈 EXPONENTIAL ×2 VS LINEAR +25 SHOWDOWN 📈', leftStart: 4, rightStart: 30, lType: 'multiply', lVal: 2, rType: 'add', rVal: 25 },
-          { title: '🔥 50,000 MARBLE SURGE: ×4 VS ×3 🔥', leftStart: 2, rightStart: 12, lType: 'multiply', lVal: 4, rType: 'multiply', lVal: 3 },
-          { title: '⚠️ HIGH STAKES GAMBLE: ×5 VS SAFE +15 ⚠️', leftStart: 5, rightStart: 20, lType: 'multiply', lVal: 5, rType: 'add', rVal: 15 },
-          { title: '🌿 FIBONACCI VS EXPONENTIAL 2ⁿ 🌿', leftStart: 1, rightStart: 2, lType: 'multiply', lVal: 2, rType: 'multiply', rVal: 2 }
+          { leftStart: 1, rightStart: 100, lType: 'multiply', lVal: 3, rType: 'add', rVal: 8 },
+          { leftStart: 4, rightStart: 30, lType: 'multiply', lVal: 2, rType: 'add', rVal: 25 },
+          { leftStart: 2, rightStart: 12, lType: 'multiply', lVal: 4, rType: 'multiply', lVal: 3 },
+          { leftStart: 5, rightStart: 20, lType: 'multiply', lVal: 5, rType: 'add', rVal: 15 },
+          { leftStart: 1, rightStart: 2, lType: 'multiply', lVal: 2, rType: 'multiply', rVal: 2 }
         ];
         const arch = archetypes[(i - 1) % archetypes.length];
 
@@ -43,7 +43,7 @@ class ClipFactory {
           id: `clip_race_${String(i).padStart(2, '0')}`,
           gameType: 'multi_race',
           seed,
-          title: arch.title,
+          title: `${arch.leftStart} vs ${arch.rightStart} · First through six gates`,
           subtitle: `Candidate #${i} · Seed ${seed}`,
           durationSeconds: 15,
           fps: 60,
@@ -67,76 +67,49 @@ class ClipFactory {
               }))
             }
           },
-          hookText: `Who wins: ${arch.leftStart} ball (×${arch.lVal}) or ${arch.rightStart} balls? 😱`,
+          hookText: `Can ×${arch.lVal} catch ${arch.rType === 'multiply' ? '×' : '+'}${arch.rVal}?`,
           tags: ['#shorts', '#physics', '#gaming', '#marblerun', '#satisfying']
         };
 
       } else if (gameType === 'mega_plinko') {
         const ballCounts = [120, 160, 200, 250, 300];
         const count = ballCounts[(i - 1) % ballCounts.length];
-        const titles = [
-          '🎰 1,000× JACKPOT HUNT · CAN WE HIT GOLD? 🎰',
-          '⚡ 250 GLOWING BALLS VS PYRAMID OF FORTUNE ⚡',
-          '💰 EXTREME HIGH-ROLLER PLINKO: ALL OR NOTHING 💰',
-          '🔥 UNSTOPPABLE MARBLE AVALANCHE · PICK YOUR BIN! 🔥'
-        ];
 
         cfg = {
           id: `clip_plinko_${String(i).padStart(2, '0')}`,
           gameType: 'mega_plinko',
           seed,
-          title: titles[(i - 1) % titles.length],
+          title: `Plinko · ${count} balls`,
           subtitle: `Dropping ${count} balls · 1,000× jackpot hunt!`,
           durationSeconds: 15,
           fps: 60,
           ballCount: count,
-          hookText: `Can ANY of these ${count} balls hit the 1,000× slot?! 🎰`,
+          hookText: `How many drops will reach the gold edges?`,
           tags: ['#plinko', '#jackpot', '#satisfying', '#shorts', '#physics']
         };
 
-      } else if (gameType === 'sumo_arena') {
-        const competitorCounts = [24, 32, 40, 48];
-        const count = competitorCounts[(i - 1) % competitorCounts.length];
-        const titles = [
-          '👑 32-MARBLE BATTLE ROYALE · 1 SOLE SURVIVOR 👑',
-          '🔥 RING OF FIRE: LAST MARBLE IN THE CIRCLE WINS 🔥',
-          '⚡ TITAN GOLD VS CYBER CYAN · DEADLY KNOCKOUTS ⚡',
-          '💀 SHRINKING DANGER ZONE: WHO OUTLASTS THEM ALL? 💀'
-        ];
-
+      } else if (gameType === 'suika_game') {
+        const targetScore = 200 + 25 * (i % 8);
         cfg = {
-          id: `clip_sumo_${String(i).padStart(2, '0')}`,
-          gameType: 'sumo_arena',
-          seed,
-          title: titles[(i - 1) % titles.length],
-          subtitle: `${count} autonomous marbles battle for survival!`,
-          durationSeconds: 15,
-          fps: 60,
-          competitorCount: count,
-          hookText: `Pick your marble color before the ring shrinks! 👑`,
-          tags: ['#battleroyale', '#sumo', '#marbles', '#shorts', '#gaming']
+          id: `clip_fruit_${String(i).padStart(2, '0')}`, gameType, seed,
+          title: `Can the fruit reach ${targetScore} points?`, durationSeconds: 18, fps: 60,
+          targetScore, targetTier: 'pineapple', handicapFruits: 5 + i % 4, pace: 3,
+          hookText: `${targetScore} points or a pineapple?`, tags: ['#fruitmerge', '#shorts']
         };
-
       } else if (gameType === 'brick_breaker') {
         const ballBudgets = [180, 240, 300, 360];
         const count = ballBudgets[(i - 1) % ballBudgets.length];
-        const titles = [
-          '💥 300 BALL SWARM VS 1,000 HP NEON BRICKS 💥',
-          '🌈 CAN THIS GLOWING SWARM CLEAR 100% OF THE BOARD? 🌈',
-          '⚡ ASMR BRICK DEMOLITION: MAXIMUM SATISFACTION ⚡',
-          '🔥 UNSTOPPABLE CANNON BARRAGE DEMOLISHES EVERYTHING 🔥'
-        ];
 
         cfg = {
           id: `clip_breaker_${String(i).padStart(2, '0')}`,
           gameType: 'brick_breaker',
           seed,
-          title: titles[(i - 1) % titles.length],
-          subtitle: `${count} physics balls unleashed on heavy neon bricks!`,
+          title: `${count} balls against the brick wall`,
+          subtitle: `${count} balls · How many bricks will survive?`,
           durationSeconds: 15,
           fps: 60,
           ballCount: count,
-          hookText: `Watch the entire board get demolished in 15 seconds! 💥`,
+          hookText: `Can ${count} balls clear the wall?`,
           tags: ['#brickbreaker', '#asmr', '#satisfying', '#shorts', '#physics']
         };
       }
@@ -184,7 +157,7 @@ class ClipFactory {
     let dramaScore = 20;
     if (config.gameType === 'multi_race' && result.winner) dramaScore = 25;
     if (config.gameType === 'mega_plinko' && result.score > 500) dramaScore = 25;
-    if (config.gameType === 'sumo_arena' && result.aliveCount <= 2) dramaScore = 25;
+    if (config.gameType === 'suika_game' && result.mergesCount >= 6) dramaScore = 25;
     if (config.gameType === 'brick_breaker' && result.score >= 50) dramaScore = 25;
 
     // D. Technical Integrity (25 pts): 0 crashes, proper termination
@@ -224,13 +197,13 @@ class ClipFactory {
   // 3. Generate and evaluate the full 100-candidate batch
   generateBatch100() {
     console.log('='.repeat(70));
-    console.log('🏭 BURSTPOINT CLIP PRODUCTION FACTORY — 100-CANDIDATE BATCH PIPELINE');
+    console.log('🏭 BURSTPOINT CLIP PRODUCTION FACTORY — CANDIDATE BATCH PIPELINE');
     console.log('='.repeat(70));
 
-    const games = ['multi_race', 'mega_plinko', 'sumo_arena', 'brick_breaker'];
+    const games = ['multi_race', 'mega_plinko', 'suika_game', 'brick_breaker'];
     const catalog = {
       generatedAt: new Date().toISOString(),
-      totalTarget: 100,
+      totalTarget: games.length * this.targetPerGame,
       totalGenerated: 0,
       totalQualified: 0,
       games: {},
@@ -241,7 +214,7 @@ class ClipFactory {
     let duplicatesFiltered = 0;
 
     for (const g of games) {
-      console.log(`\n📦 Generating & Simulating 25 Candidates for [${g}]...`);
+      console.log(`\n📦 Generating & Simulating ${this.targetPerGame} Candidates for [${g}]...`);
       const scenarios = this.generateScenariosForGame(g, this.targetPerGame);
       catalog.games[g] = { target: scenarios.length, qualified: 0, list: [] };
 
@@ -278,8 +251,8 @@ class ClipFactory {
     fs.writeFileSync(catalogPath, JSON.stringify(catalog, null, 2));
 
     console.log('\n' + '='.repeat(70));
-    console.log('🎉 100-CANDIDATE BATCH PRODUCTION COMPLETE!');
-    console.log(`Total Candidates Evaluated: ${catalog.totalGenerated}/100`);
+    console.log('🎉 CANDIDATE BATCH PRODUCTION COMPLETE!');
+    console.log(`Total Candidates Evaluated: ${catalog.totalGenerated}/${catalog.totalTarget}`);
     console.log(`Total Qualified for Release: ${catalog.totalQualified}`);
     console.log(`Near-Duplicates Filtered:    ${duplicatesFiltered}`);
     console.log(`Catalog saved to:            ${catalogPath}`);

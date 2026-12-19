@@ -17,12 +17,15 @@ function mockRound(j,seed,profile,seconds){
     audioStyle:selectMusicStyle('immersive',j.experience||j.game,seed),fullResult:result,result,eventHash:'e'.repeat(64),resultHash:hashJSON(result),traceHash:'t'.repeat(64),conceptHash:'c'.repeat(64),
     config:j.game==='marble_lab'?null:gameConfig(j,seed,profile)};
 }
-test('60/90-video plans cover all registered games and nine Marble modes, with nonoverlapping bounded seed windows',()=>{
+test('60/90-video plans cover the curated rotation, with nonoverlapping bounded seed windows',()=>{
   for(const count of [60,90]){
     const config={count,seed:1337,candidates:12,profile:'MIXED'},one=schedule(config);
     assert.deepEqual(one,schedule(config));
-    assert.equal(one.length,count);assert.equal(new Set(one.map(j=>j.game)).size,GameRegistry.list().length);
-    assert.equal(new Set(one.filter(j=>j.game==='marble_lab').map(j=>j.experience)).size,9);
+    assert.equal(one.length,count);assert.deepEqual([...new Set(one.map(j=>j.game))].sort(),['brick_breaker','marble_lab','mega_plinko','multi_race','suika_game']);
+    assert.equal(one.filter(j=>j.profile==='EXTENDED').length,count/5);
+    assert.equal(one.filter(j=>j.profile==='STANDARD').length,count*2/5);
+    assert.equal(one.filter(j=>j.profile==='QUICK').length,count*2/5);
+    assert.equal(new Set(one.filter(j=>j.game==='marble_lab').map(j=>j.experience)).size,4);
     assert.equal(new Set(one.map(j=>j.profile)).size,3);
     for(let i=1;i<count;i++)assert.equal(one[i].firstSeed-one[i-1].firstSeed,config.candidates*MAX_WINDOWS);
     assert(one.every(x=>x.gameStatus&&x.status==='pending'));
@@ -61,7 +64,7 @@ test('real Suika cooldown loads subsequent fruit, continues action and replays d
   assert(g.getEvents().filter(e=>e.type==='gate_chime').length>=3);
 });
 test('real generic clip is bounded by actual result and leaves original deadline intact',()=>{
-  const job=formats().find(x=>x.game==='mob_multiplier_rush'),p=genericCandidate(job,1234,'STANDARD',{min:8,max:40});
+  const job=formats(true).find(x=>x.game==='mob_multiplier_rush'),p=genericCandidate(job,1234,'STANDARD',{min:8,max:40});
   assert(p);assert(p.duration<p.config.durationSeconds);assert(p.duration-p.finishTime<=1.22);assert(p.resultHash===hashJSON(p.result));
 });
 test('immersive procedural score is deterministic, stereo, varied by game/seed, bounded and finite for long durations',()=>{
@@ -72,8 +75,8 @@ test('immersive procedural score is deterministic, stereo, varied by game/seed, 
   assert.deepEqual(a.dryL,b.dryL);assert.notDeepEqual(a.dryL,a.dryR);assert.notDeepEqual(a.dryL,c.dryL);assert.notDeepEqual(a.dryL,d.dryL);
   let peak=0;for(const v of a.dryL){assert(Number.isFinite(v));peak=Math.max(peak,Math.abs(v));}assert(peak>.01&&peak<.8);
   assert(a.dryL[0]===0&&Math.abs(a.dryL.at(-1))<.001);assert(off.dryL.every(v=>v===0));
-  assert.equal(selectMusicStyle('immersive','sumo_arena',2),'immersive_suspense');
-  assert.equal(selectMusicStyle('auto','sumo_arena',2),'mechanical'); // legacy auto preserved
+  assert.equal(selectMusicStyle('immersive','brick_breaker',2),'immersive_mechanical');
+  assert.equal(selectMusicStyle('auto','brick_breaker',2),'mechanical'); // legacy auto preserved
 });
 test('immersive audio maps authoritative timings without altering source trace or duplicating finish',()=>{
   const input=[{type:'gate_chime',time:1},{type:'bounce',time:2},{type:'multiplication_major',time:3}];
@@ -92,13 +95,85 @@ test('completed artifacts are reused, failed round attempts retry, tampered outp
     renderRound:async(j,r,d,b,s)=>{renders++;fs.mkdirSync(d,{recursive:true});if(renders===1)throw Error('transient test failure');
       const video=path.join(d,'video.mp4'),cover=path.join(d,'cover.jpg');fs.writeFileSync(video,'video '+r.seed);fs.writeFileSync(cover,'cover '+r.seed);
       atomic(path.join(d,'round.json'),{source:s,planHash:hashJSON(r),video:'video.mp4',cover:'cover.jpg',coverHash:digest(cover),
-        validation:valid(video,r.frameCount),proof:{eventHash:r.eventHash,resultHash:r.resultHash,audioStyle:r.audioStyle}});
+        coverFrameSeconds:0.5,validation:valid(video,r.frameCount),proof:{eventHash:r.eventHash,resultHash:r.resultHash,audioStyle:r.audioStyle}});
     },
     assemble:async(d,rs,n)=>{assemblies++;const video=path.join(d,'episode.mp4'),cover=path.join(d,'cover.jpg');fs.copyFileSync(rs[0].video,video);fs.copyFileSync(rs[0].cover,cover);return {validation:valid(video,n),coverHash:digest(cover)};}
   };
   let state=await runBatch(o,deps);assert(state.jobs.every(j=>j.status==='completed'));assert.equal(renders,3);assert.equal(assemblies,2);
   state=await runBatch(o,deps);assert.equal(renders,3);assert.equal(assemblies,2);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'mixed_batch_index.json'))).videos,2);
+  const file=path.join(dir,'001','episode.json');
+  const record=JSON.parse(fs.readFileSync(file,'utf8'));
+  atomic(file,{...record,coverFrameSeconds:1.1});
+  await assert.rejects(()=>runBatch(o,deps),/cover time/);
+  atomic(file,record);
   fs.appendFileSync(path.join(dir,'001','episode.mp4'),'tampered');
   await assert.rejects(()=>runBatch(o,deps),/checksum/);
+});
+
+test('only creative motion holds consume replacement seeds, with a hard stop after three plans',async t=>{
+  for(const [error,expected,status] of [['Gameplay low-motion hold',3,'rejected'],['Round replay proof mismatch',1,'failed']]){
+    const o=parseArgs(['--out',temp(t),'--game','brick_breaker','--profile','QUICK','--count','1','--seed','50']);
+    const seen=[];
+    const state=await runBatch(o,{
+      sourceIdentity:()=>source,
+      browserApi:{createRenderBrowser:async()=>({connected:true}),closeRenderBrowser:async()=>{}},
+      planEpisode:(j,d)=>planEpisode(j,d,async(j,s,p)=>mockRound(j,s,p,14)),
+      renderRound:async(j,r)=>{seen.push(r.seed);throw Error(error);}
+    });
+    assert.equal(state.jobs[0].status,status);
+    assert.equal(seen.length,expected);
+    assert.equal(new Set(seen).size,expected);
+    assert.equal(state.jobs[0].holds?.length||0,status==='failed'?0:3);
+    assert.equal(state.jobs[0].error,error);
+  }
+});
+test('the two PR20 brick boards report real survivors, preserve the challenge and end only once',()=>{
+  const {compileStory,validateScript}=require('../core/narrative/shorts-script');
+  const {directedRound}=require('../scripts/batch-mixed');
+  const [job]=schedule({game:'brick_breaker',count:1,candidates:12,seed:1337,profile:'STANDARD'});
+  const rounds=[1349,1361].map(seed=>genericCandidate(job,seed,'QUICK'));
+  const script=compileStory(rounds);
+  job.plan={rounds,script,totalFrames:rounds.reduce((n,r)=>n+r.frameCount,0)};
+  validatePlan(job,job.plan);
+  const first=directedRound(job,0),last=directedRound(job,1);
+  assert.equal(first.episode.bridge,true);
+  assert.equal(last.episode.bridge,false);
+  assert.equal(last.episode.previous,'41 of 42');
+  assert.equal(last.episode.cues[0].startMs,0);
+  assert.match(last.episode.cues[0].text,/Round 2.*200 balls beat 41/);
+  assert.equal(first.episode.cues.at(-1).text,'41 of 42. 1 survived.');
+  assert.equal(last.episode.cues.at(-1).text,'37 of 42. 5 survived.');
+  assert.equal(first.fullResult.winner,'99% DAMAGE');
+  assert.equal(last.fullResult.winner,'98% DAMAGE');
+  const events=script.cues.filter(c=>c.kind==='event').map(c=>c.text);
+  assert.equal(events.length,new Set(events).size);
+  assert(!events.some(s=>s.includes('left')));
+  const kit=kitFor(job,source,'test',{},1.6);
+  assert(!/99%|98%|37 of|41 of|subscribe/i.test(JSON.stringify(kit.youtube)));
+  assert.equal(kit.result.winner,null);
+  assert.match(kit.youtube.description,/260 and 200/);
+  const altered=structuredClone(job.plan);
+  altered.rounds[0].fullResult.bricksDemolished=42;
+  assert.throws(()=>validatePlan(job,altered),/Authoritative result mismatch/);
+  const changed=structuredClone(script);changed.cues.at(-1).text='All 42 down.';
+  assert.throws(()=>validateScript(rounds,changed),/mismatch/);
+});
+test('default rotation excludes specialist runs without losing explicit access or accepting retired IDs',()=>{
+  const manual=game=>schedule({game,seed:7,count:1,candidates:2})[0];
+  assert.equal(manual('mob_multiplier_rush').game,'mob_multiplier_rush');
+  assert.equal(manual('factory_run').experience,'factory_run');
+  assert.equal(formats().length,8);
+  assert.equal(formats(true).length,14);
+  for(const game of ['sumo_arena','marble_run','canvas_tetris','knife_hit','multi_race_premium']){
+    assert.throws(()=>manual(game),/Unknown/);
+  }
+});
+test('cover candidates use exact frame times and stay clear of the finish',()=>{
+  const {candidates}=require('../scripts/lib/episode-cover');
+  for(const f of formats()){
+    const frames=candidates(f.game,4);
+    assert(frames.length>=2);
+    assert(frames.every(x=>Number.isInteger(x)&&x>0&&x<3*60));
+  }
 });

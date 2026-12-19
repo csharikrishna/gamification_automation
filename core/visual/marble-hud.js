@@ -347,6 +347,7 @@
     const stageCount=hasCourse?(state.arena.course.stages?.length||3):0;
     const countText=left.initialCount+' vs '+right.initialCount;
     const hook=PREMISES[state.mode]||state.concept?.openingHook?.headline||headline;
+    const simpleIntro=opening&&opts.episode;
     const topText=done?headline:opening?countText:TITLES[state.mode]||headline;
     ctx.save();
     if(opening||done)kineticWords(ctx,topText,center,h*0.052,v.width,done?86:90,primary,
@@ -361,6 +362,10 @@
       if(done&&winner?.id===team.id){ctx.save();ctx.globalAlpha=.16;ctx.fillStyle=team.color;ctx.fillRect(x,y,cw,rowH);ctx.restore();}
       ctx.fillStyle=team.color;ctx.fillRect(x,y+rowH-3*uiScale,cw,Math.max(2,(done&&winner?.id===team.id?7:3)*uiScale));
       const identityAge=opening?openingAge:done?Math.max(0,videoTime-finishVideo):1;
+      if (simpleIntro) {
+        kineticText(ctx,name(team,i),x+cw/2,y+rowH*.48,cw-12*uiScale,48,team.color,identityAge,uiScale);
+        return;
+      }
       kineticText(ctx,name(team,i),x+cw/2,y+14*uiScale,cw-12*uiScale,36,team.color,identityAge,uiScale);
       if (opening) {
         // Schematic starting populations; exact counts remain in the headline.
@@ -376,11 +381,11 @@
     const rule=done?(payoffDetail(state)||'FINAL RESULT'):opening
       ? (hasCourse?courseRule:state.mode==='comeback_machine'?comebackRule(state):rulesText(state))
       : scoreUnit(state)+' · '+Math.ceil(Math.max(0,state.durationSeconds-state.simTime))+'s';
-    kineticText(ctx,rule,center,h*0.151,v.width,36,primary,opening?openingAge:done?Math.max(0,videoTime-finishVideo):1,uiScale);
+    kineticText(ctx,rule,center,h*(simpleIntro?.16:.151),v.width,simpleIntro?42:36,primary,opening?openingAge:done?Math.max(0,videoTime-finishVideo):1,uiScale);
     if (done && !payoffDetail(state)) text(ctx,scoreUnit(state),center,h*0.174,v.width,31,muted,'center',uiScale);
-    else if (opening && hook !== countText) text(ctx,hook,center,h*0.174,v.width,40,primary,'center',uiScale);
+    else if (opening && !simpleIntro && hook !== countText) text(ctx,hook,center,h*0.174,v.width,40,primary,'center',uiScale);
     else if (moment) kineticWords(ctx,moment.text,center,h*0.172,v.width,moment.priority>=6?36:32,moment.color,moment.age,null,uiScale,moment.motion||'normal');
-    else if (hasCourse && !done) {
+    else if (hasCourse && !done && !simpleIntro) {
       const stage=state.arena.course.stages.find(s=>s.id===opts.layout?.stageId);
       if(stage)kineticWords(ctx,stage.label,center,h*0.174,v.width,30,primary,opts.stageAge??1,left.color,uiScale,'stage');
     }
@@ -410,5 +415,5 @@
     ctx.restore();
   }
 
-  return { drawMobileMarbleHUD, currentMoment, competitionStakes, payoffDetail, teamScore, scoreUnit, comebackRule, kineticPose, kineticWords, scorePopPose, layoutStats, clearLayouts };
+  return { NAMES, drawMobileMarbleHUD, currentMoment, competitionStakes, payoffDetail, teamScore, scoreUnit, comebackRule, kineticPose, kineticWords, scorePopPose, layoutStats, clearLayouts };
 });
