@@ -120,6 +120,7 @@ Adding a new game to Burstpoint requires zero modifications to the core orchestr
 
 - **Extending Rendering:**
   For Marble Lab (`games/marble-lab/rendering/`), arena art, machine art, obstacles, materials, and HUD live in focused UMD modules composed by `renderer.js`. For the locked flagship (`games/multiplying-ball-race/rendering/layers/`), each layer exports a dedicated draw function (`renderBackground`, `renderHeader`, `renderTracks`, etc.) operating on `(ctx, engine, theme, director, w, h)`.
+  Mixed episode cue and poster typography share the measured two-line layout in `core/visual/episode-typography.js`; the separate poster page loads the same local font as the replay canvas.
   Color palettes and visual styles are decoupled in `games/multiplying-ball-race/rendering/themes.js`.
 - **Extending Physics:**
   Simulation algorithms reside in `games/<game>/engine/`. To customize ball interactions, spatial grid neighbor searches, or restitution parameters, extend `CollisionSolver` in `collisions.js` and `PhysicsWorld` in `physics.js`.

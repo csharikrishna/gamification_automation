@@ -103,6 +103,7 @@ function premise(game, experience, cfg = {}, result = {}, fallback = []) {
       sub: `${l} vs ${r}`,
       rule,
       names,
+      colors: teams.map(t => /^#[0-9a-f]{6}$/i.test(t?.color || '') ? t.color : null),
       hooks: hooks.filter((x) => x.split(/\s+/).length <= 12),
       questions: [
         `Who had the edge at the start, ${l} or ${r}?`,

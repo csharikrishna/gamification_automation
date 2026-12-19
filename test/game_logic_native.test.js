@@ -114,3 +114,75 @@ test('native Chrome parity and canvas smoke: nine Marble Lab workloads plus adve
     await new Promise(resolve=>server.close(resolve));
   }
 });
+
+test('episode typography fits truthful captions and posters in native Chrome', {timeout:60000}, async()=>{
+  const server=createStudioServer(path.resolve(__dirname,'..'),{
+    frame:(_req,res)=>res.writeHead(405).end(), finish:(_req,res)=>res.writeHead(405).end()
+  });
+  let browser,page;
+  try {
+    const {port}=await listenLocal(server);
+    browser=await createRenderBrowser();
+    const prepared=await prepareRenderPage(browser,{port});page=prepared.page;
+    const boundaries=await page.evaluate(()=>{
+      const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1920;
+      const c=canvas.getContext('2d'), T=window.EpisodeTypography;
+      const tests=[
+        ['brick_breaker','42 bricks. Will one survive 260 balls?','hook','Break the entire wall'],
+        ['brick_breaker','The wall loses another brick.','event','Break the entire wall'],
+        ['brick_breaker','41 of 42. 1 survived.','result','Break the entire wall'],
+        ['mega_plinko','Can 210 drops hit gold 42 times?','hook','Gold at both edges pays 1,000×'],
+        ['suika_game','Which comes first, pineapple or 250 points?','hook','Match two of the same fruit'],
+        ['marble_lab','10 vs 10. Which side handles the changing forces?','hook','Two gravity rules'],
+        ['multi_race','Can 3 on the left beat 12 on the right?','hook','First through six gates wins'],
+      ];
+      const probe=[];
+      for(const [game,text,kind,rule] of tests){
+        const solo=['brick_breaker','mega_plinko','suika_game'].includes(game);
+        const layout=T.fit(c,text,{width:solo?884:806,size:solo?68:58,min:40,weight:770});
+        if(layout.lines.join(' ')!==text)throw Error('Changed caption');
+        if(layout.lines.length>2 || layout.size<40)throw Error('Unreadable layout');
+        c.clearRect(0,0,1080,1920);
+        const episode={index:1,count:1,game,rule,cues:[{kind,text,startMs:100,endMs:900}]};
+        // No active cue should paint anything.
+        window.drawEpisodeCue(c,episode,0);
+        if(c.getImageData(0,0,1080,1920).data.some(Boolean))throw Error('Early caption');
+        window.drawEpisodeCue(c,episode,.2);
+        const pixels=c.getImageData(0,0,1080,1920).data;
+        let x0=1080,y0=1920,x1=0,y1=0;
+        for(let y=0;y<1920;y++)for(let x=0;x<1080;x++)if(pixels[(y*1080+x)*4+3]){
+          x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);
+        }
+        if(x0<48||x1>960||y1<=y0)throw Error('Caption horizontal boundary '+game);
+        if(solo&&(y0<0||y1>=260||(game==='brick_breaker'&&kind==='event'&&y1>=181)))throw Error('Caption HUD boundary '+game);
+        if(!solo&&(y0<1540||y1>1850))throw Error('Race caption boundary '+game);
+        probe.push({game,kind,layout:layout.lines.length,size:layout.size,x0,y0,x1,y1});
+      }
+      return probe;
+    });
+    assert.equal(boundaries.length,7);
+    const frame=await page.evaluate(()=>{
+      const c=document.createElement('canvas');c.width=1080;c.height=1920;
+      const ctx=c.getContext('2d');ctx.fillStyle='#24334a';ctx.fillRect(0,0,1080,1920);
+      return c.toDataURL('image/jpeg');
+    });
+    const {compose}=require('../scripts/lib/episode-cover');
+    const cases=[
+      ['brick_breaker',null,{name:'Brick Breaker',title:'260 balls',sub:'42 bricks',rule:'Break the entire wall'}],
+      ['mega_plinko',null,{name:'Plinko',title:'210 drops',sub:'42 gold hits?',rule:'Gold at both edges pays 1,000×'}],
+      ['suika_game',null,{name:'Fruit Merge',title:'250 points',sub:'or pineapple?',rule:'Match two of the same fruit'}],
+      ['marble_lab','giant_vs_swarm',{name:'Marble Lab',title:'1 vs 73',sub:'Giant vs Swarm',names:['Giant','Swarm'],rule:'Most damage wins'}],
+      ['multi_race',null,{name:'Ball Race',title:'3 vs 12',sub:'Multiply vs Add',names:['Multiply','Add'],rule:'First through six gates wins'}],
+    ];
+    for(const [game,mode,angle] of cases){
+      const image=await page.evaluate(compose,{frame,game,mode,angle});
+      assert(Buffer.from(image,'base64').subarray(0,2).equals(Buffer.from([255,216])));
+    }
+    prepared.assertHealthy();
+    console.log('Typography: native caption bounds, 5 poster compositions and pinned font smoke passed.');
+  } finally {
+    if(page)await page.close().catch(()=>{});
+    await closeRenderBrowser(browser);
+    await new Promise(resolve=>server.close(resolve));
+  }
+});

@@ -1,5 +1,6 @@
 'use strict';
 const fs = require('node:fs');
+const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { scoreFrame } = require('./opening-cover');
 // Keep all candidates before the payoff. A brick launch needs a little longer
@@ -67,15 +68,14 @@ async function compose({ frame, game, mode, angle }) {
   const pop = fruit ? '#b34322' : bricks ? '#ff986b' : game === 'mega_plinko' ? '#ffcf53' : '#bef06d';
   c.fillStyle = paper;
   c.fillRect(0, 0, 1080, 1920);
-  function type(s, y, size, color, width = 944) {
-    c.font = '900 ' + size + 'px Inter, Arial, sans-serif';
-    c.textBaseline = 'middle';
-    c.textAlign = 'center';
-    c.fillStyle = color;
-    const scale = Math.min(1, width / c.measureText(s).width);
-    if (scale < 1) c.font = '900 ' + Math.floor(size * scale) + 'px Inter, Arial, sans-serif';
-    c.fillText(s, 540, y, width);
+  const T = globalThis.EpisodeTypography;
+  function type(s, x, y, size, color, {width=920, weight=760, min=size, align='left', maxLines=1}={}) {
+    const layout = T.fit(c,s,{width,size,min,weight,maxLines});
+    T.paint(c,layout,x,y,color,{align});
+    return layout;
   }
+  const number = (s) => /^(\d[\d,.]*)\s+(.+)$/.exec(s);
+  const centered = {align:'center'};
   const giant = mode === 'giant_vs_swarm';
   const crop = fruit
     ? [174, 1102, 732, 516]
@@ -105,17 +105,48 @@ async function compose({ frame, game, mode, angle }) {
     c.fillStyle = g;
     c.fillRect(0, top, 1080, h);
   }
-  type(angle.name.toUpperCase(), 112, 40, pop);
-  type(angle.title.toUpperCase(), 261, giant ? 204 : 146, ink);
-  type(angle.sub.toUpperCase(), 410, 88, pop);
-  const rule = bricks
-    ? 'Can all ' + angle.sub.split(' ')[0] + ' fall?'
-    : fruit
-      ? 'Which comes first?'
-      : angle.rule;
-  type(rule, 1670, 72, ink);
-  c.fillStyle = pop;
-  c.fillRect(475, 1783, 130, 9);
+  // A poster is not a UI: one unmistakable premise, real action and a
+  // supporting rule. Use each format's actual numbers; don't add fake drama.
+  const versus = /^(\d+) vs (\d+)$/i.exec(angle.title);
+  const title = number(angle.title), sub = number(angle.sub);
+  const left = 76;
+  const muted = fruit ? '#49745a' : '#bac7d9';
+  if (versus && angle.names?.length === 2) {
+    // Preserve each side's actual hue (including seed-dependent swaps).
+    // Blend with white only enough to remain readable on the dark poster.
+    const tint = (hex) => /^#[0-9a-f]{6}$/i.test(hex || '') ?
+      '#'+hex.slice(1).match(/../g).map(x=>Math.round(parseInt(x,16)*.76+255*.24).toString(16).padStart(2,'0')).join('') : ink;
+    const colors = [0,1].map(i=>tint(angle.colors?.[i]));
+    type(angle.name, 540, 105, 45, muted, {...centered,weight:630});
+    const columns = [281,799];
+    versus.slice(1).forEach((n,i)=>type(n,columns[i],278,224,colors[i],{...centered,width:424,min:138,weight:850}));
+    type('vs',540,282,76,muted,{...centered,width:114,weight:600});
+    angle.names.forEach((name,i)=>type(name,columns[i],436,64,colors[i],{...centered,width:424,min:45,weight:760,maxLines:2}));
+    type(angle.rule,540,1670,69,ink,{...centered,min:52,maxLines:2,weight:690});
+  } else if (bricks && title && sub) {
+    type(angle.name,left,105,45,muted,{weight:630});
+    const num = type(title[1],left,260,224,ink,{width:580,min:138,weight:850});
+    type(title[2],left+num.width+26,305,76,'#a1f5da',{width:928-num.width-26,min:54,weight:660});
+    type(sub[1]+' '+sub[2],left,445,100,pop,{min:72,weight:800});
+    type('Can all '+sub[1]+' fall?',left,1645,94,ink,{min:76,maxLines:2,weight:750});
+  } else if (fruit && title) {
+    type(angle.name,left,105,45,muted,{weight:630});
+    const num = type(title[1],left,264,244,ink,{width:620,min:148,weight:850});
+    type(title[2],left+num.width+26,305,74,ink,{width:928-num.width-26,min:54,weight:620});
+    type(angle.sub,left,446,96,pop,{width:928,min:72,weight:750,maxLines:2});
+    type('Which comes first?',left,1650,78,ink,{width:928,min:65,weight:740,maxLines:2});
+  } else if (game === 'mega_plinko' && title && sub) {
+    type(angle.name,540,98,45,muted,{...centered,weight:630});
+    type(title[1],540,245,213,ink,{...centered,min:145,weight:850});
+    type(title[2],540,382,69,muted,{...centered,weight:650});
+    type(angle.sub,540,1660,100,pop,{...centered,min:74,weight:820,maxLines:2});
+    type(angle.rule,540,1770,45,ink,{...centered,weight:620,min:34,maxLines:2});
+  } else {
+    type(angle.name,540,106,45,muted,{...centered,weight:630,min:38});
+    type(angle.title,540,268,148,ink,{...centered,min:72,maxLines:2,weight:820});
+    type(angle.sub,540,446,73,pop,{...centered,min:50,maxLines:2});
+    type(angle.rule,540,1660,69,ink,{...centered,min:44,maxLines:2,weight:670});
+  }
   return canvas.toDataURL('image/jpeg', 0.96).split(',')[1];
 }
 async function makeCover({ browser, video, cover, job, plan, marble }) {
@@ -148,6 +179,15 @@ async function makeCover({ browser, video, cover, job, plan, marble }) {
       );
   const page = await browser.newPage();
   try {
+    // about:blank cannot resolve Studio's relative @font-face URL. Load
+    // the very same pinned OFL font explicitly; fail closed on font failure.
+    const font = fs.readFileSync(path.resolve(__dirname,'../../assets/fonts/inter-latin-wght-normal.woff2')).toString('base64');
+    await page.evaluate(async data=>{
+      const face = new FontFace('Inter','url(data:font/woff2;base64,'+data+')',{weight:'100 900',style:'normal'});
+      document.fonts.add(await face.load());
+      await document.fonts.ready;
+    },font);
+    await page.addScriptTag({path:path.resolve(__dirname,'../../core/visual/episode-typography.js')});
     const jpeg = await page.evaluate(compose, {
       frame: 'data:image/jpeg;base64,' + src.toString('base64'),
       game: job.game,
@@ -161,4 +201,4 @@ async function makeCover({ browser, video, cover, job, plan, marble }) {
     await page.close();
   }
 }
-module.exports = { makeCover, candidates, selectFrame };
+module.exports = { makeCover, candidates, selectFrame, compose };
