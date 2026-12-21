@@ -126,7 +126,7 @@
     const objective = g.targetScore + ' points or ' + tiers[g.targetTier].name.toLowerCase() + '?';
     const clear=options.episode?.angle?.goal && globalThis.drawSoloEpisodeHUD;
     if(clear){
-      globalThis.drawSoloEpisodeHUD(c,options.episode,{done:g.finished,success:g.targetAchieved,score:g.score,best:tiers[g.highestTier].name},options.cue);
+      globalThis.drawSoloEpisodeHUD(c,options.episode,{done:g.finished,success:g.targetAchieved,score:g.score,best:tiers[g.highestTier].name},options.cue,options.videoTime ?? g.simTime);
     }else if (!options.cue) {
       if (g.finished) {
         label(
@@ -179,9 +179,9 @@
       c.fillText('→',493,1667);
       fruit(c,577,1667,45,1);
       c.fillText('+ points',720,1667);
-    }else label(clear ? 'Keep fruit below the red line' : g.mergesCount + ' merges   /   ' + g.score + ' pts', 1671, 45);
+    }else if(!clear||!g.finished) label(clear ? 'Keep fruit below the red line' : g.mergesCount + ' merges   /   ' + g.score + ' pts', 1671, 45);
     const best = tiers[g.highestTier].name;
-    label(
+    if(!clear||!g.finished)label(
       g.finished ? (clear?'Best merge   /   ':'Best fruit   /   ') + best : 'Next   /   ' + (tiers[g.nextFruitTier]?.name || best),
       1741,
       34,

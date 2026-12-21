@@ -115,3 +115,19 @@ the new native parity gate asserts complete event and result equality, including
 this seed. Old Brick Breaker outcome snapshots are intentionally not replay
 compatible across this source revision; retain the original revision for old
 jobs. No change to game rules or the locked game.
+
+### Final screen hierarchy (PR #21)
+
+Mixed episodes use a staged HUD instead of simultaneously displaying the hook,
+rule, status, score, and conclusion. Solo games have two top text rows; versus
+games show a matchup, the two named sides and the goal, then switch to a live
+score. The brief explanation of unfamiliar units appears during the opening
+or first live seconds; the remainder emphasizes action. Results replace the
+opening with the actual outcome and final score, and identify the current
+round in multi-round episodes. Fruit Merge illustrates how fruit combines
+and does not repeat its result in the footer. Authored factual event captions
+remain eligible in the Marble Lab lower safe zone; the script/SRT and optional
+commentary are retained. No fake progress, winner prediction or result changes.
+Native tests enforce the maximum top-row budget at opening, early live,
+later live and terminal phases across all eight default formats. The locked
+standalone race and manual non-episode presentation remain unchanged.

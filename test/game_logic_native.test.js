@@ -211,7 +211,7 @@ test('mixed viewer HUD explains live units and truthful final outcomes across th
     }
     const cases=[
       ['brick_breaker',null,1354,'bricks broken','hits left'],
-      ['suika_game',null,1337,'points','matching fruits'],
+      ['suika_game',null,1337,'points','same fruit'],
       ['mega_plinko',null,1236,'in gold','gold pockets'],
       ['multi_race',null,1337,'walls','strength left'],
       ...[['giant_vs_swarm',2003,'damage points','strength left'],['gravity_vs_chaos',4021,'laps','one trip'],['multiplication_vs_speed',1027,'laps','one trip'],['comeback_machine',5024,'laps','one trip']].map(([mode,seed,unit,rule])=>['marble_lab',mode,seed,unit,rule])
@@ -225,28 +225,33 @@ test('mixed viewer HUD explains live units and truthful final outcomes across th
         const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1920;
         const ctx=canvas.getContext('2d',{alpha:false});
         const text=[],frames=[];
-        const fill=ctx.fillText.bind(ctx);
-        ctx.fillText=(s,x,y,...rest)=>{if(y<340)text.push(String(s));return fill(s,x,y,...rest);};
+        const typography=window.EpisodeTypography, paint=typography.paint;
+        typography.paint=(c,layout,x,y,...rest)=>{if(y<340)text.push({s:layout.lines.join(' '),y});return paint(c,layout,x,y,...rest);};
         const episode={angle,game,index:1,count:2,cues:[]};
         function draw(time){
           text.length=0;
           g.render(ctx,{theme:config.theme||'dark_arcade',presentation:'cinematic',requirePremium:true,videoTime:time,episode});
           window.drawEpisodeCue(ctx,episode,time,g);
-          frames.push({text:text.join(' '),image:canvas.toDataURL('image/jpeg',.8)});
+          frames.push({text:text.map(t=>t.s).join(' '),rows:new Set(text.map(t=>t.y)).size,image:canvas.toDataURL('image/jpeg',.8)});
         }
+        try {
         draw(0);
         let n=0;
         while(!g.isFinished()&&n<(config.durationSeconds+6)*60){
           g.step(1/60);n++;
-          if(n===240)draw(n/60);
+          if(n===240||n===360)draw(n/60);
         }
         if(!g.isFinished())throw Error('No terminal state');
         draw(n/60);
         return {frames,result:g.getResult()};
+        } finally {typography.paint=paint;}
       },{config,angle,game});
       const first=result.frames[0].text.toLowerCase(), final=result.frames.at(-1).text.toLowerCase();
-      assert(first.includes(unit),game+' '+experience+' missing opening unit: '+first);
-      assert(first.includes(rule),game+' '+experience+' missing rule: '+first);
+      const live=result.frames[1].text.toLowerCase();
+      assert(live.includes(unit),game+' '+experience+' missing live unit: '+live);
+      assert((first+' '+live).includes(rule),game+' '+experience+' missing rule: '+first+' / '+live);
+      const solo=['brick_breaker','suika_game','mega_plinko'].includes(game);
+      result.frames.forEach((f,i)=>assert(f.rows<=(solo?2:game==='multi_race'?i===result.frames.length-1?4:3:i===1?4:3),game+' too many header rows: '+f.rows+' '+f.text));
       assert(final.includes(unit),game+' '+experience+' missing final unit: '+final);
       if(game==='brick_breaker')assert(final.includes(result.result.bricksDemolished+' / '+result.result.totalBricks),final);
       if(game==='suika_game')assert(final.includes(result.result.score+' points'),final);

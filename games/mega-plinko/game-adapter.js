@@ -362,7 +362,7 @@ class MegaPlinkoGame extends _GameAdapter {
 
     const clear=options.episode?.angle?.goal && globalThis.drawSoloEpisodeHUD;
     if(clear){
-      globalThis.drawSoloEpisodeHUD(ctx,options.episode,{done:!!this.winner,gold:this.jackpotHits,landed:this.slotBins.reduce((sum,s)=>sum+s.hitCount,0),total:this.ballBudget},options.cue);
+      globalThis.drawSoloEpisodeHUD(ctx,options.episode,{done:!!this.winner,gold:this.jackpotHits,landed:this.slotBins.reduce((sum,s)=>sum+s.hitCount,0),total:this.ballBudget},options.cue,options.videoTime ?? this.simTime);
     }else if(!options.cue){
       ctx.save();
       ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#ffda69';

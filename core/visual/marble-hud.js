@@ -352,8 +352,9 @@
       state.winCondition==='last_standing'?'Most surviving balls wins':state.winCondition==='first_to_finish'?'First to '+state.finishTarget+' finishes wins':'Most points wins';
     const detail=damage?'Block numbers = strength left':laps?(course?'One run = through all stages':'One lap = one trip to the finish'):
       state.winCondition==='last_standing'?'Keep your balls in the arena':state.winCondition==='first_to_finish'?'If time runs out, most finishes wins':'Watch the score as balls move';
-    const round=opts.episode.count>1?'Round '+opts.episode.index+' of '+opts.episode.count+' · ':'';
-    const label=done?(winner?angle.names[teams.indexOf(winner)]+' wins!':'Draw!'):goal;
+    const opening=!done&&videoTime<2.6;
+    const round=opts.episode.count>1?'Round '+opts.episode.index+'/'+opts.episode.count+' · ':'';
+    const label=done?round+(winner?angle.names[teams.indexOf(winner)]+' wins!':'Draw!'):opening?round+angle.counts.join(' vs '):goal;
     const scale=uiScale;
     function draw(s,x,y,width,size,min,color,weight=740){
       const layout=T.fit(ctx,s,{width,size:Math.round(size*scale),min:Math.max(12,Math.round(min*scale)),weight,maxLines:1});
@@ -361,22 +362,18 @@
     }
     ctx.save();
     try{
-      draw(label,center,61,v.width,65,36,primary,820);
-      if(round)draw(round.slice(0,-3),center,19,v.width,28,24,muted,650);
+      draw(label,center,57,v.width,57,34,primary,810);
       const cw=(v.width-22*scale)/2;
       teams.forEach((team,i)=>{
         const x=v.x+i*(cw+22*scale), cx=x+cw/2;
-        draw(angle.names[i],cx,133,cw,42,28,team.color);
-        draw(shortScore(teamScore(state,team))+' '+unit,cx,193,cw,53,28,primary,800);
-        ctx.fillStyle=team.color;ctx.fillRect(x,225*scale,cw,4*scale);
+        draw(angle.names[i],cx,122,cw,opening?50:42,28,team.color);
+        if(!opening)draw(shortScore(teamScore(state,team))+' '+unit,cx,190,cw,62,30,primary,820);
+        ctx.fillStyle=team.color;ctx.fillRect(x,(opening?156:230)*scale,cw,4*scale);
       });
-      if(videoTime<3.8&&!done){
-        draw('Started with '+angle.counts[0]+' vs '+angle.counts[1]+' balls',center,264,v.width,42,30,muted);
-      }else if(!done){
-        const rule=state.mode==='comeback_machine'?'Small team gets extra balls if far behind':state.mode==='gravity_vs_chaos'?'One side changes gravity':state.mode==='multiplication_vs_speed'?'One side copies, the other moves faster':damage?'Each hit lowers block strength':goal;
-        draw(rule,center,264,v.width,40,30,muted);
-      }else draw(goal,center,264,v.width,42,30,muted);
-      draw(detail,center,311,v.width,38,29,primary,630);
+      // One explanatory line only; after the opening the score replaces
+      // starting counts. No duplicate header/caption during the hook.
+      if(opening)draw(goal,center,210,v.width,44,30,primary,700);
+      else if(!done&&videoTime<5.2)draw(detail,center,280,v.width,38,29,muted,630);
     }finally{ctx.restore();}
     return true;
   }
