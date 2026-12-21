@@ -360,7 +360,10 @@ class MegaPlinkoGame extends _GameAdapter {
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, w, h);
 
-    if(!options.cue){
+    const clear=options.episode?.angle?.goal && globalThis.drawSoloEpisodeHUD;
+    if(clear){
+      globalThis.drawSoloEpisodeHUD(ctx,options.episode,{done:!!this.winner,gold:this.jackpotHits,landed:this.slotBins.reduce((sum,s)=>sum+s.hitCount,0),total:this.ballBudget},options.cue);
+    }else if(!options.cue){
       ctx.save();
       ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#ffda69';
       ctx.font='900 76px Inter, Arial, sans-serif';
@@ -388,7 +391,7 @@ class MegaPlinkoGame extends _GameAdapter {
       const sw = slot.maxX - slot.minX;
       ctx.beginPath();
       ctx.roundRect(slot.minX + 2, this.bottomY, sw - 4, slot.height, 12);
-      ctx.fillStyle = slot.glow > 0.1 ? slot.color : 'rgba(20, 26, 46, 0.85)';
+      ctx.fillStyle = slot.glow > 0.1 ? slot.color : clear && slot.value>=1000 ? '#8c6624' : 'rgba(20, 26, 46, 0.85)';
       ctx.fill();
       ctx.strokeStyle = slot.color;
       ctx.lineWidth = 2.5 + slot.glow * 3;
@@ -401,14 +404,14 @@ class MegaPlinkoGame extends _GameAdapter {
       ctx.fillStyle = slot.glow > 0.1 ? '#000000' : '#ffffff';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const label = slot.value >= 1000 ? '1000×' : `${slot.value}×`;
+      const label = clear ? String(slot.hitCount) : slot.value >= 1000 ? '1000×' : `${slot.value}×`;
       ctx.fillText(label, (slot.minX + slot.maxX) / 2, this.bottomY + 37, sw - 10);
 
       // Hit count badge
-      if (slot.hitCount > 0) {
+      if (clear || slot.hitCount > 0) {
         ctx.font = '800 24px "Inter", sans-serif';
         ctx.fillStyle = slot.glow > 0.1 ? '#000000' : slot.color;
-        ctx.fillText(String(slot.hitCount), (slot.minX + slot.maxX) / 2, this.bottomY + 75);
+        ctx.fillText(clear ? (slot.value>=1000?'GOLD':'balls') : String(slot.hitCount), (slot.minX + slot.maxX) / 2, this.bottomY + 75);
       }
       ctx.restore();
     }

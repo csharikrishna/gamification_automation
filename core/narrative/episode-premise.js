@@ -10,12 +10,13 @@ function premise(game, experience, cfg = {}, result = {}, fallback = []) {
       name: 'Brick Breaker',
       title: `${balls} balls`,
       sub: `${n} bricks`,
-      rule: 'Break the entire wall',
+      rule: 'Brick numbers = hits left',
+      goal: `Break all ${n} bricks`,
       hooks: [
-        `Can ${balls} balls clear ${n} bricks?`,
-        `${n} bricks. Will one survive ${balls} balls?`,
-        `${balls} balls against a wall of ${n}.`,
-        `How many of the ${n} will survive?`,
+        `Can ${balls} balls break all ${n} bricks?`,
+        `${n} bricks. Will any survive ${balls} balls?`,
+        `${balls} balls against ${n} bricks.`,
+        `How many of the ${n} bricks will survive?`,
       ],
       questions: [
         'Which row do you think will hold out?',
@@ -25,18 +26,19 @@ function premise(game, experience, cfg = {}, result = {}, fallback = []) {
     };
   }
   if (game === 'suika_game' && cfg.targetTier) {
-    const fruit = sentence(cfg.targetTier),
+    const fruit = sentence(String(cfg.targetTier)),
       score = cfg.targetScore;
     return {
       name: 'Fruit Merge',
       title: `${score} points`,
       sub: `or ${fruit.toLowerCase()}?`,
-      rule: 'Match two of the same fruit',
+      rule: 'Two matching fruits make a bigger one',
+      goal: `${score} points or a ${fruit.toLowerCase()}`,
       hooks: [
         `${score} points or a ${fruit.toLowerCase()}?`,
         `Which comes first, ${fruit.toLowerCase()} or ${score} points?`,
         `Can matching fruit earn ${score} points?`,
-        `Can a chain of merges make a ${fruit.toLowerCase()}?`,
+        `Can matching fruit make a ${fruit.toLowerCase()}?`,
       ],
       questions: [
         `Would you chase ${score} points or build a ${fruit.toLowerCase()}?`,
@@ -48,18 +50,20 @@ function premise(game, experience, cfg = {}, result = {}, fallback = []) {
   if (game === 'mega_plinko' && balls) {
     return {
       name: 'Plinko',
-      title: `${balls} drops`,
-      sub: `${balls / 5} gold hits?`,
-      rule: 'Gold at both edges pays 1,000×',
+      title: `${balls} balls`,
+      sub: `${Math.ceil(balls / 5)} into gold?`,
+      rule: 'Aim for the gold pockets at both edges',
+      goal: `${Math.ceil(balls / 5)} balls into gold`,
+      target: Math.ceil(balls / 5),
       hooks: [
-        `Can ${balls} drops hit gold ${balls / 5} times?`,
-        `${balls} drops. How many reach 1,000×?`,
-        `Will one in five of ${balls} hit gold?`,
-        `Can ${balls} drops beat ${balls / 5} gold hits?`,
+        `Can ${Math.ceil(balls / 5)} balls land in gold?`,
+        `Up to ${balls} balls. How many land in gold?`,
+        `Can ${Math.ceil(balls / 5)} balls find the gold pockets?`,
+        `Can these balls reach the gold pockets?`,
       ],
       questions: [
         'Which slot would you pick?',
-        'How many gold hits did you predict?',
+        'How many balls did you think would reach gold?',
         'Which side of the pyramid would you try?',
       ],
     };
@@ -68,26 +72,26 @@ function premise(game, experience, cfg = {}, result = {}, fallback = []) {
   const teams = cfg.competitors || [cfg.lanes?.left, cfg.lanes?.right];
   const [a, b] = teams.map((t) => t?.initialCount ?? t?.startBalls);
   const names = (
-    NAMES[mode === 'factory_run' ? 'multiplication_vs_speed' : mode] || teams.map((t) => t?.label || t?.name)
+    ({giant_vs_swarm:['Big ball','Small balls'], gravity_vs_chaos:['Normal gravity','Changing gravity'], multiplication_vs_speed:['Copying balls','Fast balls'], comeback_machine:['Small team','Big team'], multi_race:['Multiply','Add']})[mode] || NAMES[mode === 'factory_run' ? 'multiplication_vs_speed' : mode] || teams.map((t) => t?.label || t?.name)
   ).map((v) => v && sentence(v));
   if (a && b && names.every(Boolean)) {
     const [l, r] = names;
     const rule =
       {
-        giant_vs_swarm: 'Most damage wins',
-        multi_race: 'First through six gates wins',
-        gravity_vs_chaos: 'Two gravity rules',
-        multiplication_vs_speed: 'Clones against speed',
-        comeback_machine: 'Can the underdog catch up?',
-      }[mode] || mode.replaceAll('_', ' ');
+        giant_vs_swarm: 'Most block damage wins',
+        multi_race: `First to the bottom wins`,
+        gravity_vs_chaos: 'Most trips to the finish wins',
+        multiplication_vs_speed: 'Most trips to the finish wins',
+        comeback_machine: 'Most trips to the finish wins',
+      }[mode] || ({most_laps:'Most trips to the finish wins',last_standing:'Most surviving balls wins',first_to_finish:'First to '+cfg.rules?.finishTarget+' finishes wins',barrier_damage:'Most block damage wins'})[cfg.rules?.winCondition] || mode.replaceAll('_', ' ');
     const title = `${a} vs ${b}`;
     const hooks =
       mode === 'giant_vs_swarm'
         ? [
-            `One giant against ${b} marbles.`,
-            `Can one giant beat ${b} marbles?`,
-            `${b} against one. Who breaks more?`,
-            `Giant or swarm? Pick the harder hitter.`,
+            `One big ball against ${b} small balls.`,
+            `Can one big ball beat ${b} small balls?`,
+            `${b} small balls against one big ball.`,
+            `Which side can damage more blocks?`,
           ]
         : [
             `${l} or ${r}?`,
@@ -99,6 +103,7 @@ function premise(game, experience, cfg = {}, result = {}, fallback = []) {
           ];
     return {
       name: mode === 'multi_race' ? 'Ball Race' : 'Marble Lab',
+      counts: [a,b],
       title,
       sub: `${l} vs ${r}`,
       rule,
@@ -125,14 +130,14 @@ function resultLine(game, r, angle) {
   if (r.isDraw) return 'A draw.';
   if (game === 'brick_breaker' && r.totalBricks) {
     const left = r.totalBricks - r.bricksDemolished;
-    return left ? `${r.bricksDemolished} of ${r.totalBricks}. ${left} survived.` : `All ${r.totalBricks} down.`;
+    return left ? `${r.bricksDemolished} of ${r.totalBricks} bricks broken.` : `All ${r.totalBricks} bricks broken.`;
   }
   if (game === 'suika_game' && r.highestFruit) {
     const hit = r.finishReason === 'TARGET_OBJECTIVE_ACHIEVED';
-    return `${r.score} points. ${hit ? 'Goal met.' : 'Goal missed.'}`;
+    return `${r.score} points. ${hit ? 'Goal reached.' : 'Goal missed.'}`;
   }
   if (game === 'mega_plinko' && Number.isSafeInteger(r.jackpotHits))
-    return `${r.jackpotHits} gold ${r.jackpotHits === 1 ? 'hit' : 'hits'}.`;
+    return `${r.jackpotHits} ${r.jackpotHits === 1 ? 'ball' : 'balls'} landed in gold.`;
   const side = ['left', 'right'].indexOf(r.winnerSide);
   const name = angle.names?.[side] || r.winner;
   return typeof name === 'string' && /^[A-Za-z0-9 #.-]{1,32}$/.test(name) ? name + ' wins.' : 'Match complete.';

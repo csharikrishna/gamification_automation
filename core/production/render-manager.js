@@ -345,8 +345,8 @@ async function renderVideo(options = {}) {
           measuredAt=performance.now();
           const local=(f-startFrame)/fps;
           const cue=episode?.cues.find(c=>c.startMs<=local*1000&&local*1000<c.endMs);
-          game.render(ctx, { theme: simConfigWithTheme.theme, episode, cue });
-          if(episode)window.drawEpisodeCue(ctx,episode,local);
+          game.render(ctx, { theme: simConfigWithTheme.theme, episode, cue, videoTime:local });
+          if(episode)window.drawEpisodeCue(ctx,episode,local,game);
 
           work.drawMs+=performance.now()-measuredAt;measuredAt=performance.now();
           const blob = await new Promise(resolve => {

@@ -49,7 +49,7 @@ function directedRound(job,k){
   const offset=Math.round(rounds.slice(0,k).reduce((n,r)=>n+r.frameCount,0)*1000/FPS);
   const cues=script.cues.filter(c=>c.round===k+1).map(c=>({...c,startMs:c.startMs-offset,endMs:c.endMs-offset}));
   const previous=prior?.totalBricks?prior.bricksDemolished+' of '+prior.totalBricks:null;
-  const episode={game:job.game,index:k+1,count:rounds.length,bridge:k+1<rounds.length,previous,cues,rule:round.story.angle.rule};
+  const episode={game:job.game,index:k+1,count:rounds.length,bridge:k+1<rounds.length,previous,cues,rule:round.story.angle.rule,angle:round.story.angle};
   return {...round,episode};
 }
 function kitFor(job,source,id,validation,coverFrameSeconds){
@@ -67,9 +67,9 @@ function kitFor(job,source,id,validation,coverFrameSeconds){
   }else if(job.game==='suika_game'&&first.config?.targetTier){
     description=`Match identical fruit to grow the next one. The first goal is ${first.config.targetScore} points or a ${first.config.targetTier}.`;
   }else if(job.game==='mega_plinko'&&first.config?.ballCount){
-    description=`The two outer pockets pay 1,000×. Count the gold hits in ${first.config.ballCount} drops.`;
+    description=`Up to ${first.config.ballCount} balls. Can ${Math.ceil(first.config.ballCount/5)} land in the gold pockets at the edges?`;
   }else{
-    description=[angle.sub,angle.title,angle.rule].filter(Boolean).join(' · ');
+    description=[angle.sub,angle.counts ? angle.title+' starting balls' : angle.title,angle.rule].filter(Boolean).join(' · ');
     if(!/[.?!]$/.test(description))description+='.';
   }
   if(rounds.length>1&&job.game!=='brick_breaker')description+=' '+rounds.length+' rounds, each scored separately.';

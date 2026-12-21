@@ -23,7 +23,7 @@ function createScriptWriter(mode,{client,memory}={}){
         const choices=rounds.map(r=>r.story.slots.map(s=>({kind:s.kind,options:s.options})));
         // No arbitrary model-authored text enters a video or command line.
         // Select approved alternatives to shape the script without false claims.
-        const prompt='Direct a short vertical gameplay video. Pick the strongest concise opening, distinct natural reactions, and genuine ending. Avoid repeated lines across rounds. Choose only zero-based option indices for every slot in each round. Never add facts, text, timing or events. Return {"choices":[[0,1,...],...]}. Recent openings: '+JSON.stringify(history.slice(-12))+' Options: '+JSON.stringify(choices);
+        const prompt='Direct a short vertical gameplay video. Choose the clearest opening for a first-time viewer: a concrete challenge, plain words, natural reactions and a truthful ending. Prefer options that name what the numbers count. Avoid unexplained jargon. Avoid repeated lines across rounds. Choose only zero-based option indices for every slot in each round. Never add facts, text, timing or events. Return {"choices":[[0,1,...],...]}. Recent openings: '+JSON.stringify(history.slice(-12))+' Options: '+JSON.stringify(choices);
         const response=await client.generateJsonWithRetry(prompt,{temperature:.7,maxOutputTokens:512,
           schema:{type:'OBJECT',properties:{choices:{type:'ARRAY',items:{type:'ARRAY',items:{type:'INTEGER'}}}},required:['choices']}},1);
         if(!Array.isArray(response?.choices)||response.choices.length!==rounds.length||response.choices.some((a,i)=>!Array.isArray(a)||a.length!==choices[i].length))throw Error('Invalid script response');

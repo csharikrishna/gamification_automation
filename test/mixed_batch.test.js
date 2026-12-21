@@ -141,9 +141,9 @@ test('the two PR20 brick boards report real survivors, preserve the challenge an
   assert.equal(last.episode.bridge,false);
   assert.equal(last.episode.previous,'41 of 42');
   assert.equal(last.episode.cues[0].startMs,0);
-  assert.match(last.episode.cues[0].text,/Round 2.*200 balls beat 41/);
-  assert.equal(first.episode.cues.at(-1).text,'41 of 42. 1 survived.');
-  assert.equal(last.episode.cues.at(-1).text,'37 of 42. 5 survived.');
+  assert.match(last.episode.cues[0].text,/Round 2.*200 balls break more than 41 bricks/);
+  assert.equal(first.episode.cues.at(-1).text,'41 of 42 bricks broken.');
+  assert.equal(last.episode.cues.at(-1).text,'37 of 42 bricks broken.');
   assert.equal(first.fullResult.winner,'99% DAMAGE');
   assert.equal(last.fullResult.winner,'98% DAMAGE');
   const events=script.cues.filter(c=>c.kind==='event').map(c=>c.text);

@@ -17,8 +17,8 @@ const HOOKS = {
   ],
   suika_game: ['How big can the fruit get?', 'Can the fruit reach the target?', 'Watch for matching fruit.'],
   multiplication_vs_speed: [
-    'Can multiplication beat speed?',
-    'More marbles or more speed?',
+    'Can copying balls beat faster balls?',
+    'More balls or faster balls?',
     'Pick your side before the race.',
   ],
   factory_run: [
@@ -32,14 +32,14 @@ const HOOKS = {
     'Pick a survivor now.',
   ],
   comeback_machine: [
-    'Can the trailing side come back?',
+    'Can the smaller team catch up?',
     'Can the leader hold on?',
     'Watch for a change in the lead.',
   ],
   giant_vs_swarm: ['Can the giant beat the swarm?', 'One giant or a swarm?', 'Which size has the advantage?'],
   gravity_vs_chaos: [
-    'Which side handles the changing forces?',
-    'Gravity or chaos? Pick a side.',
+    'Can balls race when gravity keeps changing?',
+    'Normal gravity or changing gravity?',
     'Which marble team wins?',
   ],
   impossible_gate: [
@@ -59,15 +59,15 @@ const HOOKS = {
   ],
 };
 const EVENTS = {
-  multiplication: ['The swarm is growing.', 'More marbles join the action.', 'The numbers are changing.'],
-  lead: ['A lead change.', 'The lead has switched.', 'A different side takes the lead.'],
+  multiplication: ['More balls! The team is growing.', 'More marbles join the action.', 'The numbers are changing.'],
+  lead: ['The other side takes the lead.', 'The lead has switched.', 'A different side takes the lead.'],
   near_miss: ['That was close.', 'A narrow escape.', 'Watch that near miss.'],
   shield_block: ['The shield blocks a hit.', 'The shield takes the impact.', 'A hit is stopped by the shield.'],
   barrier_break: ['The barrier breaks.', 'A barrier gives way.', 'There goes the barrier.'],
   tile_break: ['A tile breaks.', 'The tile gives way.', 'One tile is down.'],
   brick_shatter: ['A brick breaks.', 'The wall loses another brick.', 'There goes a brick.'],
   elimination: ['A competitor is out.', 'One less competitor.', 'Another marble is eliminated.'],
-  comeback_trigger: ['The underdog gets a boost.', 'Here comes the boost.', 'A chance to catch up.'],
+  comeback_trigger: ['The trailing team gets extra balls.', 'Here comes the boost.', 'A chance to catch up.'],
   gate: ['A gate activates.', 'Watch that gate.', 'The gate is in play.'],
 };
 const select = (arr, n) => arr[(n >>> 0) % arr.length];
@@ -79,8 +79,8 @@ function eventOptions(game, e) {
   if (game === 'multi_race' && ['left', 'right'].includes(e.lane)) {
     const lane = e.lane === 'left' ? 'Left' : 'Right';
     if (e.type === 'multiplication' && Number.isInteger(e.count))
-      return [lane + ' adds ' + e.count + '.', e.count + ' more on the ' + e.lane + '.'];
-    if (e.type === 'gate' && Number.isInteger(e.tier)) return [lane + ' clears gate ' + (e.tier + 1) + '.'];
+      return [lane + ' adds ' + e.count + ' balls.', e.count + ' more balls on the ' + e.lane + '.'];
+    if (e.type === 'gate' && Number.isInteger(e.tier)) return [lane + ' breaks wall ' + (e.tier + 1) + '.'];
   }
   if (game === 'marble_lab' && e.type === 'gate') {
     if (Number.isFinite(e.data?.newWidth))
@@ -90,15 +90,15 @@ function eventOptions(game, e) {
         'Watch the narrow opening.',
       ];
     if (Number.isFinite(e.data?.speedBoost))
-      return ['A marble gets a speed boost.', 'The acceleration gate fires.', 'Can that boost change the race?'];
+      return ['A marble gets a speed boost.', 'The ball speeds up.', 'Can that boost change the race?'];
     if (Number.isSafeInteger(e.data?.added) && e.data.added > 0)
-      return ['The gate adds ' + e.data.added + ' marbles.', 'That lane gains ' + e.data.added + '.'];
+      return ['The gate adds ' + e.data.added + ' marbles.', 'That side gains ' + e.data.added + ' balls.'];
     if (Number.isSafeInteger(e.data?.finishedCount) && e.data.finishedCount > 0)
       return ['A marble reaches the finish.', 'Another run complete.', 'Across the line.'];
   }
   if (game === 'suika_game') {
     if (!e.fruit || !Number.isFinite(e.score)) return null;
-    return [e.fruit + '! ' + e.score + ' points.', e.merges + ' merges. ' + e.fruit + ' unlocked.'];
+    return [e.fruit + '! ' + e.score + ' points.', 'Matching fruits made a ' + e.fruit.toLowerCase() + '.'];
   }
   if (e.type === 'lead' && !(e.data?.leadChanges > 0)) return null;
   return EVENTS[e.type] || null;
@@ -124,7 +124,7 @@ function storyOptions({ game, experience, events, result, duration, finishTime, 
     'What happens next?',
   ];
   const angle = premise(game, experience, config, result, fallback);
-  const slots = [{ kind: 'hook', startMs: 0, endMs: Math.min(3200, finish - 250), options: angle.hooks }];
+  const slots = [{ kind: 'hook', startMs: 0, endMs: Math.min(3800, finish - 250), options: angle.hooks }];
   // Events are on the output/video clock; only use events after their visible
   // timestamp and leave at least 800 ms of silence between commentary windows.
   // Count every real event first, then choose high-information moments in
@@ -142,15 +142,15 @@ function storyOptions({ game, experience, events, result, duration, finishTime, 
       if (bricks <= 0) continue;
       const broken = result.totalBricks - bricks;
       // Mark one completed event. The separate live counter keeps advancing.
-      options = ['Brick ' + broken + ' just fell.', 'There goes brick ' + broken + '!'];
+      options = ['That makes ' + broken + ' broken bricks.', 'Another brick breaks!'];
       rank = bricks <= 3 ? 6 : bricks % 7 === 0 ? 4 : 1;
     } else if (game === 'mega_plinko' && e.type === 'gate') {
       landed++;
       if (e.tier === 5) hits++;
       options =
         e.tier === 5
-          ? ['Gold hit number ' + hits + '.', 'Hit ' + hits + ' on the gold edges!']
-          : [landed + ' balls have landed.', landed + ' down. ' + hits + ' gold hits.'];
+          ? ['Gold pocket! That makes ' + hits + '.', 'Another ball lands in gold!']
+          : [landed + ' balls have landed.', landed + ' balls landed. ' + hits + ' in gold.'];
       rank = e.tier === 5 ? 6 : 1;
     } else if (game === 'suika_game' && e.fruit) rank = e.tier;
     else if (e.type === 'lead' || e.type === 'comeback_trigger') rank = 5;
@@ -166,7 +166,7 @@ function storyOptions({ game, experience, events, result, duration, finishTime, 
           index,
           type: 'damage_gap',
           rank: 10 - gap / 10,
-          options: ['The gap hit ' + gap + '.', 'Just ' + gap + ' apart on that hit.'],
+          options: ['Only ' + gap + ' damage points apart.', 'That hit made it a close contest.'],
         });
     }
   }
@@ -260,7 +260,7 @@ function compileStory(rounds, choiceLists = null, source = 'procedural', history
             ' balls ' +
             (prior.bricksDemolished === prior.totalBricks
               ? 'match a full clear?'
-              : 'beat ' + prior.bricksDemolished + '?');
+              : 'break more than ' + prior.bricksDemolished + ' bricks?');
         } else text = 'Round ' + (i + 1) + '. ' + phrase;
       }
       previous = endMs;

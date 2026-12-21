@@ -186,3 +186,77 @@ test('episode typography fits truthful captions and posters in native Chrome', {
     await new Promise(resolve=>server.close(resolve));
   }
 });
+
+test('mixed viewer HUD explains live units and truthful final outcomes across the eight default formats', {timeout:180000},async()=>{
+  const {gameConfig}=require('../scripts/lib/mixed-duration-plan');
+  const {premise}=require('../core/narrative/episode-premise');
+  const server=createStudioServer(path.resolve(__dirname,'..'),{frame:(_r,res)=>res.writeHead(405).end(),finish:(_r,res)=>res.writeHead(405).end()});
+  let browser,page;
+  try{
+    const {port}=await listenLocal(server);
+    browser=await createRenderBrowser();
+    const prepared=await prepareRenderPage(browser,{port});page=prepared.page;
+    const cases=[
+      ['brick_breaker',null,1349,'bricks broken','hits left'],
+      ['suika_game',null,1337,'points','matching fruits'],
+      ['mega_plinko',null,1236,'in gold','gold pockets'],
+      ['multi_race',null,1337,'walls','strength left'],
+      ...[['giant_vs_swarm',2003,'damage points','strength left'],['gravity_vs_chaos',4021,'laps','one trip'],['multiplication_vs_speed',1027,'laps','one trip'],['comeback_machine',5024,'laps','one trip']].map(([mode,seed,unit,rule])=>['marble_lab',mode,seed,unit,rule])
+    ];
+    for(const [game,experience,seed,unit,rule] of cases){
+      const concept=experience?ConceptGenerator.generate({mode:experience,seed,arenaRevision:4,durationProfile:'QUICK'}):null;
+      const config=concept?{gameType:game,mode:experience,seed,fps:60,conceptSpec:concept,concept,durationSeconds:concept.rules.targetDurationSeconds}:gameConfig({game,label:game},seed,'QUICK');
+      const angle=premise(game,experience,concept||config,game==='brick_breaker'?{totalBricks:42}:{},['Which side wins?','Who wins?']);
+      const result=await page.evaluate(({config,angle,game})=>{
+        const g=window.GameManager.createGame(config);
+        const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1920;
+        const ctx=canvas.getContext('2d',{alpha:false});
+        const text=[],frames=[];
+        const fill=ctx.fillText.bind(ctx);
+        ctx.fillText=(s,x,y,...rest)=>{if(y<340)text.push(String(s));return fill(s,x,y,...rest);};
+        const episode={angle,game,index:1,count:2,cues:[]};
+        function draw(time){
+          text.length=0;
+          g.render(ctx,{theme:config.theme||'dark_arcade',presentation:'cinematic',requirePremium:true,videoTime:time,episode});
+          window.drawEpisodeCue(ctx,episode,time,g);
+          frames.push({text:text.join(' '),image:canvas.toDataURL('image/jpeg',.8)});
+        }
+        draw(0);
+        let n=0;
+        while(!g.isFinished()&&n<(config.durationSeconds+6)*60){
+          g.step(1/60);n++;
+          if(n===240)draw(n/60);
+        }
+        if(!g.isFinished())throw Error('No terminal state');
+        draw(n/60);
+        return {frames,result:g.getResult()};
+      },{config,angle,game});
+      const first=result.frames[0].text.toLowerCase(), final=result.frames.at(-1).text.toLowerCase();
+      assert(first.includes(unit),game+' '+experience+' missing opening unit: '+first);
+      assert(first.includes(rule),game+' '+experience+' missing rule: '+first);
+      assert(final.includes(unit),game+' '+experience+' missing final unit: '+final);
+      if(game==='brick_breaker')assert(final.includes(result.result.bricksDemolished+' / '+result.result.totalBricks),final);
+      if(game==='suika_game')assert(final.includes(result.result.score+' points'),final);
+      if(game==='mega_plinko')assert(final.includes(result.result.jackpotHits+' / '+angle.target),final);
+      if(game==='multi_race'){
+        const side=result.result.winnerSide;
+        if(!result.result.isDraw){
+          const win=side==='left'?0:1,lose=1-win;
+          assert(final.includes(angle.names[win].toLowerCase()+' · '+result.result.winningScore+' balls'),final);
+          assert(final.includes(angle.names[lose].toLowerCase()+' · '+result.result.losingScore+' balls'),final);
+          assert(!final.includes('same finish time')||result.result.winningScore>=result.result.losingScore,final);
+        }
+      }
+      if(process.env.CAPTURE_CLARITY){
+        const fs=require('node:fs');
+        fs.mkdirSync(process.env.CAPTURE_CLARITY,{recursive:true});
+        result.frames.forEach((f,i)=>fs.writeFileSync(path.join(process.env.CAPTURE_CLARITY,(experience||game)+'-'+i+'.jpg'),Buffer.from(f.image.split(',')[1],'base64')));
+      }
+      prepared.assertHealthy();
+    }
+  }finally{
+    if(page)await page.close().catch(()=>{});
+    await closeRenderBrowser(browser);
+    await new Promise(resolve=>server.close(resolve));
+  }
+});

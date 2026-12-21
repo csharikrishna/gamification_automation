@@ -124,7 +124,10 @@
     c.fillStyle = light ? '#e8dcb5' : '#1e392d';
     for (let i = 0; i < 1920; i += 80) for (const side of [0, 1030]) c.fillRect(side, i, 50, 41);
     const objective = g.targetScore + ' points or ' + tiers[g.targetTier].name.toLowerCase() + '?';
-    if (!options.cue) {
+    const clear=options.episode?.angle?.goal && globalThis.drawSoloEpisodeHUD;
+    if(clear){
+      globalThis.drawSoloEpisodeHUD(c,options.episode,{done:g.finished,success:g.targetAchieved,score:g.score,best:tiers[g.highestTier].name},options.cue);
+    }else if (!options.cue) {
       if (g.finished) {
         label(
           g.targetAchieved ? 'Goal met' : g.finishReason === 'CONTAINER_OVERFLOW' ? 'Jar full' : 'Time up',
@@ -168,10 +171,18 @@
       c.fillText(s.text, s.x, s.y);
     }
     c.globalAlpha = 1;
-    label(g.mergesCount + ' merges   /   ' + g.score + ' pts', 1671, 45);
+    if(clear && !g.finished && (options.videoTime ?? g.simTime)<3.8){
+      fruit(c,286,1667,32,0);
+      c.fillStyle=ink;c.font='800 40px Inter, Arial, sans-serif';c.textAlign='center';c.textBaseline='middle';
+      c.fillText('+',350,1667);
+      fruit(c,414,1667,32,0);
+      c.fillText('→',493,1667);
+      fruit(c,577,1667,45,1);
+      c.fillText('+ points',720,1667);
+    }else label(clear ? 'Keep fruit below the red line' : g.mergesCount + ' merges   /   ' + g.score + ' pts', 1671, 45);
     const best = tiers[g.highestTier].name;
     label(
-      g.finished ? 'Best fruit   /   ' + best : 'Next   /   ' + (tiers[g.nextFruitTier]?.name || best),
+      g.finished ? (clear?'Best merge   /   ':'Best fruit   /   ') + best : 'Next   /   ' + (tiers[g.nextFruitTier]?.name || best),
       1741,
       34,
       muted

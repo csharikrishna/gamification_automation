@@ -336,8 +336,54 @@
     return null;
   }
 
+  // Mixed production uses readable units and a stable score, not a timer-
+  // dependent replacement of the objective. The existing standalone HUD is
+  // preserved for historical, explicit/manual render callers.
+  function drawClearHUD(ctx,state,opts,meta,videoTime) {
+    const {v,center,primary,muted,done,winner,uiScale}=meta;
+    const angle=opts.episode.angle;
+    const teams=state.teams;
+    const T=globalThis.EpisodeTypography;
+    if(!T)return false;
+    const damage=state.winCondition==='barrier_damage', laps=state.winCondition==='most_laps';
+    const course=!!state.arena?.course;
+    const unit=damage?'damage points':laps?(course?'runs':'laps'):state.winCondition==='last_standing'?'balls left':state.winCondition==='first_to_finish'?'finished':'points';
+    const goal=damage?'Most block damage wins':laps?(course?'Most completed runs wins':'Most trips to the finish wins'):
+      state.winCondition==='last_standing'?'Most surviving balls wins':state.winCondition==='first_to_finish'?'First to '+state.finishTarget+' finishes wins':'Most points wins';
+    const detail=damage?'Block numbers = strength left':laps?(course?'One run = through all stages':'One lap = one trip to the finish'):
+      state.winCondition==='last_standing'?'Keep your balls in the arena':state.winCondition==='first_to_finish'?'If time runs out, most finishes wins':'Watch the score as balls move';
+    const round=opts.episode.count>1?'Round '+opts.episode.index+' of '+opts.episode.count+' · ':'';
+    const label=done?(winner?angle.names[teams.indexOf(winner)]+' wins!':'Draw!'):goal;
+    const scale=uiScale;
+    function draw(s,x,y,width,size,min,color,weight=740){
+      const layout=T.fit(ctx,s,{width,size:Math.round(size*scale),min:Math.max(12,Math.round(min*scale)),weight,maxLines:1});
+      T.paint(ctx,layout,x,y*scale,color);
+    }
+    ctx.save();
+    try{
+      draw(label,center,61,v.width,65,36,primary,820);
+      if(round)draw(round.slice(0,-3),center,19,v.width,28,24,muted,650);
+      const cw=(v.width-22*scale)/2;
+      teams.forEach((team,i)=>{
+        const x=v.x+i*(cw+22*scale), cx=x+cw/2;
+        draw(angle.names[i],cx,133,cw,42,28,team.color);
+        draw(shortScore(teamScore(state,team))+' '+unit,cx,193,cw,53,28,primary,800);
+        ctx.fillStyle=team.color;ctx.fillRect(x,225*scale,cw,4*scale);
+      });
+      if(videoTime<3.8&&!done){
+        draw('Started with '+angle.counts[0]+' vs '+angle.counts[1]+' balls',center,264,v.width,42,30,muted);
+      }else if(!done){
+        const rule=state.mode==='comeback_machine'?'Small team gets extra balls if far behind':state.mode==='gravity_vs_chaos'?'One side changes gravity':state.mode==='multiplication_vs_speed'?'One side copies, the other moves faster':damage?'Each hit lowers block strength':goal;
+        draw(rule,center,264,v.width,40,30,muted);
+      }else draw(goal,center,264,v.width,42,30,muted);
+      draw(detail,center,311,v.width,38,29,primary,630);
+    }finally{ctx.restore();}
+    return true;
+  }
+
   function drawCinematicMarbleHUD(ctx,state,w,h,videoTime,theme,opts,meta) {
     const {v,center,primary,muted,done,winner,opening,name,headline,uiScale=1}=meta;
+    if(opts.episode?.angle?.counts && drawClearHUD(ctx,state,opts,meta,videoTime))return;
     const teams=state.teams;
     const left=teams[0],right=teams[1];
     const openingAge=Math.max(0,videoTime);

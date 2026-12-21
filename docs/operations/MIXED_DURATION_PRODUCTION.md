@@ -91,3 +91,18 @@ Verified on Windows (Intel Core i5-10300H, NVIDIA GeForce GTX 1650 4 GB VRAM, 16
   - `suika_game` (`QUICK`, 1 round, `984` frames / `16.40s`): PASS (`-14.90 LUFS`, `-4.00 dBTP`, 0 black frames, `57.0s` total).
   - `sumo_arena` (`STANDARD`) and `canvas_tetris` (`STANDARD`) rendered cleanly (`combined_av` valid) but were held by the strict `Gameplay low-motion hold` creative gate (`assessMotion` `-50dB` scan on sparse/late-game frames). Thresholds were kept strict without weakening.
   - Subjective audio listening and Piper voice naturalness remain `NOT_LISTENED`; full 90-video unattended GPU render and audience AVD remain post-merge operational checks.
+
+### First-time viewer clarity
+
+The normal five-game rotation explains the challenge and shows a live, labelled
+counter even with the sound off. Brick numbers are hits remaining; the score is
+the actual number of bricks destroyed, not percentage of health removed.
+Fruit Merge explains matching, shows points and largest fruit, and declares the
+configured goal or miss. Plinko is presented as a gold-pocket target (one fifth
+of the configured ball budget, rounded up), not a monetary payout. Ball Race
+explains each lane's next operation and displays the simulation's mathematical
+ball total and cleared walls; the first finisher wins. At timeout the actual resolver compares
+walls cleared, damage on the current wall, then ball total. Marble Lab distinguishes damage points from completed laps,
+and identifies the two teams in plain words. These are presentation rules only;
+underlying scoring, seeds, and the locked race are untouched. The AI script
+writer remains limited to verified choices. No audience retention is claimed.

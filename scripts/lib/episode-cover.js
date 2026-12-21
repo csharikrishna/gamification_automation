@@ -84,19 +84,21 @@ async function compose({ frame, game, mode, angle }) {
       : giant
         ? [39, 365, 875, 643]
         : game === 'mega_plinko'
-          ? [162, 340, 756, 816]
+          ? [50, 480, 980, 1300]
           : [55, 365, 911, 978];
-  const height = Math.round((1080 * crop[3]) / crop[2]),
+  const plinko=game==='mega_plinko';
+  const artWidth=plinko?806:1080;
+  const height = Math.round((artWidth * crop[3]) / crop[2]),
     y = 1020 - height / 2;
   c.save();
   c.translate(540, 1020);
   c.rotate(bricks ? -0.065 : 0);
   c.translate(-540, -1020);
-  c.drawImage(img, ...crop, bricks ? -46 : 0, y, bricks ? 1172 : 1080, height);
+  c.drawImage(img, ...crop, bricks ? -46 : (1080-artWidth)/2, y, bricks ? 1172 : artWidth, height);
   c.restore();
   for (const [top, h, fade] of [
     [0, y + 130, false],
-    [y + height - 124, 1920 - y - height + 124, true],
+    [y + height - (plinko?0:124), 1920 - y - height + (plinko?0:124), true],
   ]) {
     const g = c.createLinearGradient(0, top, 0, top + h);
     g.addColorStop(0, fade ? paper + '00' : paper);
@@ -117,7 +119,7 @@ async function compose({ frame, game, mode, angle }) {
     const tint = (hex) => /^#[0-9a-f]{6}$/i.test(hex || '') ?
       '#'+hex.slice(1).match(/../g).map(x=>Math.round(parseInt(x,16)*.76+255*.24).toString(16).padStart(2,'0')).join('') : ink;
     const colors = [0,1].map(i=>tint(angle.colors?.[i]));
-    type(angle.name, 540, 105, 45, muted, {...centered,weight:630});
+    type(angle.name+' · Starting balls', 540, 105, 45, muted, {...centered,weight:630});
     const columns = [281,799];
     versus.slice(1).forEach((n,i)=>type(n,columns[i],278,224,colors[i],{...centered,width:424,min:138,weight:850}));
     type('vs',540,282,76,muted,{...centered,width:114,weight:600});
@@ -128,19 +130,19 @@ async function compose({ frame, game, mode, angle }) {
     const num = type(title[1],left,260,224,ink,{width:580,min:138,weight:850});
     type(title[2],left+num.width+26,305,76,'#a1f5da',{width:928-num.width-26,min:54,weight:660});
     type(sub[1]+' '+sub[2],left,445,100,pop,{min:72,weight:800});
-    type('Can all '+sub[1]+' fall?',left,1645,94,ink,{min:76,maxLines:2,weight:750});
+    type('Can all '+sub[1]+' break?',left,1645,94,ink,{min:76,maxLines:2,weight:750});
   } else if (fruit && title) {
     type(angle.name,left,105,45,muted,{weight:630});
     const num = type(title[1],left,264,244,ink,{width:620,min:148,weight:850});
     type(title[2],left+num.width+26,305,74,ink,{width:928-num.width-26,min:54,weight:620});
     type(angle.sub,left,446,96,pop,{width:928,min:72,weight:750,maxLines:2});
-    type('Which comes first?',left,1650,78,ink,{width:928,min:65,weight:740,maxLines:2});
+    type('Match two of the same fruit',left,1650,78,ink,{width:928,min:65,weight:740,maxLines:2});
   } else if (game === 'mega_plinko' && title && sub) {
-    type(angle.name,540,98,45,muted,{...centered,weight:630});
+    type(angle.name+' · Up to',540,98,45,muted,{...centered,weight:630});
     type(title[1],540,245,213,ink,{...centered,min:145,weight:850});
     type(title[2],540,382,69,muted,{...centered,weight:650});
     type(angle.sub,540,1660,100,pop,{...centered,min:74,weight:820,maxLines:2});
-    type(angle.rule,540,1770,45,ink,{...centered,weight:620,min:34,maxLines:2});
+    type('Gold pockets at both edges',540,1770,45,ink,{...centered,weight:620,min:34,maxLines:2});
   } else {
     type(angle.name,540,106,45,muted,{...centered,weight:630,min:38});
     type(angle.title,540,268,148,ink,{...centered,min:72,maxLines:2,weight:820});

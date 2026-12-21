@@ -311,8 +311,10 @@ class BrickBreakerGame extends _GameAdapter {
       ctx.fillStyle=color;ctx.font='900 '+sz+'px Inter, Arial, sans-serif';
       ctx.textBaseline='middle';ctx.textAlign='center';ctx.fillText(s,520,y,940);
     };
-    if(options.cue?.kind==='event')text(remaining+(remaining===1?' brick':' bricks')+' left',204,42,'#a1f5da');
-    if(!options.cue){
+    if(options.episode?.angle?.goal && globalThis.drawSoloEpisodeHUD){
+      globalThis.drawSoloEpisodeHUD(ctx,options.episode,{done:!!this.winner,broken:total-remaining,total},options.cue);
+    }else if(options.cue?.kind==='event')text(remaining+(remaining===1?' brick':' bricks')+' left',204,42,'#a1f5da');
+    if(!options.episode?.angle?.goal && !options.cue){
       text(this.winner?(total-remaining)+' of '+total+' broken':this.simTime<2?'Can all '+total+' fall?':remaining+(remaining===1?' brick':' bricks')+' left',108,83,'#fff7de');
       text(this.winner?this.clearedPct+'% damage':this.totalBallBudget+' balls   /   '+total+' bricks',204,38,'#a1f5da');
     }
