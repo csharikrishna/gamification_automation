@@ -14,6 +14,18 @@ var _GameAdapter = typeof GameAdapter !== 'undefined'
       try { return require('../../core/contracts/game-adapter').GameAdapter; } catch (e) { return require('../../src/game_adapter').GameAdapter; }
     })() : class {});
 
+// Deterministic launch math: native Math.sin/cos differ by an ulp between
+// V8 versions, which can change the contact order of a dense brick swarm.
+// Same range-reduced polynomial used by the locked race, without importing it.
+function brickLaunchSin(x) {
+  const half = Math.PI / 2, tau = Math.PI * 2;
+  x -= tau * Math.round(x / tau);
+  if (x > half) x = Math.PI - x;
+  else if (x < -half) x = -Math.PI - x;
+  const x2 = x * x;
+  return x * (1 - x2 / 6 * (1 - x2 / 20 * (1 - x2 / 42 * (1 - x2 / 72 * (1 - x2 / 110 * (1 - x2 / 156 * (1 - x2 / 210 * (1 - x2 / 272))))))));
+}
+
 class BrickBreakerGame extends _GameAdapter {
   constructor(config = {}, seed = null) {
     super(config, seed);
@@ -102,8 +114,8 @@ class BrickBreakerGame extends _GameAdapter {
       this.balls.push({
         x: 540 + this.rng.range(-20, 20),
         y: 1720,
-        vx: Math.cos(launchAngle) * speed,
-        vy: Math.sin(launchAngle) * speed,
+        vx: brickLaunchSin(launchAngle + Math.PI / 2) * speed,
+        vy: brickLaunchSin(launchAngle) * speed,
         radius: 7.5,
         color: '#00f0ff'
       });

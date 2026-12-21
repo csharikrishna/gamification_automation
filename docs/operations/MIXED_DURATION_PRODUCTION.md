@@ -106,3 +106,12 @@ walls cleared, damage on the current wall, then ball total. Marble Lab distingui
 and identifies the two teams in plain words. These are presentation rules only;
 underlying scoring, seeds, and the locked race are untouched. The AI script
 writer remains limited to verified choices. No audience retention is claimed.
+
+Dense Brick Breaker cross-runtime replay uses range-reduced deterministic launch
+trigonometry (same arithmetic approach as the locked race, with no dependency on
+it). The previous native Math.sin/cos could diverge by one ulp between Node
+and Chrome, changing collision order and outcome. Seed 1339 reproduced the issue;
+the new native parity gate asserts complete event and result equality, including
+this seed. Old Brick Breaker outcome snapshots are intentionally not replay
+compatible across this source revision; retain the original revision for old
+jobs. No change to game rules or the locked game.

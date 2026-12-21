@@ -128,11 +128,11 @@ test('only creative motion holds consume replacement seeds, with a hard stop aft
     assert.equal(state.jobs[0].error,error);
   }
 });
-test('the two PR20 brick boards report real survivors, preserve the challenge and end only once',()=>{
+test('two deterministic brick boards report real survivors, preserve the challenge and end only once',()=>{
   const {compileStory,validateScript}=require('../core/narrative/shorts-script');
   const {directedRound}=require('../scripts/batch-mixed');
   const [job]=schedule({game:'brick_breaker',count:1,candidates:12,seed:1337,profile:'STANDARD'});
-  const rounds=[1349,1361].map(seed=>genericCandidate(job,seed,'QUICK'));
+  const rounds=[1354,1361].map(seed=>genericCandidate(job,seed,'QUICK'));
   const script=compileStory(rounds);
   job.plan={rounds,script,totalFrames:rounds.reduce((n,r)=>n+r.frameCount,0)};
   validatePlan(job,job.plan);
@@ -143,7 +143,7 @@ test('the two PR20 brick boards report real survivors, preserve the challenge an
   assert.equal(last.episode.cues[0].startMs,0);
   assert.match(last.episode.cues[0].text,/Round 2.*200 balls break more than 41 bricks/);
   assert.equal(first.episode.cues.at(-1).text,'41 of 42 bricks broken.');
-  assert.equal(last.episode.cues.at(-1).text,'37 of 42 bricks broken.');
+  assert.equal(last.episode.cues.at(-1).text,'38 of 42 bricks broken.');
   assert.equal(first.fullResult.winner,'99% DAMAGE');
   assert.equal(last.fullResult.winner,'98% DAMAGE');
   const events=script.cues.filter(c=>c.kind==='event').map(c=>c.text);

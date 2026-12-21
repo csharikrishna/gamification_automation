@@ -188,7 +188,7 @@ test('episode typography fits truthful captions and posters in native Chrome', {
 });
 
 test('mixed viewer HUD explains live units and truthful final outcomes across the eight default formats', {timeout:180000},async()=>{
-  const {gameConfig}=require('../scripts/lib/mixed-duration-plan');
+  const {gameConfig,simulate:simulateGeneric,hashJSON}=require('../scripts/lib/mixed-duration-plan');
   const {premise}=require('../core/narrative/episode-premise');
   const server=createStudioServer(path.resolve(__dirname,'..'),{frame:(_r,res)=>res.writeHead(405).end(),finish:(_r,res)=>res.writeHead(405).end()});
   let browser,page;
@@ -196,8 +196,21 @@ test('mixed viewer HUD explains live units and truthful final outcomes across th
     const {port}=await listenLocal(server);
     browser=await createRenderBrowser();
     const prepared=await prepareRenderPage(browser,{port});page=prepared.page;
+    // A dense deterministic swarm can diverge across engine versions by one
+    // ulp of native trigonometry. Pin the exact failed seed as well as several
+    // ordinary seeds; compare events and the entire result, not just winner.
+    for(const [game,seed] of [['brick_breaker',1339],['brick_breaker',1354],['brick_breaker',1361],['mega_plinko',1236],['suika_game',1337],['multi_race',1337]]){
+      const cfg=gameConfig({game,label:game},seed,'QUICK'), frames=Math.round(cfg.durationSeconds*60);
+      const expected=simulateGeneric(cfg,frames);
+      const actual=await page.evaluate(({cfg,frames})=>{
+        const g=window.GameManager.createGame(cfg);g.setTheme?.(cfg.theme);
+        for(let i=0;i<frames;i++){if(typeof g.update==='function')g.update(1/60);else g.step(1/60);}
+        return {events:g.getEvents(),result:g.getResult()};
+      },{cfg,frames});
+      assert.equal(hashJSON(actual),hashJSON(expected),game+' seed '+seed+' native replay mismatch');
+    }
     const cases=[
-      ['brick_breaker',null,1349,'bricks broken','hits left'],
+      ['brick_breaker',null,1354,'bricks broken','hits left'],
       ['suika_game',null,1337,'points','matching fruits'],
       ['mega_plinko',null,1236,'in gold','gold pockets'],
       ['multi_race',null,1337,'walls','strength left'],
