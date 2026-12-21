@@ -1,396 +1,193 @@
-// Presentation only: receives the authoritative game state; never owns physics.
-(function(root,factory){
-  if(typeof module==='object'&&module.exports) module.exports=factory;
-  else root.createSuikaArt=factory;
-})(typeof globalThis!=='undefined'?globalThis:this,function(dependencies){
-  'use strict';
-  const { THEMES, FRUIT_TIERS }=dependencies;
-  function render(game, ctx, options = {}) {
-      const pal = THEMES[game.theme] || THEMES.dark_arcade;
-
-      // 1. Fullscreen Background
-      ctx.fillStyle = pal.bg;
-      ctx.fillRect(0, 0, 1080, 1920);
-
-      // Subtle Background Grid Dots
-      ctx.fillStyle = pal.gridDot;
-      for (let y = 30; y < 1920; y += 48) {
-        for (let x = 30; x < 1080; x += 48) {
-          ctx.beginPath();
-          ctx.arc(x, y, 2, 0, Math.PI * 2);
-          ctx.fill();
-        }
+'use strict';
+// Flat fruit cuts and rind details are built from paths so every host draws
+// the same species even without an emoji font. Positions stay in game space.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory;
+  else root.createSuikaArt = factory;
+})(globalThis, function ({ FRUIT_TIERS: tiers }) {
+  const flesh = [
+    '#df2840',
+    '#fa5740',
+    '#8554bd',
+    '#fc8623',
+    '#fcd332',
+    '#ed3723',
+    '#a4ca42',
+    '#ff9283',
+    '#ffbe30',
+    '#9aca7a',
+    '#28a96a',
+  ];
+  const rind = [
+    '#83222f',
+    '#a82d25',
+    '#4e3078',
+    '#bf5518',
+    '#cf9816',
+    '#a72128',
+    '#639533',
+    '#da6651',
+    '#cc7221',
+    '#539e5d',
+    '#166647',
+  ];
+  function oval(c, x, y, w, h, fill, rot = 0) {
+    c.beginPath();
+    c.ellipse(x, y, w, h, rot, 0, Math.PI * 2);
+    c.fillStyle = fill;
+    c.fill();
+  }
+  function stroke(c, x, y, u, v, color, width) {
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(u, v);
+    c.lineWidth = width;
+    c.strokeStyle = color;
+    c.stroke();
+  }
+  function fruit(c, x, y, r, i) {
+    c.save();
+    c.translate(x, y);
+    c.scale(r / 100, r / 100);
+    c.lineCap = 'round';
+    oval(c, 0, 0, 100, 100, rind[i]);
+    oval(c, 0, -5, 94, 91, flesh[i]);
+    if (i === 2) {
+      for (const [u, v] of [
+        [0, 48],
+        [-28, 12],
+        [28, 12],
+        [-46, -28],
+        [0, -34],
+        [46, -28],
+      ]) {
+        oval(c, u, v, 28, 29, '#67359e');
+        oval(c, u - 3, v - 5, 25, 24, '#a274df');
+        oval(c, u - 9, v - 12, 8, 5, '#ebceff', -0.5);
       }
-
-      // 2. State A (Opening Hook: 0s to 1.8s) or State B (Live Broadcast Header)
-      if (game.simTime < 1.8) {
-        game._renderStateA_MatchIntro(ctx, pal);
+    } else if (i === 3 || i === 4) {
+      oval(c, 0, -3, 80, 80, '#fff3ba');
+      oval(c, 0, -3, 69, 69, i === 3 ? '#ffa137' : '#ffdb3d');
+      for (let j = 0; j < 8; j++) {
+        c.rotate(Math.PI / 4);
+        stroke(c, 0, 0, 0, 67, '#fff3ba', 5);
+        oval(c, 15, 37, 3, 9, '#fff6bb', -0.45);
+      }
+      oval(c, 0, 0, 10, 10, '#fff3ba');
+    } else if (i === 1 || i === 8 || i === 10) {
+      if (i === 10) {
+        oval(c, 0, -3, 84, 84, '#e0edac');
+        oval(c, 0, -3, 77, 77, '#f65756');
+      }
+      for (let row = -1; row < 2; row++)
+        for (let col = -1; col < 2; col++)
+          oval(
+            c,
+            41 * col + (row === 0 ? 9 : -5),
+            row * 37 + 5,
+            i === 8 ? 9 : 5,
+            10,
+            i === 10 ? '#45242e' : i === 8 ? '#da7f15' : '#ffdf87',
+            0.3 * col
+          );
+    } else if (i === 9) {
+      for (let k = -2; k <= 2; k++) oval(c, k * 28, -3, 7, 72 - Math.abs(k) * 8, '#69ad6d');
+    } else {
+      oval(c, 40, 20, 26, 12, '#ffffff26', -0.8);
+      for (let k = 0; k < 5; k++) oval(c, -48 + k * 19, 46 + (k % 2) * 12, 3, 3, rind[i]);
+    }
+    if (![3, 4, 9, 10].includes(i)) {
+      stroke(c, -4, -57, 7, -94, '#503d26', 9);
+      oval(c, 30, -74, 32, 13, '#27674b', -0.48);
+      if (i !== 0) oval(c, -28, -76, 32, 14, '#418b4d', 0.48);
+      if (i === 8) oval(c, 0, -80, 13, 30, '#428b45');
+    }
+    oval(c, -51, -45, 22, 10, '#ffffff80', -0.75);
+    c.restore();
+  }
+  function render(g, c, options = {}) {
+    const light = options.episode || g.theme === 'light_clean';
+    const ink = light ? '#184632' : '#f9edd3',
+      muted = light ? '#49745a' : '#91bbae';
+    const { jarX: x, jarY: y, jarWidth: w, jarHeight: h } = g;
+    c.save();
+    function label(s, cy, size, tint = ink) {
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillStyle = tint;
+      c.font = '900 ' + size + 'px Inter, Arial, sans-serif';
+      c.fillText(s, 530, cy, 944);
+    }
+    c.fillStyle = light ? '#f7efd6' : '#102820';
+    c.fillRect(0, 0, 1080, 1920);
+    // A quiet woven edge frames the glass. It does not move with the simulation.
+    c.fillStyle = light ? '#e8dcb5' : '#1e392d';
+    for (let i = 0; i < 1920; i += 80) for (const side of [0, 1030]) c.fillRect(side, i, 50, 41);
+    const objective = g.targetScore + ' points or ' + tiers[g.targetTier].name.toLowerCase() + '?';
+    const clear=options.episode?.angle?.goal && globalThis.drawSoloEpisodeHUD;
+    if(clear){
+      globalThis.drawSoloEpisodeHUD(c,options.episode,{done:g.finished,success:g.targetAchieved,score:g.score,best:tiers[g.highestTier].name},options.cue,options.videoTime ?? g.simTime);
+    }else if (!options.cue) {
+      if (g.finished) {
+        label(
+          g.targetAchieved ? 'Goal met' : g.finishReason === 'CONTAINER_OVERFLOW' ? 'Jar full' : 'Time up',
+          105,
+          86
+        );
+        label(g.score + ' points   /   ' + tiers[g.highestTier].name, 205, 51, muted);
       } else {
-        game._renderStateB_LiveHeader(ctx, pal);
-      }
-
-      // 3. Central Glass Jar Container
-      game._renderGlassJar(ctx, pal);
-
-      // 4. Settled Fruit Spheres
-      for (const f of game.fruits) {
-        game._drawFruit(ctx, f.x, f.y, f.radius, f.tier, pal);
-      }
-
-      // 5. Dropper Mechanism & Active Fruit
-      game._renderDropper(ctx, pal);
-
-      // 6. Burst Particles & Floating Score Text
-      for (const p of game.particles) {
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, p.alpha);
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-
-      for (const s of game.floatingScores) {
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, s.alpha);
-        ctx.fillStyle = s.color;
-        ctx.font = '900 32px Inter, system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(s.text, s.x, s.y);
-        ctx.restore();
-      }
-
-      // 7. Right-Side Fruit Evolution Ladder (Visual Guide)
-      game._renderEvolutionLadder(ctx, pal);
-
-      // 8. State C: Decisive Victory Climax Card
-      if (game.finished) {
-        game._renderStateC_VictoryCard(ctx, pal);
+        label(g.simTime < 2 ? objective : g.score + ' points', 110, 76);
+        label(g.simTime < 2 ? 'Merge matching fruit' : objective, 202, 42, muted);
       }
     }
-
-  function _renderStateA_MatchIntro(game, ctx, pal) {
-      const top = 60;
-      const cardW = 960;
-      const cardH = 260;
-      const cardX = (1080 - cardW) / 2;
-
-      ctx.save();
-      ctx.fillStyle = pal.cardBg;
-      ctx.shadowColor = pal.jarGlow;
-      ctx.shadowBlur = 24;
-      ctx.beginPath();
-      ctx.roundRect(cardX, top, cardW, cardH, 20);
-      ctx.fill();
-      ctx.restore();
-
-      ctx.strokeStyle = pal.cardBorder;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(cardX, top, cardW, cardH, 20);
-      ctx.stroke();
-
-      // Title
-      ctx.fillStyle = pal.accentCyan;
-      ctx.font = '950 32px Inter, system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(game.title.toUpperCase(), 540, top + 52);
-
-      // Hook Question
-      ctx.fillStyle = pal.accentGold;
-      ctx.font = '800 22px Inter, system-ui, sans-serif';
-      ctx.fillText('⚡ CAN SLOW & STEADY MERGE THE WATERMELON? ⚡', 540, top + 94);
-
-      // Target Badge
-      const targetConfig = FRUIT_TIERS[game.targetTier];
-      ctx.fillStyle = pal.dark ? '#1a2238' : '#f1f5f9';
-      ctx.beginPath();
-      ctx.roundRect(540 - 240, top + 120, 480, 56, 12);
-      ctx.fill();
-
-      ctx.fillStyle = pal.textMain;
-      ctx.font = '700 22px Inter, system-ui, sans-serif';
-      ctx.fillText(`TARGET: ${targetConfig.emoji} ${targetConfig.name.toUpperCase()} · ${game.targetScore} PTS`, 540, top + 156);
-
-      // Action Transition
-      ctx.fillStyle = pal.accentGreen;
-      ctx.font = '900 24px Inter, system-ui, sans-serif';
-      ctx.fillText('MAKE YOUR PREDICTION · MATCH STARTS NOW', 540, top + 224);
+    c.lineJoin = 'round';
+    c.lineCap = 'round';
+    const glass = (pad, color) => {
+      c.beginPath();
+      c.roundRect(x - pad, y - pad, w + 2 * pad, h + 2 * pad, 50 + pad);
+      c.fillStyle = color;
+      c.fill();
+    };
+    glass(18, ink);
+    glass(11, light ? '#d0dfbf' : '#4e7564');
+    glass(0, light ? '#fffbed' : '#192f29');
+    c.setLineDash([16, 16]);
+    stroke(c, x + 5, g.dangerLineY, x + w - 5, g.dangerLineY, '#d66a50', 4);
+    c.setLineDash([]);
+    if (g.currentDropperFruit && !g.finished) {
+      const t = g.currentDropperFruit.tier;
+      c.setLineDash([4, 25]);
+      stroke(c, g.dropperX, y + 40, g.dropperX, y + h - 8, light ? '#b2bfa9' : '#476e5a', 4);
+      c.setLineDash([]);
+      fruit(c, g.dropperX, g.spawnY, tiers[t].radius, t);
     }
-
-  function _renderStateB_LiveHeader(game, ctx, pal) {
-      const top = 50;
-      const cardW = 960;
-      const cardH = 170;
-      const cardX = (1080 - cardW) / 2;
-
-      ctx.save();
-      ctx.fillStyle = pal.cardBg;
-      ctx.shadowColor = pal.jarGlow;
-      ctx.shadowBlur = 16;
-      ctx.beginPath();
-      ctx.roundRect(cardX, top, cardW, cardH, 16);
-      ctx.fill();
-      ctx.restore();
-
-      ctx.strokeStyle = pal.cardBorder;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(cardX, top, cardW, cardH, 16);
-      ctx.stroke();
-
-      // 4 Scoreboard Stats
-      const colW = cardW / 4;
-      const stats = [
-        { label: 'SCORE', val: game.score.toString(), color: pal.accentCyan },
-        { label: 'HIGHEST', val: `${FRUIT_TIERS[game.highestTier].emoji} ${FRUIT_TIERS[game.highestTier].name}`, color: pal.accentGold },
-        { label: 'NEXT FRUIT', val: `${FRUIT_TIERS[game.nextFruitTier].emoji} ${FRUIT_TIERS[game.nextFruitTier].name}`, color: pal.accentGreen },
-        { label: 'MERGES', val: game.mergesCount.toString(), color: pal.textMain }
-      ];
-
-      stats.forEach((s, i) => {
-        const cx = cardX + (i + 0.5) * colW;
-        ctx.fillStyle = pal.textMuted;
-        ctx.font = '800 16px Inter, system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(s.label, cx, top + 42);
-
-        ctx.fillStyle = s.color;
-        ctx.font = '900 28px Inter, system-ui, sans-serif';
-        ctx.fillText(s.val, cx, top + 86);
-      });
-
-      // Target Progress Bar
-      const progRatio = Math.min(1.0, Math.max(game.highestTier / game.targetTier, game.score / game.targetScore));
-      const barW = cardW - 60;
-      const barH = 14;
-      const barX = cardX + 30;
-      const barY = top + 130;
-
-      ctx.fillStyle = pal.dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)';
-      ctx.beginPath();
-      ctx.roundRect(barX, barY, barW, barH, 7);
-      ctx.fill();
-
-      ctx.fillStyle = pal.accentCyan;
-      ctx.beginPath();
-      ctx.roundRect(barX, barY, barW * progRatio, barH, 7);
-      ctx.fill();
+    for (const f of g.fruits) fruit(c, f.x, f.y, f.radius, f.tier);
+    for (const p of g.particles) oval(c, p.x, p.y, p.radius, p.radius, p.color);
+    for (const s of g.floatingScores) {
+      c.globalAlpha = Math.max(0, s.alpha);
+      c.font = '900 36px Inter, Arial, sans-serif';
+      c.textAlign = 'center';
+      c.fillStyle = ink;
+      c.fillText(s.text, s.x, s.y);
     }
-
-  function _renderGlassJar(game, ctx, pal) {
-      // Container Glass Body
-      ctx.save();
-      ctx.fillStyle = pal.jarBg;
-      ctx.shadowColor = pal.jarGlow;
-      ctx.shadowBlur = pal.dark ? 28 : 14;
-      ctx.beginPath();
-      ctx.roundRect(game.jarX, game.jarY, game.jarWidth, game.jarHeight, 20);
-      ctx.fill();
-      ctx.restore();
-
-      // Glass Border Walls
-      ctx.strokeStyle = pal.jarBorder;
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.roundRect(game.jarX, game.jarY, game.jarWidth, game.jarHeight, 20);
-      ctx.stroke();
-
-      // Pulsing Danger Line
-      const pulseAlpha = 0.4 + 0.3 * Math.sin(game.simTime * 6);
-      ctx.save();
-      ctx.strokeStyle = pal.dangerLine;
-      ctx.globalAlpha = pulseAlpha;
-      ctx.lineWidth = 3;
-      ctx.setLineDash([12, 8]);
-      ctx.beginPath();
-      ctx.moveTo(game.jarX + 10, game.dangerLineY);
-      ctx.lineTo(game.jarX + game.jarWidth - 10, game.dangerLineY);
-      ctx.stroke();
-
-      ctx.fillStyle = pal.dangerLine;
-      ctx.font = '800 16px Inter, system-ui, sans-serif';
-      ctx.textAlign = 'right';
-      ctx.fillText('⚠️ DANGER LINE', game.jarX + game.jarWidth - 20, game.dangerLineY - 10);
-      ctx.restore();
-    }
-
-  function _drawFruit(game, ctx, x, y, radius, tier, pal) {
-      const fConfig = FRUIT_TIERS[tier];
-
-      ctx.save();
-      // Outer 3D radial gradient
-      const grad = ctx.createRadialGradient(
-        x - radius * 0.35, y - radius * 0.35, radius * 0.1,
-        x, y, radius
-      );
-      grad.addColorStop(0, '#ffffff');
-      grad.addColorStop(0.3, fConfig.color);
-      grad.addColorStop(1.0, fConfig.glow);
-
-      ctx.fillStyle = grad;
-      ctx.shadowColor = pal.dark ? fConfig.glow : 'rgba(0,0,0,0.18)';
-      ctx.shadowBlur = pal.dark ? 16 : 8;
-      ctx.beginPath();
-      ctx.arc(x, y, radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-
-      // Fruit Specular Highlight
-      ctx.save();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
-      ctx.beginPath();
-      ctx.ellipse(x - radius * 0.3, y - radius * 0.35, radius * 0.28, radius * 0.16, -Math.PI / 4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-
-      // Centered Emoji Icon
-      ctx.font = `${Math.round(radius * 0.95)}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(fConfig.emoji, x, y + 2);
-    }
-
-  function _renderDropper(game, ctx, pal) {
-      // Guide Line from Dropper down to Container
-      ctx.save();
-      ctx.strokeStyle = pal.dark ? 'rgba(0, 240, 255, 0.3)' : 'rgba(2, 132, 199, 0.3)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([6, 6]);
-      ctx.beginPath();
-      ctx.moveTo(game.dropperX, game.spawnY + 30);
-      ctx.lineTo(game.dropperX, game.jarY + game.jarHeight);
-      ctx.stroke();
-      ctx.restore();
-
-      // Dropper Rail / Arrow Indicator
-      ctx.fillStyle = pal.accentCyan;
-      ctx.beginPath();
-      ctx.moveTo(game.dropperX - 14, game.spawnY - 35);
-      ctx.lineTo(game.dropperX + 14, game.spawnY - 35);
-      ctx.lineTo(game.dropperX, game.spawnY - 15);
-      ctx.closePath();
-      ctx.fill();
-
-      // Ready Fruit in Dropper Slot
-      if (game.currentDropperFruit) {
-        const fConfig = FRUIT_TIERS[game.currentDropperFruit.tier];
-        game._drawFruit(ctx, game.dropperX, game.spawnY, fConfig.radius, game.currentDropperFruit.tier, pal);
-      }
-    }
-
-  function _renderEvolutionLadder(game, ctx, pal) {
-      const startX = game.jarX + game.jarWidth + 20;
-      const startY = game.jarY + 60;
-      const stepY = 100;
-
-      ctx.fillStyle = pal.textMuted;
-      ctx.font = '800 16px Inter, system-ui, sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText('EVOLUTION', startX, startY - 20);
-
-      // Draw ladder items from current tier upward
-      const maxDisplay = Math.min(FRUIT_TIERS.length, 11);
-      for (let i = 0; i < maxDisplay; i++) {
-        const f = FRUIT_TIERS[i];
-        const y = startY + i * stepY;
-        const isCurrent = i === game.highestTier;
-
-        ctx.save();
-        if (isCurrent) {
-          ctx.fillStyle = pal.dark ? 'rgba(0, 240, 255, 0.18)' : 'rgba(2, 132, 199, 0.14)';
-          ctx.beginPath();
-          ctx.roundRect(startX - 6, y - 22, 130, 44, 8);
-          ctx.fill();
-        }
-
-        ctx.font = '28px "Segoe UI Emoji", sans-serif';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(f.emoji, startX, y);
-
-        ctx.fillStyle = isCurrent ? pal.accentCyan : (i < game.highestTier ? pal.textMain : pal.textMuted);
-        ctx.font = isCurrent ? '900 16px Inter, sans-serif' : '700 14px Inter, sans-serif';
-        ctx.fillText(f.name, startX + 38, y);
-        ctx.restore();
-      }
-    }
-
-  function _renderStateC_VictoryCard(game, ctx, pal) {
-      ctx.save();
-      // Backdrop Dimmer
-      ctx.fillStyle = pal.dark ? 'rgba(5, 8, 18, 0.88)' : 'rgba(240, 244, 255, 0.88)';
-      ctx.fillRect(0, 0, 1080, 1920);
-
-      const topFruit = FRUIT_TIERS[game.highestTier];
-      const cardW = 900;
-      const cardH = 580;
-      const cardX = (1080 - cardW) / 2;
-      const cardY = (1920 - cardH) / 2;
-
-      // Glowing Victory Box
-      ctx.fillStyle = pal.cardBg;
-      ctx.shadowColor = topFruit.glow;
-      ctx.shadowBlur = 40;
-      ctx.beginPath();
-      ctx.roundRect(cardX, cardY, cardW, cardH, 24);
-      ctx.fill();
-
-      ctx.strokeStyle = topFruit.glow;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.roundRect(cardX, cardY, cardW, cardH, 24);
-      ctx.stroke();
-
-      // Huge Fruit Emoji
-      ctx.font = '100px "Segoe UI Emoji", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(topFruit.emoji, 540, cardY + 130);
-
-      // Winner Announcement
-      ctx.fillStyle = topFruit.glow;
-      ctx.font = '950 48px Inter, system-ui, sans-serif';
-      ctx.fillText(game.finishReason === 'TARGET_OBJECTIVE_ACHIEVED' ? '🍉 TARGET ACHIEVED! 🍉' : game.finishReason === 'CONTAINER_OVERFLOW' ? 'CONTAINER OVERFLOW' : 'MATCH COMPLETE', 540, cardY + 210);
-
-      ctx.fillStyle = pal.textMain;
-      ctx.font = '800 32px Inter, system-ui, sans-serif';
-      ctx.fillText(`HIGHEST FRUIT: ${topFruit.name.toUpperCase()}`, 540, cardY + 265);
-
-      // Score and Merges Badges
-      const stats = [
-        { label: 'FINAL SCORE', val: game.score.toString() },
-        { label: 'TOTAL MERGES', val: game.mergesCount.toString() },
-        { label: 'SURVIVAL TIME', val: `${(game.finishTime || game.simTime).toFixed(1)}s` }
-      ];
-
-      stats.forEach((s, idx) => {
-        const bx = cardX + 80 + idx * 260;
-        const by = cardY + 320;
-        ctx.fillStyle = pal.dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)';
-        ctx.beginPath();
-        ctx.roundRect(bx, by, 220, 90, 14);
-        ctx.fill();
-
-        ctx.fillStyle = pal.textMuted;
-        ctx.font = '800 16px Inter, sans-serif';
-        ctx.fillText(s.label, bx + 110, by + 34);
-
-        ctx.fillStyle = pal.accentCyan;
-        ctx.font = '950 32px Inter, sans-serif';
-        ctx.fillText(s.val, bx + 110, by + 72);
-      });
-
-      // Decisive Status Message
-      ctx.fillStyle = pal.accentGold;
-      ctx.font = '900 24px Inter, system-ui, sans-serif';
-      ctx.fillText(game.finishReason === 'CONTAINER_OVERFLOW'
-        ? 'CONTAINER DANGER LINE EXCEEDED · AMAZING RUN!'
-        : 'SLOW & STEADY PRECISION CREATED THE MASTERPIECE!',
-        540, cardY + 470
-      );
-
-      ctx.restore();
-    }
-  return { render, _renderStateA_MatchIntro, _renderStateB_LiveHeader, _renderGlassJar, _drawFruit, _renderDropper, _renderEvolutionLadder, _renderStateC_VictoryCard };
+    c.globalAlpha = 1;
+    if(clear && !g.finished && (options.videoTime ?? g.simTime)<3.8){
+      fruit(c,286,1667,32,0);
+      c.fillStyle=ink;c.font='800 40px Inter, Arial, sans-serif';c.textAlign='center';c.textBaseline='middle';
+      c.fillText('+',350,1667);
+      fruit(c,414,1667,32,0);
+      c.fillText('→',493,1667);
+      fruit(c,577,1667,45,1);
+      c.fillText('+ points',720,1667);
+    }else if(!clear||!g.finished) label(clear ? 'Keep fruit below the red line' : g.mergesCount + ' merges   /   ' + g.score + ' pts', 1671, 45);
+    const best = tiers[g.highestTier].name;
+    if(!clear||!g.finished)label(
+      g.finished ? (clear?'Best merge   /   ':'Best fruit   /   ') + best : 'Next   /   ' + (tiers[g.nextFruitTier]?.name || best),
+      1741,
+      34,
+      muted
+    );
+    c.restore();
+  }
+  return { render };
 });

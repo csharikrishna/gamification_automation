@@ -336,8 +336,53 @@
     return null;
   }
 
+  // Mixed production uses readable units and a stable score, not a timer-
+  // dependent replacement of the objective. The existing standalone HUD is
+  // preserved for historical, explicit/manual render callers.
+  function drawClearHUD(ctx,state,opts,meta,videoTime) {
+    const {v,center,primary,muted,done,winner,uiScale}=meta;
+    const angle=opts.episode.angle;
+    const teams=state.teams;
+    const T=globalThis.EpisodeTypography;
+    if(!T)return false;
+    const damage=state.winCondition==='barrier_damage', laps=state.winCondition==='most_laps';
+    const course=!!state.arena?.course;
+    const unit=damage?'damage points':laps?(course?'runs':'laps'):state.winCondition==='last_standing'?'balls left':state.winCondition==='first_to_finish'?'finished':'points';
+    const goal=damage?'Most block damage wins':laps?(course?'Most completed runs wins':'Most trips to the finish wins'):
+      state.winCondition==='last_standing'?'Most surviving balls wins':state.winCondition==='first_to_finish'?'First to '+state.finishTarget+' finishes wins':'Most points wins';
+    const detail=damage?'Block numbers = strength left':laps?(course?'One run = through all stages':'One lap = one trip to the finish'):
+      state.winCondition==='last_standing'?'Keep your balls in the arena':state.winCondition==='first_to_finish'?'If time runs out, most finishes wins':'Watch the score as balls move';
+    const opening=!done&&videoTime<2.6;
+    const round=opts.episode.count>1?'Round '+opts.episode.index+'/'+opts.episode.count+' · ':'';
+    const winName=winner?angle.names[teams.indexOf(winner)]:null;
+    const winLabel=winName?(winName+(/balls$/i.test(winName)?' win!':' wins!')):'Draw!';
+    const label=done?round+winLabel:opening?round+angle.counts.join(' vs '):goal;
+    const scale=uiScale;
+    function draw(s,x,y,width,size,min,color,weight=740){
+      const layout=T.fit(ctx,s,{width,size:Math.round(size*scale),min:Math.max(12,Math.round(min*scale)),weight,maxLines:1});
+      T.paint(ctx,layout,x,y*scale,color);
+    }
+    ctx.save();
+    try{
+      draw(label,center,57,v.width,57,34,primary,810);
+      const cw=(v.width-22*scale)/2;
+      teams.forEach((team,i)=>{
+        const x=v.x+i*(cw+22*scale), cx=x+cw/2;
+        draw(angle.names[i],cx,122,cw,opening?50:42,28,team.color);
+        if(!opening)draw(shortScore(teamScore(state,team))+' '+unit,cx,190,cw,damage?50:62,30,primary,820);
+        ctx.fillStyle=team.color;ctx.fillRect(x,(opening?156:230)*scale,cw,4*scale);
+      });
+      // One explanatory line only; after the opening the score replaces
+      // starting counts. No duplicate header/caption during the hook.
+      if(opening)draw(goal,center,210,v.width,44,30,primary,700);
+      else if(!done&&videoTime<5.2)draw(detail,center,280,v.width,38,29,muted,630);
+    }finally{ctx.restore();}
+    return true;
+  }
+
   function drawCinematicMarbleHUD(ctx,state,w,h,videoTime,theme,opts,meta) {
     const {v,center,primary,muted,done,winner,opening,name,headline,uiScale=1}=meta;
+    if(opts.episode?.angle?.counts && drawClearHUD(ctx,state,opts,meta,videoTime))return;
     const teams=state.teams;
     const left=teams[0],right=teams[1];
     const openingAge=Math.max(0,videoTime);
@@ -347,6 +392,7 @@
     const stageCount=hasCourse?(state.arena.course.stages?.length||3):0;
     const countText=left.initialCount+' vs '+right.initialCount;
     const hook=PREMISES[state.mode]||state.concept?.openingHook?.headline||headline;
+    const simpleIntro=opening&&opts.episode;
     const topText=done?headline:opening?countText:TITLES[state.mode]||headline;
     ctx.save();
     if(opening||done)kineticWords(ctx,topText,center,h*0.052,v.width,done?86:90,primary,
@@ -361,6 +407,10 @@
       if(done&&winner?.id===team.id){ctx.save();ctx.globalAlpha=.16;ctx.fillStyle=team.color;ctx.fillRect(x,y,cw,rowH);ctx.restore();}
       ctx.fillStyle=team.color;ctx.fillRect(x,y+rowH-3*uiScale,cw,Math.max(2,(done&&winner?.id===team.id?7:3)*uiScale));
       const identityAge=opening?openingAge:done?Math.max(0,videoTime-finishVideo):1;
+      if (simpleIntro) {
+        kineticText(ctx,name(team,i),x+cw/2,y+rowH*.48,cw-12*uiScale,48,team.color,identityAge,uiScale);
+        return;
+      }
       kineticText(ctx,name(team,i),x+cw/2,y+14*uiScale,cw-12*uiScale,36,team.color,identityAge,uiScale);
       if (opening) {
         // Schematic starting populations; exact counts remain in the headline.
@@ -376,11 +426,11 @@
     const rule=done?(payoffDetail(state)||'FINAL RESULT'):opening
       ? (hasCourse?courseRule:state.mode==='comeback_machine'?comebackRule(state):rulesText(state))
       : scoreUnit(state)+' · '+Math.ceil(Math.max(0,state.durationSeconds-state.simTime))+'s';
-    kineticText(ctx,rule,center,h*0.151,v.width,36,primary,opening?openingAge:done?Math.max(0,videoTime-finishVideo):1,uiScale);
+    kineticText(ctx,rule,center,h*(simpleIntro?.16:.151),v.width,simpleIntro?42:36,primary,opening?openingAge:done?Math.max(0,videoTime-finishVideo):1,uiScale);
     if (done && !payoffDetail(state)) text(ctx,scoreUnit(state),center,h*0.174,v.width,31,muted,'center',uiScale);
-    else if (opening && hook !== countText) text(ctx,hook,center,h*0.174,v.width,40,primary,'center',uiScale);
+    else if (opening && !simpleIntro && hook !== countText) text(ctx,hook,center,h*0.174,v.width,40,primary,'center',uiScale);
     else if (moment) kineticWords(ctx,moment.text,center,h*0.172,v.width,moment.priority>=6?36:32,moment.color,moment.age,null,uiScale,moment.motion||'normal');
-    else if (hasCourse && !done) {
+    else if (hasCourse && !done && !simpleIntro) {
       const stage=state.arena.course.stages.find(s=>s.id===opts.layout?.stageId);
       if(stage)kineticWords(ctx,stage.label,center,h*0.174,v.width,30,primary,opts.stageAge??1,left.color,uiScale,'stage');
     }
@@ -410,5 +460,5 @@
     ctx.restore();
   }
 
-  return { drawMobileMarbleHUD, currentMoment, competitionStakes, payoffDetail, teamScore, scoreUnit, comebackRule, kineticPose, kineticWords, scorePopPose, layoutStats, clearLayouts };
+  return { NAMES, drawMobileMarbleHUD, currentMoment, competitionStakes, payoffDetail, teamScore, scoreUnit, comebackRule, kineticPose, kineticWords, scorePopPose, layoutStats, clearLayouts };
 });

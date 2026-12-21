@@ -14,6 +14,18 @@ var _GameAdapter = typeof GameAdapter !== 'undefined'
       try { return require('../../core/contracts/game-adapter').GameAdapter; } catch (e) { return require('../../src/game_adapter').GameAdapter; }
     })() : class {});
 
+// Deterministic launch math: native Math.sin/cos differ by an ulp between
+// V8 versions, which can change the contact order of a dense brick swarm.
+// Same range-reduced polynomial used by the locked race, without importing it.
+function brickLaunchSin(x) {
+  const half = Math.PI / 2, tau = Math.PI * 2;
+  x -= tau * Math.round(x / tau);
+  if (x > half) x = Math.PI - x;
+  else if (x < -half) x = -Math.PI - x;
+  const x2 = x * x;
+  return x * (1 - x2 / 6 * (1 - x2 / 20 * (1 - x2 / 42 * (1 - x2 / 72 * (1 - x2 / 110 * (1 - x2 / 156 * (1 - x2 / 210 * (1 - x2 / 272))))))));
+}
+
 class BrickBreakerGame extends _GameAdapter {
   constructor(config = {}, seed = null) {
     super(config, seed);
@@ -27,8 +39,7 @@ class BrickBreakerGame extends _GameAdapter {
     this.seed = seed ?? config.seed ?? 1337;
     this.rng = new (_PRNG || class { random() { return 0.5; } range(a, b) { return (a + b) / 2; } choice(arr) { return arr[0]; } })(this.seed);
 
-    this.title = config.title || '💥 300 BALLS VS 1,000 HP NEON BRICKS 💥';
-    this.subtitle = config.subtitle || 'Can the swarm clear the entire board?';
+    this.title = config.title || 'Brick Breaker';
     this.durationSeconds = config.durationSeconds || 16;
     this.fps = config.fps || 60;
     this.simTime = 0;
@@ -37,7 +48,6 @@ class BrickBreakerGame extends _GameAdapter {
 
     this.events = [];
     this.particles = [];
-    this.floatingTexts = [];
 
     // Bricks grid setup
     this.bricks = [];
@@ -50,7 +60,7 @@ class BrickBreakerGame extends _GameAdapter {
     const totalW = cols * brickW + (cols - 1) * gap;
     const startX = (1080 - totalW) / 2;
 
-    const COLORS = ['#ff007f', '#cb72ff', '#00f0ff', '#79ef43', '#ffd700', '#ff5500'];
+    const COLORS = ['#ff786c','#ff9c65','#ffd571','#bae6a0','#7adacc','#87bdf3'];
 
     for (let r = 0; r < rows; r++) {
       const rowColor = COLORS[r % COLORS.length];
@@ -78,7 +88,6 @@ class BrickBreakerGame extends _GameAdapter {
     this.spawnIndex = 0;
 
     this.winner = null;
-    this.winnerBannerAlpha = 0;
     this.lastBounceTime = 0;
     this.clearedPct = 0;
   }
@@ -94,7 +103,6 @@ class BrickBreakerGame extends _GameAdapter {
     if (this.winner) {
       // The result is immutable during the outro, but the banner can animate.
       this._advanceOutroEffects(dt);
-      this.winnerBannerAlpha = Math.min(1.0, this.winnerBannerAlpha + dt * 2.2);
       if (this.simTime >= this.durationSeconds - 0.001) this.finished = true;
       return;
     }
@@ -106,8 +114,8 @@ class BrickBreakerGame extends _GameAdapter {
       this.balls.push({
         x: 540 + this.rng.range(-20, 20),
         y: 1720,
-        vx: Math.cos(launchAngle) * speed,
-        vy: Math.sin(launchAngle) * speed,
+        vx: brickLaunchSin(launchAngle + Math.PI / 2) * speed,
+        vy: brickLaunchSin(launchAngle) * speed,
         radius: 7.5,
         color: '#00f0ff'
       });
@@ -198,7 +206,7 @@ class BrickBreakerGame extends _GameAdapter {
     const allCleared = this.bricks.every(b => !b.alive);
     if ((allCleared || this.simTime >= this.durationSeconds - 2.5) && !this.winner) {
       this.winner = {
-        name: allCleared ? '100% BOARD CLEARED!' : `${this.clearedPct}% CLEARED`,
+        name: allCleared ? '100% BOARD CLEARED!' : `${this.clearedPct}% DAMAGE`,
         color: '#79ef43',
         winningScore: this.clearedPct,
         finishTime: this.simTime
@@ -207,7 +215,6 @@ class BrickBreakerGame extends _GameAdapter {
     }
 
     if (this.winner) {
-      this.winnerBannerAlpha = Math.min(1.0, this.winnerBannerAlpha + dt * 2.2);
     }
 
     if (this.simTime >= this.durationSeconds - 0.001) {
@@ -277,7 +284,7 @@ class BrickBreakerGame extends _GameAdapter {
     return {
       gameType: 'brick_breaker',
       title: this.title,
-      winner: `${this.clearedPct}% CLEARED`,
+      winner: `${this.clearedPct}% DAMAGE`,
       winnerColor: '#79ef43',
       score: this.clearedPct,
       winningScore: this.clearedPct,
@@ -306,146 +313,57 @@ class BrickBreakerGame extends _GameAdapter {
     };
   }
 
-  render(ctx) {
-    const w = 1080;
-    const h = 1920;
-
-    // Dark sleek background
-    const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
-    bgGrad.addColorStop(0, '#060812');
-    bgGrad.addColorStop(0.5, '#0b0e1e');
-    bgGrad.addColorStop(1, '#05070e');
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, w, h);
-
-    // Top hook banner
+  render(ctx, options={}) {
+    const remaining=this.bricks.filter(b=>b.alive).length;
+    const total=this.bricks.length;
+    const ink='#101b2c';
     ctx.save();
-    ctx.font = '700 24px "Inter", sans-serif';
-    const textW = ctx.measureText(this.title).width;
-    const pillW = textW + 56;
-    ctx.beginPath();
-    ctx.roundRect((w - pillW) / 2, 32, pillW, 46, 23);
-    ctx.fillStyle = 'rgba(0, 240, 255, 0.12)';
-    ctx.fill();
-    ctx.strokeStyle = '#00f0ff';
-    ctx.lineWidth = 1.8;
-    ctx.stroke();
-
-    ctx.fillStyle = '#b3f8ff';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(this.title, w / 2, 55);
-
-    // Clearance Percentage Display
-    ctx.font = '900 36px "Inter", sans-serif';
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
-    ctx.fillText('BOARD CLEARED', w / 2, 130);
-
-    ctx.font = '950 84px "Inter", sans-serif';
-    ctx.fillStyle = '#79ef43';
-    ctx.shadowColor = '#79ef43';
-    ctx.shadowBlur = 24;
-    ctx.fillText(`${this.clearedPct || 0}%`, w / 2, 215);
+    ctx.fillStyle=ink;ctx.fillRect(0,0,1080,1920);
+    const text=(s,y,sz,color)=>{
+      ctx.fillStyle=color;ctx.font='900 '+sz+'px Inter, Arial, sans-serif';
+      ctx.textBaseline='middle';ctx.textAlign='center';ctx.fillText(s,520,y,940);
+    };
+    if(options.episode?.angle?.goal && globalThis.drawSoloEpisodeHUD){
+      globalThis.drawSoloEpisodeHUD(ctx,options.episode,{done:!!this.winner,broken:total-remaining,total},options.cue,options.videoTime ?? this.simTime);
+    }else if(options.cue?.kind==='event')text(remaining+(remaining===1?' brick':' bricks')+' left',204,42,'#a1f5da');
+    if(!options.episode?.angle?.goal && !options.cue){
+      text(this.winner?(total-remaining)+' of '+total+' broken':this.simTime<2?'Can all '+total+' fall?':remaining+(remaining===1?' brick':' bricks')+' left',108,83,'#fff7de');
+      text(this.winner?this.clearedPct+'% damage':this.totalBallBudget+' balls   /   '+total+' bricks',204,38,'#a1f5da');
+    }
+    ctx.fillStyle='#30415b';ctx.fillRect(60,261,920,9);
+    ctx.fillStyle='#a1f5da';ctx.fillRect(60,261,920*(total-remaining)/total,9);
+    const tile=(x,y,w,h,color)=>{
+      ctx.beginPath();ctx.roundRect(x,y,w,h,10);ctx.fillStyle=color;ctx.fill();
+    };
+    // Recessed bed and bevels preserve the silhouette even during dense hits.
+    tile(28,295,1024,1465,'#24334a');tile(39,301,1002,1448,'#0c1728');
+    ctx.fillStyle='#213149';
+    for(let y=337;y<1747;y+=64)for(let x=64;x<1040;x+=64)ctx.fillRect(x,y,3,3);
+    for(const b of this.bricks){
+      if(!b.alive)continue;
+      const {x,y,w,h}=b;
+      tile(x,y,w,h,'#060d1b');
+      tile(x,y-3,w,h-4,b.color);
+      ctx.fillStyle='#ffffff66';ctx.fillRect(x+9,y,w-18,3);
+      ctx.fillStyle='#12142d40';ctx.fillRect(x+6,y+h-14,w-12,6);
+      if(b.hitGlow>0){
+        ctx.globalAlpha=b.hitGlow*.45;tile(x,y-3,w,h-4,'#fff');ctx.globalAlpha=1;
+      }
+      ctx.fillStyle='#141f30';ctx.font='900 29px Inter, Arial, sans-serif';
+      ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(b.hp),x+w/2,y+h/2-5);
+    }
+    ctx.lineCap='round';
+    for(const ball of this.balls){
+      const {x,y,radius:r}=ball;
+      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-ball.vx*.025,y-ball.vy*.025);
+      ctx.lineWidth=r*1.3;ctx.strokeStyle='#78ecdc59';ctx.stroke();
+      ctx.fillStyle='#e4fff6';ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.fill();
+    }
+    for(const p of this.particles){
+      ctx.fillStyle=p.color;ctx.globalAlpha=p.life/p.maxLife;
+      ctx.fillRect(p.x-p.radius,p.y-p.radius,p.radius*2,p.radius*2);
+    }
     ctx.restore();
-
-    // Render Bricks
-    for (const b of this.bricks) {
-      if (!b.alive) continue;
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(b.x, b.y, b.w, b.h, 10);
-      ctx.fillStyle = b.hitGlow > 0.1 ? '#ffffff' : 'rgba(20, 26, 46, 0.9)';
-      ctx.fill();
-
-      ctx.strokeStyle = b.color;
-      ctx.lineWidth = 2.5 + b.hitGlow * 3;
-      ctx.shadowColor = b.color;
-      ctx.shadowBlur = 10 + b.hitGlow * 16;
-      ctx.stroke();
-
-      // HP Number
-      ctx.shadowBlur = 0;
-      ctx.font = '900 22px "Inter", sans-serif';
-      ctx.fillStyle = b.hitGlow > 0.1 ? '#000000' : '#ffffff';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(`${b.hp}`, b.x + b.w / 2, b.y + b.h / 2);
-      ctx.restore();
-    }
-
-    // Render Swarm Balls
-    for (const ball of this.balls) {
-      ctx.save();
-      const r = ball.radius;
-      ctx.shadowColor = ball.color;
-      ctx.shadowBlur = 12;
-
-      const grad = ctx.createRadialGradient(ball.x - r * 0.35, ball.y - r * 0.35, 1, ball.x, ball.y, r * 1.3);
-      grad.addColorStop(0, '#ffffff');
-      grad.addColorStop(0.35, ball.color);
-      grad.addColorStop(1, '#001a2e');
-      ctx.fillStyle = grad;
-
-      ctx.beginPath();
-      ctx.arc(ball.x, ball.y, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // Render Particles
-    for (const p of this.particles) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-      ctx.fillStyle = p.color;
-      ctx.globalAlpha = p.life / p.maxLife;
-      ctx.shadowColor = p.color;
-      ctx.shadowBlur = 10;
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // Clearance Result Overlay
-    if (this.winnerBannerAlpha > 0.01) {
-      ctx.save();
-      ctx.globalAlpha = this.winnerBannerAlpha;
-      ctx.fillStyle = 'rgba(5, 7, 16, 0.88)';
-      ctx.fillRect(0, 0, w, h);
-
-      const cardW = 900, cardH = 500;
-      const cardX = (w - cardW) / 2, cardY = (h - cardH) / 2;
-
-      ctx.beginPath();
-      ctx.roundRect(cardX, cardY, cardW, cardH, 30);
-      ctx.fillStyle = 'rgba(18, 24, 42, 0.96)';
-      ctx.fill();
-      ctx.strokeStyle = '#00f0ff';
-      ctx.lineWidth = 4;
-      ctx.shadowColor = '#00f0ff';
-      ctx.shadowBlur = 30;
-      ctx.stroke();
-
-      ctx.textAlign = 'center';
-      ctx.font = '900 48px "Inter", sans-serif';
-      ctx.fillStyle = '#79ef43';
-      ctx.fillText('💥 DEMOLITION RESULT 💥', w / 2, cardY + 95);
-
-      ctx.font = '950 72px "Inter", sans-serif';
-      ctx.fillStyle = '#00f0ff';
-      ctx.shadowColor = '#00f0ff';
-      ctx.shadowBlur = 25;
-      ctx.fillText(`${this.clearedPct}% CLEARED`, w / 2, cardY + 210);
-
-      ctx.shadowBlur = 0;
-      ctx.font = '800 30px "Inter", sans-serif';
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText(`TOTAL BRICKS DEMOLISHED: ${this.bricks.filter(b => !b.alive).length} / ${this.bricks.length}`, w / 2, cardY + 300);
-
-      ctx.font = '700 24px "Inter", sans-serif';
-      ctx.fillStyle = 'rgba(255,255,255,0.7)';
-      ctx.fillText('SATISFYING? DROP A LIKE & SUBSCRIBE 🔔', w / 2, cardY + 380);
-      ctx.restore();
-    }
   }
 }
 

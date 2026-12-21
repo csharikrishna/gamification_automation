@@ -21,7 +21,7 @@ class PublishingScheduler {
       { dayIndex: 2, dayName: 'Tuesday', action: 'GAP_DAY', gameType: null, label: 'Gap day — No post' },
       { dayIndex: 3, dayName: 'Wednesday', action: 'PUBLISH', gameType: 'mega_plinko', label: 'Game 2 — Mega Plinko' },
       { dayIndex: 4, dayName: 'Thursday', action: 'GAP_DAY', gameType: null, label: 'Gap day — No post' },
-      { dayIndex: 5, dayName: 'Friday', action: 'PUBLISH', gameType: 'sumo_arena', label: 'Game 3 — Sumo Battle Royale' },
+      { dayIndex: 5, dayName: 'Friday', action: 'PUBLISH', gameType: 'suika_game', label: 'Game 3 — Suika Fruit Merge' },
       { dayIndex: 6, dayName: 'Saturday', action: 'MAINTENANCE', gameType: null, label: 'Weekend — Batch production / analytics' },
       { dayIndex: 7, dayName: 'Sunday', action: 'MAINTENANCE', gameType: null, label: 'Weekend — Rest / queue preparation' },
       { dayIndex: 8, dayName: 'Following Monday', action: 'PUBLISH', gameType: 'brick_breaker', label: 'Game 4 — Neon Brick Breaker' }
@@ -54,17 +54,16 @@ class PublishingScheduler {
 
   // Generates social metadata packaging for an approved clip
   generateSocialMetadata(candidate) {
-    const title = (candidate.title || `⚡ ${candidate.gameType?.toUpperCase() || 'PHYSICS'} SHOWDOWN ⚡`).substring(0, 100);
-    const hook = candidate.hookText || 'Who wins this impossible showdown? 😱';
-    const desc = `${title}\n\n${hook}\n\nAutonomous physics showdown simulation! 🔔 Subscribe to Burstpoint for daily satisfying marble and physics battles.\n\n#shorts #physics #gaming #marblerun #satisfying`;
-    const tags = ['shorts', 'physics', 'gaming', 'marblerun', 'satisfying'];
-
+    const title = (candidate.title || candidate.gameType?.replaceAll('_', ' ') || 'Burstpoint').slice(0, 100);
+    const hook = candidate.hookText || 'What was your prediction?';
+    const tags = candidate.tags?.length ? candidate.tags.map(t => t.replace(/^#/, '')) : ['shorts', 'gaming'];
+    const desc = [title, hook, tags.map(t => '#' + t).join(' ')].join('\n\n');
     return {
       title,
       hook,
       description: desc,
       tags,
-      pinnedComment: 'Who did you bet on? Let us know in the comments! 👇',
+      pinnedComment: hook,
       categoryId: '20'
     };
   }
@@ -84,12 +83,12 @@ class PublishingScheduler {
     const pools = {
       multi_race: qualifiedCandidates.filter(c => c.gameType === 'multi_race'),
       mega_plinko: qualifiedCandidates.filter(c => c.gameType === 'mega_plinko'),
-      sumo_arena: qualifiedCandidates.filter(c => c.gameType === 'sumo_arena'),
+      suika_game: qualifiedCandidates.filter(c => c.gameType === 'suika_game'),
       brick_breaker: qualifiedCandidates.filter(c => c.gameType === 'brick_breaker')
     };
 
     const queue = [];
-    const poolIndices = { multi_race: 0, mega_plinko: 0, sumo_arena: 0, brick_breaker: 0 };
+    const poolIndices = { multi_race: 0, mega_plinko: 0, suika_game: 0, brick_breaker: 0 };
     let currentDate = new Date(startDate);
 
     for (let day = 0; day < totalDays; day++) {

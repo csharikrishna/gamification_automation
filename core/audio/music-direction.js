@@ -13,7 +13,7 @@ const DEFAULTS={multiplication_vs_speed:'playful',factory_run:'mechanical',giant
   last_marble_standing:'suspense',comeback_machine:'suspense',impossible_gate:'mechanical',split_vs_shield:'playful',one_life_challenge:'suspense'};
 function selectMusicStyle(requested='auto',mode='race',seed=0){
   if(!STYLES.includes(requested))throw new Error('Unknown music style');
-  if(requested==='immersive'){const gameStyles={multi_race:'playful',multi_race_premium:'mechanical',mob_multiplier_rush:'mechanical',mega_plinko:'playful',sumo_arena:'suspense',brick_breaker:'mechanical',marble_run:'airy',canvas_tetris:'mechanical',suika_game:'playful',knife_hit:'suspense'};return 'immersive_'+(DEFAULTS[mode]||gameStyles[mode]||Object.keys(PROFILES)[(Number(seed)>>>0)%4]);}
+  if(requested==='immersive'){const gameStyles={multi_race:'playful',mob_multiplier_rush:'mechanical',mega_plinko:'playful',brick_breaker:'mechanical',suika_game:'playful'};return 'immersive_'+(DEFAULTS[mode]||gameStyles[mode]||Object.keys(PROFILES)[(Number(seed)>>>0)%4]);}
   if(requested!=='auto')return requested;
   return DEFAULTS[mode]||Object.keys(PROFILES)[(Number(seed)>>>0)%4];
 }

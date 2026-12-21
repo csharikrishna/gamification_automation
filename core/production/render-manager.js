@@ -315,7 +315,7 @@ async function renderVideo(options = {}) {
     sampler.mark('frame_generation');
     const endFrameStream = startStage('frame_stream');
     // Run deterministic frame generation in browser via GameManager with bounded backpressure streaming
-    const finishData=await page.evaluate(async (simConfig, jpegQuality, clipStartSec, clipDurationSec, renderTheme, requestedFrames) => {
+    const finishData=await page.evaluate(async (simConfig, jpegQuality, clipStartSec, clipDurationSec, renderTheme, requestedFrames, episode) => {
       const canvas = document.createElement('canvas');
       canvas.width = 1080;
       canvas.height = 1920;
@@ -343,7 +343,10 @@ async function renderVideo(options = {}) {
         work.simulationMs+=performance.now()-measuredAt;
         if (f >= startFrame) {
           measuredAt=performance.now();
-          game.render(ctx, { theme: simConfigWithTheme.theme });
+          const local=(f-startFrame)/fps;
+          const cue=episode?.cues.find(c=>c.startMs<=local*1000&&local*1000<c.endMs);
+          game.render(ctx, { theme: simConfigWithTheme.theme, episode, cue, videoTime:local });
+          if(episode)window.drawEpisodeCue(ctx,episode,local,game);
 
           work.drawMs+=performance.now()-measuredAt;measuredAt=performance.now();
           const blob = await new Promise(resolve => {
@@ -379,7 +382,7 @@ async function renderVideo(options = {}) {
         winner: (typeof game.getResult === 'function' ? game.getResult()?.winner : game.winner) || null,
         authoritativeResult: typeof game.getResult === 'function' ? game.getResult() : null
       };
-    }, config, options.quality || 0.82, clipStartTime, clipDuration, options.theme || config.theme || 'dark_arcade',totalFrames);
+    }, config, options.quality || 0.82, clipStartTime, clipDuration, options.theme || config.theme || 'dark_arcade',totalFrames,options.episode);
 
     prepared.assertHealthy();
     if(options.expectedReplay){
@@ -421,7 +424,7 @@ async function renderVideo(options = {}) {
         if(audioOptions.music===undefined)audioOptions.music='subtle';
       }
       const immersive=typeof audioOptions.musicStyle==='string'&&audioOptions.musicStyle.startsWith('immersive_');
-      if(immersive)audioKind='premium';
+      if(immersive){audioKind='premium';audioOptions.bridge=options.episode?.bridge===true;}
       const synth = audioKind === 'premium' ? new PremiumAudio(48000) : new AudioSynthesizer(44100);
       const hasMusic=audioOptions.music!==false&&audioOptions.music!=='off'&&(audioKind==='premium'||(audioOptions.musicStyle&&audioOptions.musicStyle!=='classic'));
       audioDirection={engine:audioKind,style:hasMusic?(audioOptions.musicStyle||'classic'):'sfx_only',

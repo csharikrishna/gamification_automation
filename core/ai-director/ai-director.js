@@ -35,7 +35,7 @@ class AIDirector {
 Design a viral 15-second simulation for ${dateStr}.
 Return ONLY valid JSON matching this schema:
 {
-  "gameType": "math_showdown" | "mega_plinko" | "sumo_arena" | "brick_breaker" | "marble_run" | "multi_race",
+  "gameType": "math_showdown" | "mega_plinko" | "brick_breaker" | "multi_race",
   "mathPreset": "n!_vs_n^n" | "2^n_vs_n^3" | "n!_vs_2^n" | "fib_vs_2^(n/2)",
   "title": "⚡ HOOK IN ALL CAPS WITH EMOJIS ⚡",
   "subtitle": "Clear stakes or challenge",
@@ -73,7 +73,7 @@ Return ONLY valid JSON matching this schema:
   }
 
   formulateAutonomousGame(dateStr) {
-    const GAME_TYPES = ['math_showdown', 'mega_plinko', 'sumo_arena', 'brick_breaker', 'marble_run', 'multi_race'];
+    const GAME_TYPES = ['math_showdown', 'mega_plinko', 'brick_breaker', 'multi_race'];
     // AI-12: Single offset calculation derived directly from dateStr
     const dayNum = Math.floor(new Date(dateStr).getTime() / (1000 * 60 * 60 * 24));
     const gameType = GAME_TYPES[Math.abs(dayNum) % GAME_TYPES.length];
@@ -84,29 +84,6 @@ Return ONLY valid JSON matching this schema:
       const config = _MathEvaluator.generateEquationConfig(key);
       config.date = dateStr;
       return config;
-    } else if (gameType === 'marble_run') {
-      const themes = [
-        { title: '🌀 EPIC RUBE GOLDBERG MARBLE MACHINE 🌀', sub: 'Can your marble survive the seesaws and rotary wheels?' },
-        { title: '⚡ 4,000PX EXTREME MARBLE DESCENT ⚡', sub: 'The ultimate mechanical track race · Pick your racer!' },
-        { title: '🏆 6 MARBLE CHAMPIONSHIP: FINAL SPRINT 🏆', sub: 'Switchback ramps into rotating paddle wheel!' }
-      ];
-      const pick = themes[Math.abs(dayNum) % themes.length];
-      return {
-        id: `marble_run_${dateStr}`,
-        date: dateStr,
-        gameType: 'marble_run',
-        title: pick.title,
-        subtitle: pick.sub,
-        durationSeconds: 16,
-        fps: 60,
-        marbleCount: 6,
-        metadata: {
-          youtubeTitle: `${pick.title} 😱 Who Wins? #shorts #marblerun`,
-          description: `${pick.sub}\n\nPick your color marble before it reaches the paddle wheel! Did your racer win?\n\n#physics #marblerun #oddlysatisfying #shorts`,
-          pinnedComment: 'Which marble did you pick: Cyan, Gold, Rose, Viper, Violet, or Magma? 👇',
-          tags: ['marble run', 'rube goldberg', 'physics simulation', 'shorts', 'satisfying']
-        }
-      };
     } else if (gameType === 'mega_plinko') {
       const ballCounts = [160, 200, 240, 280];
       const count = ballCounts[Math.abs(dayNum) % ballCounts.length];
@@ -127,35 +104,18 @@ Return ONLY valid JSON matching this schema:
           tags: ['plinko', 'physics simulation', 'marble run', 'jackpot', 'shorts']
         }
       };
-    } else if (gameType === 'sumo_arena') {
-      return {
-        id: `sumo_${dateStr}`,
-        date: dateStr,
-        gameType: 'sumo_arena',
-        title: '👑 32 MARBLE BATTLE ROYALE · 1 WINNER 👑',
-        subtitle: 'Shrinking neon death ring · Last marble standing takes the crown!',
-        durationSeconds: 16,
-        fps: 60,
-        competitorCount: 32,
-        metadata: {
-          youtubeTitle: '32 Marble Battle Royale! 🤯 Who Takes The Crown? #shorts #gaming',
-          description: '32 competitors enter the shrinking arena, only ONE survives! Tell me who you picked before second 3!\n\n#battle #marblerace #shorts #gaming #physics',
-          pinnedComment: 'Who was your pick? Tell me at 0:03! 👑',
-          tags: ['marble race', 'battle royale', 'sumo arena', 'gaming', 'shorts']
-        }
-      };
     } else if (gameType === 'brick_breaker') {
       return {
         id: `brick_${dateStr}`,
         date: dateStr,
         gameType: 'brick_breaker',
-        title: '💥 260 BALLS VS 1,200 HP NEON BRICKS 💥',
+        title: '💥 260 BALLS VS 42 NEON BRICKS 💥',
         subtitle: 'High-speed demolition swarm · Can they clear 100% of the board?',
         durationSeconds: 16,
         fps: 60,
         ballCount: 260,
         metadata: {
-          youtubeTitle: '260 Physics Balls vs 1,200 HP Bricks! 🤯 #shorts #satisfying #asmr',
+          youtubeTitle: '260 Physics Balls vs 42 Bricks! 🤯 #shorts #satisfying #asmr',
           description: 'Hundreds of glowing physics balls vs tough neon bricks! Will the board reach 100% clearance?\n\n#asmr #satisfying #shorts #physics #breakout',
           pinnedComment: 'Did they clear 100% of the bricks? Comment YES or NO! 👇',
           tags: ['brick breaker', 'oddly satisfying', 'physics swarm', 'asmr', 'shorts']

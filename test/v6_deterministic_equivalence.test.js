@@ -20,9 +20,10 @@ const SAMPLE_FRAMES = new Set([0, 60, 180, 360]);
 function loadModules(rootDir) {
   const { ConceptGenerator } = require(path.join(rootDir, 'core/content/concept-generator'));
   const { MarbleLabAdapter } = require(path.join(rootDir, 'games/marble-lab/game-adapter'));
-  const { KnifeHitBurstGame } = require(path.join(rootDir, 'games/knife-hit/game-adapter'));
   const { SuikaBurstGame } = require(path.join(rootDir, 'games/suika-game/game-adapter'));
-  return { ConceptGenerator, MarbleLabAdapter, KnifeHitBurstGame, SuikaBurstGame };
+  const { BrickBreakerGame } = require(path.join(rootDir, 'games/neon-brick-breaker/game-adapter'));
+  const { MegaPlinkoGame } = require(path.join(rootDir, 'games/mega-plinko/game-adapter'));
+  return { ConceptGenerator, MarbleLabAdapter, SuikaBurstGame, BrickBreakerGame, MegaPlinkoGame };
 }
 
 function summarizeMarbleState(state) {
@@ -75,32 +76,8 @@ function runMarbleLabCase(mods, mode, seed, experience = 'arena') {
   };
 }
 
-function runKnifeHitCase(mods, seed) {
-  const game = new mods.KnifeHitBurstGame({ durationSeconds: 20, fps: 60 }, seed);
-  const sampledStates = [game.observe()];
-  let frames = 0;
-  const maxFrames = 60 * 25;
-  while (!game.isFinished() && frames < maxFrames) {
-    game.step(1 / 60);
-    frames++;
-    if (SAMPLE_FRAMES.has(frames)) {
-      sampledStates.push(game.observe());
-    }
-  }
-  const finalObs = game.observe();
-  sampledStates.push(finalObs);
-  return {
-    key: `knife_hit:${seed}`,
-    durationFrames: frames,
-    simTime: finalObs.simTime,
-    result: game.getResult(),
-    events: game.getEvents(),
-    sampledStates
-  };
-}
-
-function runSuikaCase(mods, seed) {
-  const game = new mods.SuikaBurstGame({ durationSeconds: 16, fps: 60 }, seed);
+function runSoloCase(Game, gameType, seed) {
+  const game = new Game({ durationSeconds: 16, fps: 60 }, seed);
   const sampledStates = [game.observe()];
   let frames = 0;
   const maxFrames = 60 * 20;
@@ -114,7 +91,7 @@ function runSuikaCase(mods, seed) {
   const finalObs = game.observe();
   sampledStates.push(finalObs);
   return {
-    key: `suika_game:${seed}`,
+    key: `${gameType}:${seed}`,
     durationFrames: frames,
     simTime: finalObs.simTime,
     result: game.getResult(),
@@ -134,11 +111,10 @@ function collectSuite(rootDir) {
   for (const seed of [1026, 2026]) {
     cases.push(runMarbleLabCase(mods, 'multiplication_vs_speed', seed, 'factory_run'));
   }
-  for (const seed of [1337, 2025]) {
-    cases.push(runKnifeHitCase(mods, seed));
-  }
+  cases.push(runSoloCase(mods.BrickBreakerGame, 'brick_breaker', 1349));
+  cases.push(runSoloCase(mods.MegaPlinkoGame, 'mega_plinko', 1236));
   for (const seed of [777, 1337]) {
-    cases.push(runSuikaCase(mods, seed));
+    cases.push(runSoloCase(mods.SuikaBurstGame, 'suika_game', seed));
   }
   return cases;
 }

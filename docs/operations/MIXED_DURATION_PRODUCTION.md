@@ -1,8 +1,8 @@
-# Mixed-duration vertical production and immersive audio (PR #20)
+# Mixed vertical Shorts production
 
 ## Operator workflow
 
-All outputs are 9:16, 1080×1920 at 60 FPS. The new **local-only** command is independent of the older single-game factory and existing Marble Lab batch. A normal run creates and qualifies slots, renders with one shared Chrome (recycles every six successful rounds or after a failure), checks media, produces opening covers and posting kits, and updates an index. It never uploads or schedules a live post.
+All outputs are 9:16, 1080×1920 at 60 FPS. The **local-only** command is independent of the older single-game factory and existing Marble Lab batch. A normal run creates and qualifies slots, renders with one shared Chrome (recycles every six successful rounds or after a failure), checks media, produces opening covers and posting kits, and updates an index. It never uploads or schedules a live post.
 
     npm ci
     npm run batch:mixed -- --count 90 --out output/december-batch
@@ -17,17 +17,42 @@ Use count 60–90 (default 75; allowed 1–90 for smoke tests), a new folder for
 | STANDARD | 22–40 seconds | 40% |
 | EXTENDED | 42–60 seconds | 20% |
 
-Profiles rotate across game families and repeated appearances. All 11 registry entries and nine distinct Marble Lab experiences are represented at 60/90 slots. Prototype, adapted, shelved and in-development status is explicitly visible in the manifest; inclusion is **not** production certification. Existing rule/config templates and real seeds are used. Older commands keep their existing defaults; Marble-only batches now accept up to 90 jobs and an optional --profile MIXED or explicit profile plus --music-style immersive.
+## Selection and migration
+
+Eight formats rotate across the three duration bands. Four Marble Lab matchups alternate with four other games. A seed sets the starting position. Explicit `--game marble_lab` still cycles through all nine Lab experiences.
+
+| Series | Default format | What to look for |
+|---|---|---|
+| Marble Lab | `giant_vs_swarm`, `gravity_vs_chaos`, `multiplication_vs_speed`, `comeback_machine` | Two sides, one scoring rule and a genuine winner or draw |
+| Multiplying Ball Race | `multi_race` | First through the gates, locked v1.0.0 simulation |
+| Brick Breaker | `brick_breaker` | Broken bricks out of the total, with the previous score carried into a rematch |
+| Fruit Merge | `suika_game` | Matching fruit can reach either the points goal or the target fruit |
+| Plinko | `mega_plinko` | Count gold-edge hits against the starting ball budget |
+
+Mob Rush (`--game mob_multiplier_rush`) remains a manual option. For a specialist run use `--game` with `factory_run`, `last_marble_standing`, `impossible_gate`, `split_vs_shield` or `one_life_challenge`. Plugin status is separate from selection. Brick Breaker and Plinko retain their prototype designation.
+
+**Breaking change for older configs.** This revision removes `canvas_tetris` and `sumo_arena` after the earlier low-motion holds, the unfinished `multi_race_premium` and the overlapping or off-format `marble_run` and `knife_hit`. Their folders, manifests, Studio entries, related direct commands and fixtures were retired. Existing output folders and saved video files stay intact. To finish a batch pinned to an earlier revision, use that revision in a separate clean checkout. Start new work in a fresh output folder. Legacy imports of the unused candidate schema, runtime stepper and replay wrapper have also been retired.
+
+## Episode review
+
+The episode typography layer uses the repository's pinned Inter variable font in both the replay canvas and the separate poster page. Distinct size and weight roles emphasize real numbers; captions wrap across up to two measured lines, reject unreadable layouts instead of horizontally compressing words, and keep solo-game copy inside its existing 260px header. Race posters preserve the verified team's hue, even when a seed swaps colors. Native Chrome qualification checks caption boundaries, cue timing and five poster compositions. The cover remains a crop of an actual replay rather than a fabricated scene. This is a visual refinement, not a claim of improved measured retention. Older batch manifests remain pinned to their original source revision.
+
+- The planner compares up to three eligible Brick, Fruit or Plinko options per window and prefers a change in ball budget on rematches. For races it takes the first qualifying replay. Each cut has a short result hold. Intermediate rounds cue the next challenge with a musical transition. Only the last round gets the closing resolution.
+- Read `001/post-kit.json` for the copy, cover-frame time, media data and separate results. `001/cover.jpg` is a designed poster cropped from the opening of the first verified round. It is separate from the video. When an app only offers frame selection, use the recorded source time as a starting point. Inspect the in-video opening too.
+- Check `001/script.srt` against `001/episode.mp4` on a phone, especially the first two seconds, the round change and the last score. Inspect covers at grid size. Listen for tiring repeated notes, weak impacts and speech covering the payoff. Measured loudness cannot establish listening quality.
+- The scheduler and mixed batch only use retained games. The older factory and Marble-only commands keep their own defaults.
 
 Single-match candidates must actually reach the requested duration and pass the existing Marble Lab preflight or generic result, event-continuity and replay checks. Simulation deadlines and presentation clip lengths are separate; generic output retains at most a short 1.2-second result hold rather than rendering a frozen match for its entire requested duration. With no native-duration candidate in the initial bounded window, standard/extended slots try combinations of separate qualified rounds, each with its own genuine result. No post-result idle padding, speed manipulation to manufacture duration, duplicated seed, or invented tournament winner. A maximum of five rounds/nine disjoint seed windows per slot; unresolved slots stay rejected. Episode clips are joined via H.264 stream copy and AAC processing; exact cumulative decoded frame count, A/V codecs, dimensions, loudness, peak, and no black frames are required. Distinct rounds have their own original audio arcs and truthful result screens. Final cover represents the first verified round.
 
 ## Audio production
 
-The opt-in immersive score builds seeded mode-specific bass, melodic motif, chord pads, percussion, rhythmic development, real-event accent dips and a short authoritative resolution. Stereo arrangement and harmonic transitions vary deterministically across seeds. Existing SFX remain synchronized with event time; generic immersive mixing maps actual emitted events to the premium modal-impact/chime mixer, with an audio-only resolution cue at an authoritative solo-game result if no finish event was emitted. Marble Lab retains its existing material-specific directives, density controls, master and editorial timeline. Existing classic/auto styles and SFX-only options retain their prior behavior. New immersive styles are original procedural music, using no downloaded/commercial track or API. No claim about subjective listening quality or real audience retention is made.
+The mixed batch immersive score builds seeded mode-specific bass, melodic motif, chord pads, percussion, rhythmic development, real-event accent dips and a short authoritative resolution. Stereo arrangement and harmonic transitions vary deterministically across seeds. Existing SFX remain synchronized with event time; generic immersive mixing maps actual emitted events to the premium modal-impact/chime mixer, with an audio-only resolution cue at an authoritative solo-game result if no finish event was emitted. Marble Lab retains its existing material-specific directives, density controls, master and editorial timeline. Existing classic/auto styles and SFX-only options retain their prior behavior. New immersive styles are original procedural music, using no downloaded/commercial track or API. No claim about subjective listening quality or real audience retention is made.
 
 The generic mixer adds linked stereo pre-master headroom for immersive tracks and retains the established FFmpeg AAC mastering. The final media contract requires measured -19..-10 LUFS and <= -1 dBTP; outputs outside the gate are held, not indexed. Human listening/creative release review remains required and is recorded NOT_LISTENED by default.
 
 ## Recovery and operation
+
+A confirmed gameplay or Marble creative motion hold can use up to two new plans within the same seed range. The batch excludes held seeds and preserves previous attempts. An exhausted slot is rejected. Proof, checksum or other media failures never authorize a replacement seed.
 
 - mixed_batch.json is the source/settings/slot and round-plan manifest, written atomically. progress.json summarizes completed, rejected, failed and pending jobs at the end of a run. The CSV/JSON publishing index lists only verified final episodes, including actual duration, profile, round count, original music style and private result(s).
 - Each round has source, plan, replay and media proof plus checksums. Completed rounds and episodes are verified before reuse; corrupt completed evidence fails closed. A transient render failure gets one bounded retry in a fresh attempt directory; completed parts are not repeated. Browser/FFmpeg failure preserves artifacts; an interrupted run can resume. SIGINT/SIGTERM requests stop after the current round; an abrupt process termination may leave a stale lock. Confirm no owner remains before removing .mixed-batch.lock. Use separate folders for different batches. Failed jobs are retried on resume; rejected duration slots require a new seed/batch rather than relaxing thresholds. A run with unresolved slots exits nonzero; count is requested deliverables, not guaranteed acceptance regardless of inputs.
@@ -42,7 +67,7 @@ Run npm run test:mixed-batch (plans for 60/90 slots, deterministic per-game dura
 
 ## Script writing and optional minimal commentary
 
-Every qualified round has a replay-grounded story plan: a short mode-specific hook, selected real visible events, and the authoritative outcome. Marble Lab event times use the existing editorial video clock; generic events use the simulation/video clock. The result line cannot appear before the finish. Candidate scripts are verified again against the rendered trace. Every episode writes script.json and script.srt (optional upload captions), with exact round offsets and checksums, and uses its opening question in the posting title. The generic scenario subtitle also uses a truthful mode-specific premise. Existing Marble Lab graphic captions and winner banners are unchanged; the SRT is a sidecar, not burnt into the picture.
+Each qualified round uses replay evidence for a short mode-specific hook, selected real visible events, and the authoritative outcome. Marble Lab event times use the existing editorial video clock; generic events use the simulation/video clock. The result line cannot appear before the finish. Candidate scripts are verified again against the rendered trace. Every episode writes script.json and script.srt (optional upload captions), with exact round offsets and checksums, and uses its opening question in the posting title. The generic scenario subtitle also uses a truthful mode-specific premise. Existing Marble Lab graphic captions and winner banners are unchanged; the SRT is a sidecar, not burnt into the picture.
 
 Default is local deterministic script direction and music/SFX only. For explicit AI direction:
 
@@ -54,7 +79,7 @@ For optional minimal commentary, install a compatible local Piper CLI and a lice
 
 The PR20 first native CI run exposed a Plinko true-peak failure. Real seed 1236 audio reproduced +1.9 dBTP with the old generic mastering chain after AAC. The immersive-only chain uses -14 LUFS / -3 dBTP normalization, linked post-resample limiter with AAC headroom, and event-density management preserving original timestamps. A fresh identical-seed audio-only test measured -13.8 LUFS and -3.5 dBTP. The actual full video CI must still pass; no legacy filter, physics rule, media threshold or locked file was changed. Failure messages now state the exact error in logs, and multi-round audio is mastered again before final AAC validation. All completed outputs require combined_av validation.
 
-## Fresh Windows GTX 1650 Verification (PR #20)
+## Historical Windows GTX 1650 verification on PR #20 only
 
 Verified on Windows (Intel Core i5-10300H, NVIDIA GeForce GTX 1650 4 GB VRAM, 16 GB RAM, Node v22.23.2, FFmpeg 9.1, Chrome/Puppeteer):
 
@@ -66,3 +91,51 @@ Verified on Windows (Intel Core i5-10300H, NVIDIA GeForce GTX 1650 4 GB VRAM, 16
   - `suika_game` (`QUICK`, 1 round, `984` frames / `16.40s`): PASS (`-14.90 LUFS`, `-4.00 dBTP`, 0 black frames, `57.0s` total).
   - `sumo_arena` (`STANDARD`) and `canvas_tetris` (`STANDARD`) rendered cleanly (`combined_av` valid) but were held by the strict `Gameplay low-motion hold` creative gate (`assessMotion` `-50dB` scan on sparse/late-game frames). Thresholds were kept strict without weakening.
   - Subjective audio listening and Piper voice naturalness remain `NOT_LISTENED`; full 90-video unattended GPU render and audience AVD remain post-merge operational checks.
+
+### First-time viewer clarity
+
+The normal five-game rotation explains the challenge and shows a live, labelled
+counter even with the sound off. Brick numbers are hits remaining; the score is
+the actual number of bricks destroyed, not percentage of health removed.
+Fruit Merge explains matching, shows points and largest fruit, and declares the
+configured goal or miss. Plinko is presented as a gold-pocket target (one fifth
+of the configured ball budget, rounded up), not a monetary payout. Ball Race
+explains each lane's next operation and displays the simulation's mathematical
+ball total and cleared walls; the first finisher wins. At timeout the actual resolver compares
+walls cleared, damage on the current wall, then ball total. Marble Lab distinguishes damage points from completed laps,
+and identifies the two teams in plain words. These are presentation rules only;
+underlying scoring, seeds, and the locked race are untouched. The AI script
+writer remains limited to verified choices. No audience retention is claimed.
+
+Dense Brick Breaker cross-runtime replay uses range-reduced deterministic launch
+trigonometry (same arithmetic approach as the locked race, with no dependency on
+it). The previous native Math.sin/cos could diverge by one ulp between Node
+and Chrome, changing collision order and outcome. Seed 1339 reproduced the issue;
+the new native parity gate asserts complete event and result equality, including
+this seed. Old Brick Breaker outcome snapshots are intentionally not replay
+compatible across this source revision; retain the original revision for old
+jobs. No change to game rules or the locked game.
+
+### Final screen hierarchy (PR #21)
+
+Mixed episodes use a staged HUD instead of simultaneously displaying the hook,
+rule, status, score, and conclusion. Solo games have two top text rows; versus
+games show a matchup, the two named sides and the goal, then switch to a live
+score. The brief explanation of unfamiliar units appears during the opening
+or first live seconds; the remainder emphasizes action. Results replace the
+opening with the actual outcome and final score, and identify the current
+round in multi-round episodes. Fruit Merge illustrates how fruit combines
+and does not repeat its result in the footer. Authored factual event captions
+remain eligible in the Marble Lab lower safe zone; the script/SRT and optional
+commentary are retained. No fake progress, winner prediction or result changes.
+Native tests enforce the maximum top-row budget at opening, early live,
+later live and terminal phases across all eight default formats. The locked
+standalone race and manual non-episode presentation remain unchanged.
+
+### Windows GTX 1650 PR #21 Verification
+
+Verified on Windows (Intel Core i5-10300H, NVIDIA GeForce GTX 1650 4 GB VRAM, 16 GB RAM, Node v22.23.2, FFmpeg 9.1, Chrome/Puppeteer):
+
+- **All suites & qualification:** `check:repo`, `audit:dependencies` (0 vulnerabilities), `test:mixed-batch` (20/20), `test:games`, `test:marble-lab` (21/21 + 13/13), `test:core` (3/3), `test:subsystems`, and `qualify` (12/12 locked-game gates + 3/3 `test:marble-lab-native` Chrome parity/typography/clarity gates) all PASS.
+- **90-slot `--plan-only` batch (`seed 1337`):** `90/90` qualified across all 8 curated formats (`36 QUICK`, `36 STANDARD`, `18 EXTENDED`; `114` rounds, `10.42s–57.55s`, `485` timed cues, `82` unique hooks, all 4 immersive audio styles); interrupted mid-run and resumed cleanly.
+- **8-format native mixed-duration batch (`output/pr21-batch-8`, `seed 1337`, `libx264` CPU, 1080×1920 60 FPS):** `8/8` completed (`incomplete: 0`) across `QUICK` (3), `STANDARD` (3), and `EXTENDED` (2), including multi-round concatenated episodes (`multi_race` 2 rounds, `brick_breaker` 3 rounds), surviving 5 process interruptions via `mixed_batch.json` resume without re-rendering completed rounds. All 8 episodes passed `combined_av` (`h264`/`aac`, `0` black frames, `-15.30` to `-13.50` LUFS, `-5.10` to `-3.50` dBTP). Contact sheets and cover posters visually reviewed; subjective audio listening remains `NOT_LISTENED`.

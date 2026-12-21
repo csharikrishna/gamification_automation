@@ -31,7 +31,7 @@ const client=new GeminiClient({log});
 const producer = new Producer({ history: view, gemini: client, log });
 const memory=new CreativeMemory(history.dir);
 memory.importHistory(history.all());
-const director=['multi_race','multi_race_premium'].includes(producer.gameId)?new CreativeDirector({memory,producer,history,client,log}):null;
+const director=producer.gameId==='multi_race'?new CreativeDirector({memory,producer,history,client,log}):null;
 let activeClaim=null,activeJob=null;
 if(director)producer.nextIdea=async seed=>{
   const pick=await director.nextIdea(seed,activeJob);
