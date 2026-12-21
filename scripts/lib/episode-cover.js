@@ -86,14 +86,16 @@ async function compose({ frame, game, mode, angle }) {
         : game === 'mega_plinko'
           ? [50, 480, 980, 1300]
           : [55, 365, 911, 978];
+  const versus = /^(\d+) vs (\d+)$/i.exec(angle.title);
   const plinko=game==='mega_plinko';
   const artWidth=plinko?806:1080;
   const height = Math.round((artWidth * crop[3]) / crop[2]),
-    y = 1020 - height / 2;
+    centerY = versus ? 1055 : 1020,
+    y = centerY - height / 2;
   c.save();
-  c.translate(540, 1020);
+  c.translate(540, centerY);
   c.rotate(bricks ? -0.065 : 0);
-  c.translate(-540, -1020);
+  c.translate(-540, -centerY);
   c.drawImage(img, ...crop, bricks ? -46 : (1080-artWidth)/2, y, bricks ? 1172 : artWidth, height);
   c.restore();
   for (const [top, h, fade] of [
@@ -109,7 +111,6 @@ async function compose({ frame, game, mode, angle }) {
   }
   // A poster is not a UI: one unmistakable premise, real action and a
   // supporting rule. Use each format's actual numbers; don't add fake drama.
-  const versus = /^(\d+) vs (\d+)$/i.exec(angle.title);
   const title = number(angle.title), sub = number(angle.sub);
   const left = 76;
   const muted = fruit ? '#49745a' : '#bac7d9';
@@ -123,7 +124,7 @@ async function compose({ frame, game, mode, angle }) {
     const columns = [281,799];
     versus.slice(1).forEach((n,i)=>type(n,columns[i],278,224,colors[i],{...centered,width:424,min:138,weight:850}));
     type('vs',540,282,76,muted,{...centered,width:114,weight:600});
-    angle.names.forEach((name,i)=>type(name,columns[i],436,64,colors[i],{...centered,width:424,min:45,weight:760,maxLines:2}));
+    angle.names.forEach((name,i)=>type(name,columns[i],422,64,colors[i],{...centered,width:424,min:45,weight:760,maxLines:2}));
     type(angle.rule,540,1670,69,ink,{...centered,min:52,maxLines:2,weight:690});
   } else if (bricks && title && sub) {
     type(angle.name,left,105,45,muted,{weight:630});

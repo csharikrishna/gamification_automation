@@ -66,18 +66,18 @@
     ctx.save();
     try {
       ctx.fillStyle='#101b2c';ctx.fillRect(0,0,1080,250);
-      line(ctx,(winner||time<2.6?round:'')+title,center,42,{width:960,size:52,min:34,weight:810,maxLines:1},ink);
+      line(ctx,(winner||time<2.6?round:'')+title,center,38,{width:960,size:52,min:34,weight:810,maxLines:1},ink);
       lanes.forEach((lane,i)=>{
         const x=i===0?276:764, color=lane.color, tile=lane.tiles[lane.currentTier];
         const winningSide=winner?.side===(i===0?'left':'right');
         const score=winner?(winningSide||winner.isDraw?winner.winningScore:winner.losingScore):Math.round(lane.exactScore);
         const walls=winner&&!winner.isDraw&&!winningSide?winner.loserStuckTier:lane.currentTier;
-        line(ctx,name[i]+' · '+score+' balls',x,116,{width:446,size:54,min:34,weight:800,maxLines:1},color);
+        line(ctx,name[i]+' · '+score+' balls',x,108,{width:446,size:54,min:34,weight:800,maxLines:1},color);
         const op=tile?.type==='multiply'?(tile.value===2?'Double balls':tile.value===3?'Triple balls':'×'+tile.value+' balls'):
           tile?.type==='add'?'Add '+tile.value+' balls':tile?.type==='subtract'?'Lose '+tile.value+' balls':tile?.type==='divide'?'Divide by '+tile.value:'All walls broken';
-        line(ctx,winner||time>=2.6?walls+'/'+lane.tiles.length+' walls':op,x,183,{width:450,size:42,min:30,weight:670,maxLines:1},ink);
+        line(ctx,winner||time>=2.6?walls+'/'+lane.tiles.length+' walls':op,x,172,{width:450,size:42,min:30,weight:670,maxLines:1},ink);
       });
-      if(winner)line(ctx,reason,center,232,{width:950,size:30,min:26,weight:610,maxLines:1},ink);
+      if(winner)line(ctx,reason,center,225,{width:950,size:30,min:26,weight:610,maxLines:1},ink);
     } finally {ctx.restore();}
     return true;
   }

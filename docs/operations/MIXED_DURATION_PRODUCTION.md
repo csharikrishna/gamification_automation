@@ -131,3 +131,11 @@ commentary are retained. No fake progress, winner prediction or result changes.
 Native tests enforce the maximum top-row budget at opening, early live,
 later live and terminal phases across all eight default formats. The locked
 standalone race and manual non-episode presentation remain unchanged.
+
+### Windows GTX 1650 PR #21 Verification
+
+Verified on Windows (Intel Core i5-10300H, NVIDIA GeForce GTX 1650 4 GB VRAM, 16 GB RAM, Node v22.23.2, FFmpeg 9.1, Chrome/Puppeteer):
+
+- **All suites & qualification:** `check:repo`, `audit:dependencies` (0 vulnerabilities), `test:mixed-batch` (20/20), `test:games`, `test:marble-lab` (21/21 + 13/13), `test:core` (3/3), `test:subsystems`, and `qualify` (12/12 locked-game gates + 3/3 `test:marble-lab-native` Chrome parity/typography/clarity gates) all PASS.
+- **90-slot `--plan-only` batch (`seed 1337`):** `90/90` qualified across all 8 curated formats (`36 QUICK`, `36 STANDARD`, `18 EXTENDED`; `114` rounds, `10.42s–57.55s`, `485` timed cues, `82` unique hooks, all 4 immersive audio styles); interrupted mid-run and resumed cleanly.
+- **8-format native mixed-duration batch (`output/pr21-batch-8`, `seed 1337`, `libx264` CPU, 1080×1920 60 FPS):** `8/8` completed (`incomplete: 0`) across `QUICK` (3), `STANDARD` (3), and `EXTENDED` (2), including multi-round concatenated episodes (`multi_race` 2 rounds, `brick_breaker` 3 rounds), surviving 5 process interruptions via `mixed_batch.json` resume without re-rendering completed rounds. All 8 episodes passed `combined_av` (`h264`/`aac`, `0` black frames, `-15.30` to `-13.50` LUFS, `-5.10` to `-3.50` dBTP). Contact sheets and cover posters visually reviewed; subjective audio listening remains `NOT_LISTENED`.

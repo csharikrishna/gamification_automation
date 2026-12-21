@@ -354,7 +354,9 @@
       state.winCondition==='last_standing'?'Keep your balls in the arena':state.winCondition==='first_to_finish'?'If time runs out, most finishes wins':'Watch the score as balls move';
     const opening=!done&&videoTime<2.6;
     const round=opts.episode.count>1?'Round '+opts.episode.index+'/'+opts.episode.count+' · ':'';
-    const label=done?round+(winner?angle.names[teams.indexOf(winner)]+' wins!':'Draw!'):opening?round+angle.counts.join(' vs '):goal;
+    const winName=winner?angle.names[teams.indexOf(winner)]:null;
+    const winLabel=winName?(winName+(/balls$/i.test(winName)?' win!':' wins!')):'Draw!';
+    const label=done?round+winLabel:opening?round+angle.counts.join(' vs '):goal;
     const scale=uiScale;
     function draw(s,x,y,width,size,min,color,weight=740){
       const layout=T.fit(ctx,s,{width,size:Math.round(size*scale),min:Math.max(12,Math.round(min*scale)),weight,maxLines:1});
@@ -367,7 +369,7 @@
       teams.forEach((team,i)=>{
         const x=v.x+i*(cw+22*scale), cx=x+cw/2;
         draw(angle.names[i],cx,122,cw,opening?50:42,28,team.color);
-        if(!opening)draw(shortScore(teamScore(state,team))+' '+unit,cx,190,cw,62,30,primary,820);
+        if(!opening)draw(shortScore(teamScore(state,team))+' '+unit,cx,190,cw,damage?50:62,30,primary,820);
         ctx.fillStyle=team.color;ctx.fillRect(x,(opening?156:230)*scale,cw,4*scale);
       });
       // One explanatory line only; after the opening the score replaces
