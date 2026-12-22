@@ -141,7 +141,7 @@ function resultLine(game, r, angle) {
   const side = ['left', 'right'].indexOf(r.winnerSide);
   const name = angle.names?.[side] || r.winner;
   if (typeof name !== 'string' || !/^[A-Za-z0-9 #.-]{1,32}$/.test(name)) return 'Match complete.';
-  // "Small balls win", "Big ball wins": match the verb to the side's name.
-  return name + (/balls$/i.test(name) ? ' win!' : ' wins!');
+  // Match the verb to the side's name: "Small balls win", "Clones win", "Chaos wins".
+  return name + (/s$/i.test(name) && !/(ss|chaos)$/i.test(name) ? ' win!' : ' wins!');
 }
 module.exports = { premise, resultLine };

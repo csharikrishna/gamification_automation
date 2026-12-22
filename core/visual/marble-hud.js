@@ -372,7 +372,7 @@
     const opening=!done&&videoTime<2.6;
     const round=opts.episode.count>1?'Round '+opts.episode.index+'/'+opts.episode.count+' · ':'';
     const winName=winner?angle.names[teams.indexOf(winner)]:null;
-    const winLabel=winName?(winName+(/balls$/i.test(winName)?' win!':' wins!')):'Draw!';
+    const winLabel=winName?(winName+(/s$/i.test(winName)&&!/(ss|chaos)$/i.test(winName)?' win!':' wins!')):'Draw!';
     const label=done?round+winLabel:opening?round+angle.counts.join(' vs '):goal;
     const scale=uiScale;
     function draw(s,x,y,width,size,min,color,weight=740){
