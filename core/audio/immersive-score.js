@@ -32,8 +32,9 @@ function renderImmersive({bus,sampleRate:sr,duck,duration,style,seed=0,finishAt,
   let beat=-a.drop*p.bpm/60,event=0,bassPhase=0,leadPhase=0,noiseState=(seed^0x32ae4f91)>>>0,hp=0,lastNoise=0;
   // Win stinger: a fast rising C-major arpeggio, in the key of the shared finish
   // swell (PremiumAudio.finishHit is C-G-C-E-G), sized to land in the ~1s the
-  // video keeps after the finish.
-  const tonic=chordFreqs[0].root,sting=[0,4,7,12,16].map(x=>523.25*2**(x/12)),step=.065;
+  // video keeps after the finish. It starts at C6, above the swell's register,
+  // so it is not masked by it.
+  const tonic=chordFreqs[0].root,sting=[0,4,7,12,16].map(x=>1046.5*2**(x/12)),step=.065;
   // Accents (count-in, drop, build, stinger) sit near effect level, not bed level,
   // so they read over narration; gain 0 still silences them.
   const accentGain=Math.min(1,gain*2.1);
@@ -88,7 +89,7 @@ function renderImmersive({bus,sampleRate:sr,duck,duration,style,seed=0,finishAt,
     let gap=1;
     if(!done&&t>=a.buildFrom){
       const k=smooth((t-a.buildFrom)/Math.max(.05,end-a.buildFrom)),rate=bpm/60*(2+6*k),ph=(t*rate)%1;
-      fx+=noise*Math.exp(-ph/rate/.028)*.11*k+hp*.09*k*k;
+      fx+=noise*Math.exp(-ph/rate/.028)*.15*k+hp*.12*k*k;
       gap=1-smooth((t-(end-.11))/.03);
     }
     // A brief music-space dip around real gameplay accents. Existing cue ducking
@@ -105,7 +106,7 @@ function renderImmersive({bus,sampleRate:sr,duck,duration,style,seed=0,finishAt,
       const u=t-end;
       for(let j=0;j<sting.length;j++){const on=u-j*step;if(on<0)break;
         const len=j===sting.length-1?.45:.12,env=Math.min(1,on/.004)*Math.exp(-on/len);
-        const v=(Math.sin(TAU*sting[j]*on)+.3*Math.sin(TAU*sting[j]*2*on))*env*.075;
+        const v=(Math.sin(TAU*sting[j]*on)+.25*Math.sin(TAU*sting[j]*2*on))*env*.11;
         stingL+=v*(j%2?.75:1);stingR+=v*(j%2?1:.75);}
       stingL+=hp*.08*Math.exp(-u/.35);stingR+=hp*.08*Math.exp(-u/.35);
     }
