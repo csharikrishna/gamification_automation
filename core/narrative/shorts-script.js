@@ -173,8 +173,13 @@ function storyOptions({ game, experience, events, result, duration, finishTime, 
         const [lead, trail] = diff > 0 ? [0, 1] : [1, 0];
         const leader = angle.names?.[lead], trailer = angle.names?.[trail];
         const n = Math.max(1, Math.round(gap));
+        const many = (s) => /s$/i.test(s) && !/(ss|chaos)$/i.test(s);
         const options = leader && trailer
-          ? [leader + ' leads by only ' + n + '.', 'So close! ' + leader + ' is just ahead.', trailer + ' is right behind.']
+          ? [
+              leader + (many(leader) ? ' lead' : ' leads') + ' by only ' + n + '.',
+              'So close! ' + leader + (many(leader) ? ' are' : ' is') + ' just ahead.',
+              trailer + (many(trailer) ? ' are' : ' is') + ' right behind.',
+            ]
           : ['Only ' + n + ' damage apart.', 'It is very close now.'];
         eligible.push({ time: t.time, index, type: 'damage_gap', rank: 10 - gap / 10, options });
       }

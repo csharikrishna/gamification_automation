@@ -110,6 +110,8 @@ test('first-time viewers hear the rule, who is ahead, and a grammatical winner',
   assert(rule.startMs > s.slots[0].endMs && rule.endMs < s.slots.find((x) => x.kind === 'event').startMs);
   const gap = s.slots.find((x) => x.eventType === 'damage_gap');
   assert(gap.options.every((o) => /Big ball|Small balls/.test(o)), gap.options.join(' | '));
+  // Big ball (300.4) leads Small balls (288.1): verbs agree with each name.
+  assert.deepEqual(gap.options, ['Big ball leads by only 12.', 'So close! Big ball is just ahead.', 'Small balls are right behind.']);
   assert(gap.options.every((o) => !/\d+\.\d/.test(o)));
   assert.equal(s.slots.at(-1).options[0], 'Small balls win!');
   assert.equal(line('marble_lab', { winnerSide: 'left' }, { names: ['Big ball', 'Small balls'] }), 'Big ball wins!');
