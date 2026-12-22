@@ -388,7 +388,9 @@
       teams.forEach((team,i)=>{
         const x=v.x+i*(cw+22*scale), cx=x+cw/2;
         draw(angle.names[i],cx,122,cw,opening?50:42,28,team.color);
-        if(!opening)draw(shown[i]+' '+unit,cx,190,cw,62,30,primary,820);
+        // "1 ball left", "1 lap": singular unit for exactly one.
+        const one=shown[i]==='1'?({'balls left':'ball left',laps:'lap',runs:'run'})[unit]:null;
+        if(!opening)draw(shown[i]+' '+(one||unit),cx,190,cw,62,30,primary,820);
         if(opening)ctx.fillStyle=team.color,ctx.fillRect(x,156*scale,cw,4*scale);
       });
       // After the hook, one shared bar shows who is ahead at a glance: each
