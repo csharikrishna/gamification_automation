@@ -30,8 +30,13 @@ function renderImmersive({bus,sampleRate:sr,duck,duration,style,seed=0,finishAt,
   const events=dramaTimes.filter(x=>Number.isFinite(x)&&x>=0&&x<=end).sort((a,b)=>a-b);
   // The groove's first downbeat lands on the drop; negative beats are the count-in.
   let beat=-a.drop*p.bpm/60,event=0,bassPhase=0,leadPhase=0,noiseState=(seed^0x32ae4f91)>>>0,hp=0,lastNoise=0;
-  // Win stinger: a fast rising arpeggio on a major tonic triad, then a held top note.
-  const tonic=chordFreqs[0].root,sting=[0,4,7,12].map(x=>tonic*2**(x/12)),step=60/p.peak/4;
+  // Win stinger: a fast rising C-major arpeggio, in the key of the shared finish
+  // swell (PremiumAudio.finishHit is C-G-C-E-G), sized to land in the ~1s the
+  // video keeps after the finish.
+  const tonic=chordFreqs[0].root,sting=[0,4,7,12,16].map(x=>523.25*2**(x/12)),step=.065;
+  // Accents (count-in, drop, build, stinger) sit near effect level, not bed level,
+  // so they read over narration; gain 0 still silences them.
+  const accentGain=Math.min(1,gain*2.1);
   for(let i=0;i<bus.n;i++){
     const t=i/sr,progress=clamp(t/Math.max(.1,end),0,1),done=t>=end;
     while(event+1<events.length&&Math.abs(events[event+1]-t)<Math.abs(events[event]-t))event++;
@@ -66,39 +71,47 @@ function renderImmersive({bus,sampleRate:sr,duck,duration,style,seed=0,finishAt,
     let fx=0;
     if(t<a.drop){
       const k=smooth(t/a.drop),rate=4+8*k,ph=(t*rate)%1;
-      fx+=(noise*.75+Math.sin(TAU*190*ph/rate)*.25)*Math.exp(-ph/rate/.035)*.05*k;
-      fx+=hp*.05*k*k+Math.sin(TAU*tonic*(.5+.5*k)*t)*.018*k;
+      // Kept quiet on purpose, so the drop is a clear jump.
+      fx+=(noise*.75+Math.sin(TAU*190*ph/rate)*.25)*Math.exp(-ph/rate/.035)*.025*k;
+      fx+=hp*.03*k*k+Math.sin(TAU*tonic*(.5+.5*k)*t)*.012*k;
     }
-    // The drop: crash, kick and a bass hit on the first downbeat.
+    // The drop: crash, sub kick and a tonic stab on the first downbeat.
     const sinceDrop=t-a.drop;
-    if(sinceDrop>=0&&sinceDrop<1.6)fx+=hp*.075*Math.exp(-sinceDrop/.55)+
-      Math.sin(TAU*(46*sinceDrop+3*(1-Math.exp(-sinceDrop/.03))))*Math.exp(-sinceDrop/.16)*.07;
-    // Build into the real finish: a tightening snare roll and a rising sweep.
+    if(sinceDrop>=0&&sinceDrop<1.6){
+      const stab=chordFreqs[0].pad.reduce((v,f)=>v+Math.sin(TAU*f*2*sinceDrop),0);
+      fx+=hp*.16*Math.exp(-sinceDrop/.5)+
+        Math.sin(TAU*(44*sinceDrop+3*(1-Math.exp(-sinceDrop/.03))))*Math.exp(-sinceDrop/.2)*.2+
+        stab*Math.min(1,sinceDrop/.006)*Math.exp(-sinceDrop/.28)*.035;
+    }
+    // Build into the real finish: a tightening snare roll and a rising sweep,
+    // then a short breath of silence right before the finish so the hit lands.
+    let gap=1;
     if(!done&&t>=a.buildFrom){
       const k=smooth((t-a.buildFrom)/Math.max(.05,end-a.buildFrom)),rate=bpm/60*(2+6*k),ph=(t*rate)%1;
-      fx+=noise*Math.exp(-ph/rate/.028)*.045*k+hp*.035*k*k;
+      fx+=noise*Math.exp(-ph/rate/.028)*.11*k+hp*.09*k*k;
+      gap=1-smooth((t-(end-.11))/.03);
     }
     // A brief music-space dip around real gameplay accents. Existing cue ducking
     // remains authoritative; no simulated event is added or moved by the score.
     const edge=smooth(t/.12)*smooth((duration-t)/.25);
-    const tail=done?Math.exp(-(t-end)/1.5):1,active=done?0:smooth((end-t)/.12);
-    const level=gain*duck[i]*(1-.22*accent)*edge;
+    // The bed's own chord tail fades fast so the C-major stinger owns the ending.
+    const tail=done?Math.exp(-(t-end)/.4):1,active=done?0:smooth((end-t)/.12);
+    const level=gain*duck[i]*(1-.22*accent)*edge*gap;
     const melodicL=melody*(noteIndex%2?.75:1),melodicR=melody*(noteIndex%2?1:.75);
-    // Win stinger after the finish: four quick rising notes, the last one held,
-    // plus a crash and a sub hit. Lightly ducked so it is heard over the finish hit.
+    // Win stinger after the finish: five quick rising notes, the top one ringing,
+    // plus a crash. All of it fits inside about 0.9s.
     let stingL=0,stingR=0;
     if(done){
       const u=t-end;
-      for(let j=0;j<4;j++){const on=u-j*step;if(on<0)break;
-        const len=j===3?1.4:.22,env=Math.min(1,on/.004)*Math.exp(-on/len);
-        const v=(Math.sin(TAU*sting[j]*2*on)+.35*Math.sin(TAU*sting[j]*4*on))*env*.05;
-        stingL+=v*(j%2?.8:1);stingR+=v*(j%2?1:.8);}
-      const hit=hp*.06*Math.exp(-u/.9)+Math.sin(TAU*tonic*.25*u)*Math.min(1,u/.01)*Math.exp(-u/.6)*.06;
-      stingL+=hit;stingR+=hit;
+      for(let j=0;j<sting.length;j++){const on=u-j*step;if(on<0)break;
+        const len=j===sting.length-1?.45:.12,env=Math.min(1,on/.004)*Math.exp(-on/len);
+        const v=(Math.sin(TAU*sting[j]*on)+.3*Math.sin(TAU*sting[j]*2*on))*env*.075;
+        stingL+=v*(j%2?.75:1);stingR+=v*(j%2?1:.75);}
+      stingL+=hp*.08*Math.exp(-u/.35);stingR+=hp*.08*Math.exp(-u/.35);
     }
-    const lift=gain*(.6+.4*duck[i])*edge;
-    bus.dryL[i]+=(padL*p.pad*tail+(bass+kit+melodicL)*active)*level+(fx*level)+stingL*lift;
-    bus.dryR[i]+=(padR*p.pad*tail+(bass+kit+melodicR)*active)*level+(fx*level)+stingR*lift;
+    const lift=accentGain*(.75+.25*duck[i])*edge,fxLevel=accentGain*(.75+.25*duck[i])*edge*gap;
+    bus.dryL[i]+=(padL*p.pad*tail+(bass+kit+melodicL)*active)*level+fx*fxLevel+stingL*lift;
+    bus.dryR[i]+=(padR*p.pad*tail+(bass+kit+melodicR)*active)*level+fx*fxLevel+stingR*lift;
     if(bus.sendL&&bus.sendR){bus.sendL[i]+=padL*.004*level*tail;bus.sendR[i]+=padR*.004*level*tail;}
   }
   return a;
