@@ -336,6 +336,23 @@
     return null;
   }
 
+  // Whole numbers read faster than "414.2". Keep one decimal only when
+  // rounding would make two different scores look tied.
+  function readableScores(scores) {
+    const ok=scores.every(Number.isFinite);
+    const rounded=scores.map(s=>Number.isFinite(s)?Math.round(s):s);
+    const falseTie=ok&&scores.length===2&&rounded[0]===rounded[1]&&scores[0]!==scores[1];
+    return scores.map((s,i)=>falseTie?shortScore(Number(s.toFixed(1))):shortScore(rounded[i]));
+  }
+  function leadBar(ctx,x,y,width,height,teams,scores) {
+    const a=Math.max(0,Number.isFinite(scores[0])?scores[0]:0), b=Math.max(0,Number.isFinite(scores[1])?scores[1]:0);
+    const share=a+b>0?a/(a+b):.5;
+    const split=x+width*Math.min(.97,Math.max(.03,share));
+    ctx.fillStyle=teams[0].color;ctx.fillRect(x,y,split-x,height);
+    ctx.fillStyle=teams[1].color;ctx.fillRect(split,y,x+width-split,height);
+    ctx.fillStyle='#ffffff';ctx.fillRect(split-height*.4,y-height*.5,height*.8,height*2);
+  }
+
   // Mixed production uses readable units and a stable score, not a timer-
   // dependent replacement of the objective. The existing standalone HUD is
   // preserved for historical, explicit/manual render callers.
@@ -347,7 +364,7 @@
     if(!T)return false;
     const damage=state.winCondition==='barrier_damage', laps=state.winCondition==='most_laps';
     const course=!!state.arena?.course;
-    const unit=damage?'damage points':laps?(course?'runs':'laps'):state.winCondition==='last_standing'?'balls left':state.winCondition==='first_to_finish'?'finished':'points';
+    const unit=damage?'damage':laps?(course?'runs':'laps'):state.winCondition==='last_standing'?'balls left':state.winCondition==='first_to_finish'?'finished':'points';
     const goal=damage?'Most block damage wins':laps?(course?'Most completed runs wins':'Most trips to the finish wins'):
       state.winCondition==='last_standing'?'Most surviving balls wins':state.winCondition==='first_to_finish'?'First to '+state.finishTarget+' finishes wins':'Most points wins';
     const detail=damage?'Block numbers = strength left':laps?(course?'One run = through all stages':'One lap = one trip to the finish'):
@@ -366,12 +383,17 @@
     try{
       draw(label,center,57,v.width,57,34,primary,810);
       const cw=(v.width-22*scale)/2;
+      const scores=teams.map(t=>teamScore(state,t));
+      const shown=readableScores(scores);
       teams.forEach((team,i)=>{
         const x=v.x+i*(cw+22*scale), cx=x+cw/2;
         draw(angle.names[i],cx,122,cw,opening?50:42,28,team.color);
-        if(!opening)draw(shortScore(teamScore(state,team))+' '+unit,cx,190,cw,damage?50:62,30,primary,820);
-        ctx.fillStyle=team.color;ctx.fillRect(x,(opening?156:230)*scale,cw,4*scale);
+        if(!opening)draw(shown[i]+' '+unit,cx,190,cw,62,30,primary,820);
+        if(opening)ctx.fillStyle=team.color,ctx.fillRect(x,156*scale,cw,4*scale);
       });
+      // After the hook, one shared bar shows who is ahead at a glance: each
+      // side's share of the combined score. Equal halves when nothing scored.
+      if(!opening&&teams.length===2)leadBar(ctx,v.x,230*scale,v.width,8*scale,teams,scores);
       // One explanatory line only; after the opening the score replaces
       // starting counts. No duplicate header/caption during the hook.
       if(opening)draw(goal,center,210,v.width,44,30,primary,700);

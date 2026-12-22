@@ -97,3 +97,24 @@ test('fruit and brick events retain their own textures and opening history is re
   }
   writer.close();
 });
+
+test('first-time viewers hear the rule, who is ahead, and a grammatical winner', () => {
+  const { storyOptions: story, compileStory: compile } = require('../core/narrative/shorts-script');
+  const { resultLine: line } = require('../core/narrative/episode-premise');
+  const config = { competitors: [{ initialCount: 1, color: '#aaff66' }, { initialCount: 73, color: '#cc55dd' }] };
+  const result = { isFinished: true, winnerSide: 'right', winningScore: 482.7, losingScore: 414.2 };
+  const trace = [{ time: 9, finished: false, teams: [{ score: 300.4 }, { score: 288.1 }] }];
+  const s = story({ game: 'marble_lab', experience: 'giant_vs_swarm', events: [], result, duration: 14, finishTime: 12.9, seed: 7, config, trace });
+  const rule = s.slots.find((x) => x.kind === 'rule');
+  assert.deepEqual(rule.options, ['Most block damage wins.']);
+  assert(rule.startMs > s.slots[0].endMs && rule.endMs < s.slots.find((x) => x.kind === 'event').startMs);
+  const gap = s.slots.find((x) => x.eventType === 'damage_gap');
+  assert(gap.options.every((o) => /Big ball|Small balls/.test(o)), gap.options.join(' | '));
+  assert(gap.options.every((o) => !/\d+\.\d/.test(o)));
+  assert.equal(s.slots.at(-1).options[0], 'Small balls win!');
+  assert.equal(line('marble_lab', { winnerSide: 'left' }, { names: ['Big ball', 'Small balls'] }), 'Big ball wins!');
+  // The rule is spoken once per episode, not once per round.
+  const round = { seed: 7, duration: 14, finishTime: 12.9, story: s };
+  const cues = compile([round, { ...round }]).cues;
+  assert.equal(cues.filter((c) => c.kind === 'rule').length, 1);
+});

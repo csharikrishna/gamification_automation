@@ -125,6 +125,12 @@ function storyOptions({ game, experience, events, result, duration, finishTime, 
   ];
   const angle = premise(game, experience, config, result, fallback);
   const slots = [{ kind: 'hook', startMs: 0, endMs: Math.min(3800, finish - 250), options: angle.hooks }];
+  // Head-to-head rounds: say how to win right after the opening question, so
+  // a first-time viewer knows what to watch before the first reaction.
+  const ruleText = angle.counts && typeof angle.rule === 'string' ? angle.rule.replace(/\.?$/, '.') : null;
+  const ruleStart = slots[0].endMs + 500;
+  if (ruleText && words(ruleText) <= 12 && ruleStart + 2200 + 1200 <= finish)
+    slots.push({ kind: 'rule', startMs: ruleStart, endMs: ruleStart + 2200, options: [ruleText] });
   // Events are on the output/video clock; only use events after their visible
   // timestamp and leave at least 800 ms of silence between commentary windows.
   // Count every real event first, then choose high-information moments in
@@ -159,19 +165,23 @@ function storyOptions({ game, experience, events, result, duration, finishTime, 
   if (experience === 'giant_vs_swarm') {
     for (const [index, t] of trace.entries()) {
       if (t.finished || t.time < finishTime * 0.5 || t.time >= finishTime) continue;
-      const gap = +Math.abs(t.teams[0].score - t.teams[1].score).toFixed(1);
-      if (gap > 0 && gap <= 25)
-        eligible.push({
-          time: t.time,
-          index,
-          type: 'damage_gap',
-          rank: 10 - gap / 10,
-          options: ['Only ' + gap + ' damage points apart.', 'That hit made it a close contest.'],
-        });
+      const diff = t.teams[0].score - t.teams[1].score;
+      const gap = +Math.abs(diff).toFixed(1);
+      if (gap > 0 && gap <= 25) {
+        // Name the side that is ahead; a viewer should not have to work out
+        // who "the contest" favours. Trace order matches the premise names.
+        const [lead, trail] = diff > 0 ? [0, 1] : [1, 0];
+        const leader = angle.names?.[lead], trailer = angle.names?.[trail];
+        const n = Math.max(1, Math.round(gap));
+        const options = leader && trailer
+          ? [leader + ' leads by only ' + n + '.', 'So close! ' + leader + ' is just ahead.', trailer + ' is right behind.']
+          : ['Only ' + n + ' damage apart.', 'It is very close now.'];
+        eligible.push({ time: t.time, index, type: 'damage_gap', rank: 10 - gap / 10, options });
+      }
     }
   }
   const spacing = duration >= 40 ? 6500 : duration >= 22 ? 4800 : 3700;
-  let after = slots[0].endMs + 700;
+  let after = slots.at(-1).endMs + 700;
   const used = new Set();
   while (after < finish) {
     const candidates = eligible.filter(
@@ -227,7 +237,7 @@ function compileStory(rounds, choiceLists = null, source = 'procedural', history
         !Array.isArray(options) ||
         !options.length ||
         options.some((t) => typeof t !== 'string' || t.length > 100 || /[\r\n<>]/.test(t) || words(t) > 12) ||
-        !['hook', 'event', 'result'].includes(slot.kind)
+        !['hook', 'rule', 'event', 'result'].includes(slot.kind)
       )
         throw Error('Invalid story slot');
       if (slot.kind === 'result' && startMs < Math.ceil(r.finishTime * 1000))
@@ -245,7 +255,8 @@ function compileStory(rounds, choiceLists = null, source = 'procedural', history
         throw Error('Invalid script choice');
       const phrase = options[choice];
       // Do not repeat a stock reaction if every approved wording has been spent.
-      if (slot.kind === 'event' && used.has(phrase)) return;
+      // A later round with the same rule does not hear it again.
+      if ((slot.kind === 'event' || slot.kind === 'rule') && used.has(phrase)) return;
       used.add(phrase);
       let text = phrase;
       if (slot.kind === 'hook' && i > 0) {

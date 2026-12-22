@@ -140,6 +140,8 @@ function resultLine(game, r, angle) {
     return `${r.jackpotHits} ${r.jackpotHits === 1 ? 'ball' : 'balls'} landed in gold.`;
   const side = ['left', 'right'].indexOf(r.winnerSide);
   const name = angle.names?.[side] || r.winner;
-  return typeof name === 'string' && /^[A-Za-z0-9 #.-]{1,32}$/.test(name) ? name + ' wins.' : 'Match complete.';
+  if (typeof name !== 'string' || !/^[A-Za-z0-9 #.-]{1,32}$/.test(name)) return 'Match complete.';
+  // "Small balls win", "Big ball wins": match the verb to the side's name.
+  return name + (/balls$/i.test(name) ? ' win!' : ' wins!');
 }
 module.exports = { premise, resultLine };
