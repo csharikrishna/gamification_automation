@@ -377,7 +377,18 @@
       state.winCondition==='last_standing'?'Most surviving balls wins':state.winCondition==='first_to_finish'?'First to '+state.finishTarget+' finishes wins':'Most points wins';
     const detail=damage?'Block numbers = strength left':laps?(course?'One run = through all stages':'One lap = one trip to the finish'):
       state.winCondition==='last_standing'?'Keep your balls in the arena':state.winCondition==='first_to_finish'?'If time runs out, most finishes wins':'Watch the score as balls move';
-    const opening=!done&&videoTime<2.6;
+    // Target races show the finish line and both 0 / N counters from the first
+    // frame, so no score is ever earned while hidden. Other modes keep the
+    // starting-count opening.
+    const opening=!done&&!target&&videoTime<2.6;
+    const intro=!done&&target&&videoTime<2.6;
+    // Short staggered entrance (about half a second): rows fade and rise into
+    // place, progress tracks sweep open. Presentation only; physics is untouched.
+    const enter=start=>{
+      if(!target||done)return 1;
+      const t=Math.max(0,Math.min(1,(videoTime-start)/.42));
+      return 1-Math.pow(1-t,3);
+    };
     const round=opts.episode.count>1?'Round '+opts.episode.index+'/'+opts.episode.count+' · ':'';
     const winName=winner?angle.names[teams.indexOf(winner)]:null;
     const winLabel=winName?(winName+(/s$/i.test(winName)&&!/(ss|chaos)$/i.test(winName)?' win!':' wins!')):'Draw!';
@@ -385,24 +396,26 @@
     const timeUp=done&&target&&state.result?.finishReason==='time_limit';
     const label=done?round+(timeUp?'Time up! ':'')+winLabel:opening?round+angle.counts.join(' vs '):goal;
     const scale=uiScale;
-    function draw(s,x,y,width,size,min,color,weight=740){
+    function draw(s,x,y,width,size,min,color,weight=740,reveal=1){
+      if(reveal<=0)return;
       const layout=T.fit(ctx,s,{width,size:Math.round(size*scale),min:Math.max(12,Math.round(min*scale)),weight,maxLines:1});
-      T.paint(ctx,layout,x,y*scale,color);
+      const alpha=ctx.globalAlpha;ctx.globalAlpha=alpha*reveal;
+      try{T.paint(ctx,layout,x,(y+(1-reveal)*18)*scale,color);}finally{ctx.globalAlpha=alpha;}
     }
     ctx.save();
     try{
-      draw(label,center,57,v.width,57,34,primary,810);
+      draw(label,center,57,v.width,57,34,primary,810,enter(0));
       const cw=(v.width-22*scale)/2;
       const scores=teams.map(t=>teamScore(state,t));
       const shown=readableScores(scores);
       teams.forEach((team,i)=>{
         const x=v.x+i*(cw+22*scale), cx=x+cw/2;
-        draw(angle.names[i],cx,122,cw,opening?50:42,28,team.color);
+        draw(angle.names[i],cx,122,cw,opening?50:42,28,team.color,740,enter(.08+i*.05));
         // "1 ball left", "1 lap": singular unit for exactly one.
         const one=shown[i]==='1'?({'balls left':'ball left',laps:'lap',runs:'run'})[unit]:null;
         // Target races read as "312 / 500"; the goal line above names the unit.
-        if(!opening)draw(target?shown[i]+' / '+shortScore(target):shown[i]+' '+(one||unit),cx,190,cw,62,30,primary,820);
-        if(!opening&&target)progressBar(ctx,x,230*scale,cw,8*scale,team.color,scores[i]/target);
+        if(!opening)draw(target?shown[i]+' / '+shortScore(target):shown[i]+' '+(one||unit),cx,190,cw,62,30,primary,820,enter(.16+i*.05));
+        if(!opening&&target){const sweep=enter(.24);if(sweep>0)progressBar(ctx,x,230*scale,cw*sweep,8*scale,team.color,scores[i]/target);}
         if(opening)ctx.fillStyle=team.color,ctx.fillRect(x,156*scale,cw,4*scale);
       });
       // After the hook, one shared bar shows who is ahead at a glance: each
@@ -411,6 +424,7 @@
       // One explanatory line only; after the opening the score replaces
       // starting counts. No duplicate header/caption during the hook.
       if(opening)draw(goal,center,210,v.width,44,30,primary,700);
+      else if(intro)draw(angle.counts.join(' vs ')+' starting balls',center,280,v.width,38,29,muted,630,enter(.32));
       else if(!done&&videoTime<5.2)draw(detail,center,280,v.width,38,29,muted,630);
     }finally{ctx.restore();}
     return true;

@@ -86,14 +86,23 @@ function premise(game, experience, cfg = {}, result = {}, fallback = []) {
       }[mode] || ({most_laps:'Most trips to the finish wins',last_standing:'Most surviving balls wins',first_to_finish:'First to '+cfg.rules?.finishTarget+' finishes wins',barrier_damage:'Most block damage wins'})[cfg.rules?.winCondition] || mode.replaceAll('_', ' ');
     // Target races (rules.targetScore) state the finish line, not a hidden clock.
     const goal = cfg.rules?.targetScore;
-    if (Number.isFinite(goal) && goal > 0) {
+    let race = null;
+    if (Number.isFinite(goal) && goal > 0 && ['barrier_damage', 'most_laps'].includes(cfg.rules?.winCondition)) {
       const course = cfg.rules?.courseLayout === 'factory_run' || experience === 'factory_run';
-      const what = cfg.rules?.winCondition === 'barrier_damage' ? 'damage' : course ? 'runs' : 'laps';
-      if (['barrier_damage', 'most_laps'].includes(cfg.rules?.winCondition)) rule = `First to ${goal} ${what} wins`;
+      race = `First to ${goal} ${cfg.rules.winCondition === 'barrier_damage' ? 'damage' : course ? 'runs' : 'laps'}`;
+      rule = race + ' wins';
     }
     const title = `${a} vs ${b}`;
-    const hooks =
-      mode === 'giant_vs_swarm'
+    // A target race names the finish line in its very first line, so the
+    // viewer knows what the counters are racing toward from second zero.
+    const hooks = race
+      ? [
+          `${race}. ${l} or ${r}?`,
+          `${l} or ${r}? ${rule}.`,
+          `${title}. ${rule}.`,
+          ...(mode === 'giant_vs_swarm' ? [`One big ball against ${b} small balls. ${race}!`] : []),
+        ]
+      : mode === 'giant_vs_swarm'
         ? [
             `One big ball against ${b} small balls.`,
             `Can one big ball beat ${b} small balls?`,
@@ -114,6 +123,7 @@ function premise(game, experience, cfg = {}, result = {}, fallback = []) {
       title,
       sub: `${l} vs ${r}`,
       rule,
+      ...(race ? { ruleInHook: true } : {}),
       names,
       colors: teams.map(t => /^#[0-9a-f]{6}$/i.test(t?.color || '') ? t.color : null),
       hooks: hooks.filter((x) => x.split(/\s+/).length <= 12),

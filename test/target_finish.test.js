@@ -62,6 +62,12 @@ test('the spoken and written rule names the finish line', () => {
   const concept = ConceptGenerator.generate({ ...base, finishRule: 'target' });
   const angle = premise('marble_lab', 'gravity_vs_chaos', concept, {}, []);
   assert.equal(angle.rule, 'First to ' + concept.rules.targetScore + ' laps wins');
+  // The opening line already names the finish line, so no late rule cue follows it.
+  assert(angle.hooks.length && angle.hooks.every(h => h.includes('First to ' + concept.rules.targetScore)), angle.hooks.join(' | '));
+  const { storyOptions } = require('../core/narrative/shorts-script');
+  const story = storyOptions({ game: 'marble_lab', experience: 'gravity_vs_chaos', config: concept, events: [],
+    result: { isFinished: true, winnerSide: 'left' }, duration: 14, finishTime: 12, seed: 3 });
+  assert(!story.slots.some(s => s.kind === 'rule'));
   const giant = ConceptGenerator.generate({ ...base, mode: 'giant_vs_swarm', finishRule: 'target' });
   assert.equal(premise('marble_lab', 'giant_vs_swarm', giant, {}, []).rule, 'First to ' + giant.rules.targetScore + ' damage wins');
 });
