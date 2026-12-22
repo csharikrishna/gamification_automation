@@ -177,3 +177,20 @@ test('cover candidates use exact frame times and stay clear of the finish',()=>{
     assert(frames.every(x=>Number.isInteger(x)&&x>0&&x<3*60));
   }
 });
+test('immersive score has a count-in drop, a build into the real finish and an audible win stinger',()=>{
+  const {arrangement}=require('../core/audio/immersive-score');
+  const sr=8000,duration=14,finishAt=12,n=sr*duration;
+  const bus={n,dryL:new Float32Array(n),dryR:new Float32Array(n)},duck=new Float32Array(n).fill(1);
+  const a=renderMusicBed({bus,sampleRate:sr,duck,duration,style:'immersive_airy',seed:5,finishAt,dramaTimes:[],gain:1});
+  assert.deepEqual(a,arrangement(duration,finishAt,5));
+  assert(a.drop>0&&a.drop<=.45&&a.buildFrom<finishAt&&a.buildFrom>=finishAt-1.6);
+  const rms=(from,to)=>{let s=0,k=0;for(let i=Math.floor(from*sr);i<Math.floor(to*sr);i++){s+=bus.dryL[i]**2;k++;}return Math.sqrt(s/k);};
+  const groove=rms(4,6);
+  assert(rms(.05,a.drop)>0,'count-in is not silent');
+  assert(rms(a.drop,a.drop+.25)>rms(.05,a.drop),'the drop lands harder than the count-in');
+  assert(rms(a.buildFrom,finishAt)>groove,'the music builds into the finish');
+  // The ending rings out rather than cutting to near silence.
+  assert(rms(finishAt,finishAt+.4)>groove*.5,'win stinger is audible');
+  assert(rms(finishAt+.8,finishAt+1.2)>groove*.1,'the stinger rings on');
+  assert(bus.dryL.every(Number.isFinite));
+});
