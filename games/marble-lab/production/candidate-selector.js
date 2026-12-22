@@ -76,6 +76,11 @@ function candidateRecord(seed, plan) {
     if (!analyzeCompetition(plan.competitionTrace, plan.result).valid) codes.push('INVALID_COMPETITION_TRACE');
     for (const code of codes) if (!issues.some(issue => issue.code === code)) issues.push({ code, severity: 'error' });
   }
+  // A stated finish line must be what ended the round. Rounds that fell back
+  // to the clock or ran out of blocks are rejected, not relabelled.
+  if (plan.conceptSpec.rules?.targetScore != null && plan.result.finishReason !== 'target') {
+    issues.push({ code: 'TARGET_NOT_REACHED', severity: 'error' });
+  }
   const passed = report.passed === true && issues.length === 0;
   return {
     seed,

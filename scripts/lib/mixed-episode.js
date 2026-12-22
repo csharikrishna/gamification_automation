@@ -23,7 +23,9 @@ function marbleStory(job,e,timeline,duration,finishTime,seed){
 function marbleOptions(job,seed,profile,out){
   return {mode:job.experience==='factory_run'?'multiplication_vs_speed':job.experience,
     experience:job.experience==='factory_run'?'factory_run':'arena',seed,profile,fps:FPS,
-    hookStyle:HOOKS[(job.index+seed)%HOOKS.length],musicStyle:STYLE,music:'subtle',out};
+    hookStyle:HOOKS[(job.index+seed)%HOOKS.length],musicStyle:STYLE,music:'subtle',out,
+    // Shorts race to a stated target where the mode has one, not a hidden clock.
+    finishRule:'target'};
 }
 async function candidate(job,seed,profile,bounds,root){
   if(job.game!=='marble_lab')return genericCandidate(job,seed,profile,bounds);

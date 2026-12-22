@@ -76,7 +76,7 @@ function premise(game, experience, cfg = {}, result = {}, fallback = []) {
   ).map((v) => v && sentence(v));
   if (a && b && names.every(Boolean)) {
     const [l, r] = names;
-    const rule =
+    let rule =
       {
         giant_vs_swarm: 'Most block damage wins',
         multi_race: `First to the bottom wins`,
@@ -84,6 +84,13 @@ function premise(game, experience, cfg = {}, result = {}, fallback = []) {
         multiplication_vs_speed: 'Most trips to the finish wins',
         comeback_machine: 'Most trips to the finish wins',
       }[mode] || ({most_laps:'Most trips to the finish wins',last_standing:'Most surviving balls wins',first_to_finish:'First to '+cfg.rules?.finishTarget+' finishes wins',barrier_damage:'Most block damage wins'})[cfg.rules?.winCondition] || mode.replaceAll('_', ' ');
+    // Target races (rules.targetScore) state the finish line, not a hidden clock.
+    const goal = cfg.rules?.targetScore;
+    if (Number.isFinite(goal) && goal > 0) {
+      const course = cfg.rules?.courseLayout === 'factory_run' || experience === 'factory_run';
+      const what = cfg.rules?.winCondition === 'barrier_damage' ? 'damage' : course ? 'runs' : 'laps';
+      if (['barrier_damage', 'most_laps'].includes(cfg.rules?.winCondition)) rule = `First to ${goal} ${what} wins`;
+    }
     const title = `${a} vs ${b}`;
     const hooks =
       mode === 'giant_vs_swarm'
@@ -142,6 +149,8 @@ function resultLine(game, r, angle) {
   const name = angle.names?.[side] || r.winner;
   if (typeof name !== 'string' || !/^[A-Za-z0-9 #.-]{1,32}$/.test(name)) return 'Match complete.';
   // Match the verb to the side's name: "Small balls win", "Clones win", "Chaos wins".
-  return name + (/s$/i.test(name) && !/(ss|chaos)$/i.test(name) ? ' win!' : ' wins!');
+  // A target race that ran out of time says so instead of implying a finish.
+  const prefix = r.finishReason === 'time_limit' && Number.isFinite(r.targetScore) ? 'Time up! ' : '';
+  return prefix + name + (/s$/i.test(name) && !/(ss|chaos)$/i.test(name) ? ' win!' : ' wins!');
 }
 module.exports = { premise, resultLine };
