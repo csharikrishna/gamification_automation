@@ -92,6 +92,32 @@
     return Math.round(value * factor) / factor;
   }
 
+  // Finish lines for modes that otherwise end only on the clock. Fitted once
+  // across 60 seeds per mode and profile (never from the seed being made):
+  // target = coefficient x duration (x starting balls when scoring speed
+  // tracks the ball count), set so the leader usually reaches it at about
+  // 85-93% of the clock. Giant vs Swarm STANDARD/EXTENDED are absent: their
+  // finite blocks usually all break first, which is already a real ending.
+  const TARGET_FIT = Object.freeze({
+    giant_vs_swarm: { QUICK: [1, 0.5328] },
+    gravity_vs_chaos: { QUICK: [1, 0.0987], STANDARD: [1, 0.1084], EXTENDED: [1, 0.1143] },
+    multiplication_vs_speed: { QUICK: [1, 0.2642], STANDARD: [0, 16.5175], EXTENDED: [0, 20.3368] },
+    comeback_machine: { QUICK: [1, 0.3017], STANDARD: [0, 13.8406], EXTENDED: [0, 18.1579] },
+    factory_run: { QUICK: [1, 0.1265], STANDARD: [0, 7.1206], EXTENDED: [0, 9.6309] }
+  });
+  // Readable finish lines: 7, 35, 190, 700 rather than 7.3, 36, 194, 727.
+  function readableTarget(value) {
+    const step = value >= 500 ? 50 : value >= 100 ? 10 : value >= 30 ? 5 : 1;
+    return Math.max(1, Math.floor(value / step) * step);
+  }
+  function targetRule(modeId, experience, profile, seconds, winCondition, competitors) {
+    if (!['most_laps', 'barrier_damage'].includes(winCondition)) return {};
+    const fit = TARGET_FIT[experience === 'factory_run' ? 'factory_run' : modeId]?.[profile];
+    if (!fit) return {};
+    const balls = competitors.reduce((sum, c) => sum + c.initialCount, 0);
+    return { targetScore: readableTarget(fit[1] * seconds * (fit[0] ? balls : 1)) };
+  }
+
   function interpolate(template, vars) {
     return template.replace(/\{(\w+)\}/g, (_, key) => (
       vars[key] !== undefined ? String(vars[key]) : `{${key}}`
@@ -115,6 +141,7 @@
      * @returns {Object} Validated ConceptSpec
      */
     static generate(options = {}) {
+      if (![undefined, 'timer', 'target'].includes(options.finishRule)) throw new RangeError('Unknown finish rule');
       const { SeriesCatalog, ConceptSchema, PRNG } = resolveDependencies();
 
       const rawSeed = typeof options.seed === 'number' && Number.isFinite(options.seed)
@@ -264,6 +291,14 @@
       const suffix = options.index !== undefined ? `_${String(options.index).padStart(2, '0')}` : '';
       const id = `${modeId}_${rawSeed}${arenaRevision === 4 ? '_v4' : ''}${experience === 'factory_run' ? '_factory' : ''}${suffix}`;
 
+      const finish = options.finishRule === 'target'
+        ? targetRule(modeId, experience, durationProfile, targetDurationSeconds, modeSpec.winCondition, competitors)
+        : {};
+      // The premise must not promise a clock when the round has a finish line.
+      if (finish.targetScore) premise = premise
+        .replace('Most completed runs before time expires wins.', 'First to ' + finish.targetScore + ' completed runs wins.')
+        .replace('in completed laps before time runs out', 'in a race to ' + finish.targetScore + ' laps')
+        .replace('before time runs out', 'in a race to ' + finish.targetScore + ' laps');
       const spec = {
         id,
         version: ConceptSchema.VERSION,
@@ -284,7 +319,10 @@
           maxEntities: modeSpec.maxEntities,
           gravityMode: modeSpec.gravityMode,
           gateMode: modeSpec.gateMode,
-          comebackThreshold: modeSpec.comebackThreshold
+          comebackThreshold: modeSpec.comebackThreshold,
+          // Opt-in finish line, derived without the PRNG so every layout,
+          // count and colour matches the timer-only concept for this seed.
+          ...finish
         },
         payoff,
         seed: rawSeed
