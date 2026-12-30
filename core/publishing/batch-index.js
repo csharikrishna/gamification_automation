@@ -57,7 +57,18 @@ const COLUMNS = [
   ['duration_s', e => e.kit.durationSeconds],
   ['winner_spoiler', e => e.kit.result.winner],
   ['duration_profile', e => e.kit.durationProfile],
-  ['round_count', e => e.kit.roundCount]
+  ['round_count', e => e.kit.roundCount],
+  // Permanent identity and genre labels (empty for videos made before IDs existed).
+  ['video_id', e => e.kit.videoId],
+  ['genre_key', e => e.kit.genre?.key],
+  ['genre_game', e => e.kit.genre?.game],
+  ['genre_mode', e => e.kit.genre?.mode],
+  ['genre_format', e => e.kit.genre?.format],
+  ['genre_duration_band', e => e.kit.genre?.durationBand],
+  ['genre_hook_style', e => e.kit.genre?.hookStyle],
+  ['genre_finish_type', e => e.kit.genre?.finishType],
+  ['content_fingerprint', e => e.kit.contentFingerprint],
+  ['audio_review', e => e.kit.review?.audio || e.kit.audio?.listeningStatus]
 ];
 
 const csvCell = (v) => {
@@ -143,6 +154,7 @@ function exportPublishingEntries(dir,name,entries){
       realPeople:e.kit.realPeople,durationSeconds:e.kit.durationSeconds,durationProfile:e.kit.durationProfile,roundCount:e.kit.roundCount,result:e.kit.result,hook:e.kit.hook,
       attention:e.kit.attention,publishing:e.kit.publishing,metadataSource:e.kit.metadataSource,audio:e.kit.audio,
       ...(e.kit.creativeIdentity?{creativeIdentity:e.kit.creativeIdentity}:{}),
+      ...(e.kit.videoId?{videoId:e.kit.videoId,genre:e.kit.genre,contentFingerprint:e.kit.contentFingerprint,review:e.kit.review,batchRef:e.kit.batch}:{}),
       ...(e.kit.cover?{cover:e.kit.cover,coverFrameSeconds:e.kit.coverFrameSeconds}:{}),
       ...(e.kit.script?{script:e.kit.script}:{})}))},null,2));
   return {csv,json};

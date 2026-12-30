@@ -18,8 +18,12 @@ Executable Node scripts invoked directly or via `npm run ...` in `package.json`.
 | `healthcheck.js` | Docker/runtime health probe |
 | `inspect_videos.js` | Inspects generated MP4 streams with `ffprobe` / `MediaValidator` |
 
-## `scripts/legacy/`
-Older standalone batch/daily pipelines (`auto_daily.js`, `generate_scenarios.js`, `pipeline.js`, `ball_growth_race_demo.html`, `share_server.py`) kept for backward compatibility with legacy npm scripts (`npm run daily`, `batch`, `generate`).
+## Retired: `generate`, `batch`, `daily`
+The old standalone generate/batch/daily pipelines and their generated configs were
+removed. They rendered videos with no permanent ID, no register entry and no
+review gate. Use `npm run batch:mixed`, `npm run batch:marble-lab` or
+`npm run produce`, which all share the video register
+([VIDEO_IDENTITY.md](../docs/operations/VIDEO_IDENTITY.md)).
 
 - `render:marble-lab` — canonical Marble Lab editorial export (not the legacy generic clip renderer).
 - `audit:components` — read-only static reference inventory, including legacy CLI, Docker healthcheck, worker entry points, literal registered production policies and documented compatibility shims. Prints named unresolved modules; never deletes code.

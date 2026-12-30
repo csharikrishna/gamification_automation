@@ -34,7 +34,12 @@ const { CreativeMemory } = require('../core/ai-director/creative-memory');
 const { MediaValidator }=require('../core/production/media-validator');
 const { renderVideo, createRenderBrowser, closeRenderBrowser } = require('../core/production/render-manager');
 const { GoogleDriveUploader } = require('../core/publishing/google-drive');
-const { buildPostKit, postKitText } = require('../core/publishing/post-kit');
+const { buildPostKit, postKitText, withVideoIdentity } = require('../core/publishing/post-kit');
+const { VideoRegister } = require('../core/production/video-register');
+const { contentFingerprint } = require('../core/production/video-identity');
+const { genreFor } = require('../core/production/genre-taxonomy');
+const { stampVideo, readStamp } = require('../core/production/video-stamp');
+const { sourceIdentity } = require('../core/production/source-identity');
 const { BatchIndex, validateBatchName } = require('../core/publishing/batch-index');
 const {loadTrendSnapshot}=require('../core/publishing/trend-evidence');
 const {createHash}=require('node:crypto');
@@ -76,6 +81,11 @@ const workerLockFd=fs.openSync(workerLock,'wx');
 fs.writeSync(workerLockFd,String(process.pid));fs.closeSync(workerLockFd);
 process.once('exit',()=>{try{if(fs.readFileSync(workerLock,'utf8')===String(process.pid))fs.unlinkSync(workerLock);}catch{}});
 const STATE_FILE = path.join(history.dir, 'state.json');
+// The permanent video register lives with the rest of the factory's durable data.
+const register = new VideoRegister({ dir: history.dir });
+process.once('exit', () => { try { register.close(); } catch {} });
+const SOURCE_COMMIT = (() => { try { return sourceIdentity(path.resolve(__dirname, '..')).commit; } catch { return null; } })();
+const hashOf = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const HEARTBEAT_FILE = path.join(history.dir, 'heartbeat.json');
 const LOG_FILE = path.join(OUT, 'worker.log');
 
@@ -114,7 +124,8 @@ async function qualityCheck(file,expectedSeconds,expectedFrames){
 }
 
 function prune(keep) {
-  const files = fs.readdirSync(OUT).filter(f => /^[a-z_]+_\d{8}_.*\.(mp4|json)$/.test(f))
+  // Only files already uploaded to Drive are pruned (see the caller); BP- names are permanent video IDs.
+  const files = fs.readdirSync(OUT).filter(f => /^(?:[a-z_]+_\d{8}_.*|BP-\d{8}-\d{6}-[A-Z]{2}-[A-Z]{3}-[0-9A-Z]{6})\.(mp4|json)$/.test(f))
     .map(f => ({ f, t: fs.statSync(path.join(OUT, f)).mtimeMs })).sort((a, b) => b.t - a.t);
   for (const { f } of files.slice(keep * 2)) { try { fs.unlinkSync(path.join(OUT, f)); } catch (e) { /* ignore */ } }
 }
@@ -185,7 +196,9 @@ class Planner {
 // pendingRecords: videos planned but not finished yet (the one rendering now), treated as already made
 async function planVideo(planner, state, gameId, pendingRecords = []) {
   state.counter++;
-  const id = `${gameId === 'multi_race' ? 'race' : gameId}_${stamp()}_${String(state.counter).padStart(5, '0')}`;
+  // A real run mints the permanent ID now; a plan-only preview never enters the register.
+  const id = opts.planOnly ? `preview_${stamp()}_${String(state.counter).padStart(5, '0')}`
+    : register.mint({ game: gameId, mode: null, path: 'production_worker', batchId: opts.batch, sourceCommit: SOURCE_COMMIT });
   const seed = (Date.now() ^ (state.counter * 2654435761)) >>> 0;
 
   // 1. Plan + verify that the exact config replays (in the planner thread)
@@ -197,6 +210,17 @@ async function planVideo(planner, state, gameId, pendingRecords = []) {
   const r = plan.record;
   log(`${id}: "${r.title}" (${r.source}${r.realPeople ? ', real people' : ''}) ${r.left.name} ${r.left.start} [${r.left.gates.join(' ')}] vs ${r.right.name} ${r.right.start} [${r.right.gates.join(' ')}]`);
   log(`${id}: ${r.winner.name} wins (${r.winner.side}, planned ${r.plannedWinner}: ${r.winnerReason}) @${r.finishTime}s · watch score ${r.watchScore} · ${r.shape} fit ${r.shapeFit} · ${r.leadChanges} lead changes · ${r.theme} ${r.palette.join('/')} · ${r.intro} intro · planned in ${(ms / 1000).toFixed(0)}s${pendingRecords.length ? ' (during the previous render)' : ''}`);
+  if (!opts.planOnly) {
+    const { id: _id, ...setup } = plan.config;
+    plan.identity = {
+      fingerprint: contentFingerprint({ game: gameId, rounds: [{ seed: plan.config.seed, setupHash: hashOf(setup), resultHash: hashOf({ winner: r.winner.name, side: r.winner.side, finishTime: r.finishTime }) }] }),
+      seeds: [plan.config.seed], hook: r.title || null, claimSeeds: false,
+      genre: genreFor({ game: gameId, durationProfile: 'FIXED', durationSeconds: plan.config.durationSeconds, roundCount: 1, hookStyle: 'none',
+        musicStyle: process.env.PRODUCTION_MUSIC_STYLE || 'auto', path: 'production_worker' })
+    };
+    try { register.plan(id, plan.identity); }
+    catch (e) { register.abandon(id, e.message); throw e; }
+  }
   return { id, plan };
 }
 
@@ -223,18 +247,23 @@ async function makeOne(state, job, drive, batch,localIndex) {
 
   // 2. Render + quality checks
   heartbeat('render', { id });
-  const mp4 = path.join(OUT, `${id}.mp4`);
+  const mp4 = path.join(OUT, `${id}.mp4`), rendered = path.join(OUT, `${id}.render.mp4`);
   const t1 = Date.now();
   let rr;
   try {
-    rr = await renderVideo({ config: plan.config, output: mp4, theme: plan.config.theme, fps: 60, quality: RENDER.jpegQuality || 0.92, crf: RENDER.crf, preset: RENDER.preset, handleSignals: false, browser: await getBrowser(),musicStyle:process.env.PRODUCTION_MUSIC_STYLE||'auto' });
+    rr = await renderVideo({ config: plan.config, output: rendered, theme: plan.config.theme, fps: 60, quality: RENDER.jpegQuality || 0.92, crf: RENDER.crf, preset: RENDER.preset, handleSignals: false, browser: await getBrowser(),musicStyle:process.env.PRODUCTION_MUSIC_STYLE||'auto' });
   } catch (err) {
     await dropBrowser();
     throw err;
   }
+  // Stamp the permanent ID into the delivered file, then check that file.
   let qc;
-  try{qc=await qualityCheck(mp4,plan.config.durationSeconds,rr.telemetry.totalFrames);}
-  catch(error){try{fs.unlinkSync(mp4);}catch{}throw error;}
+  try{
+    stampVideo(rendered,mp4,id);fs.unlinkSync(rendered);
+    qc=await qualityCheck(mp4,plan.config.durationSeconds,rr.telemetry.totalFrames);
+    if(readStamp(mp4)!==id)throw new Error('Video ID stamp did not read back');
+  }
+  catch(error){for(const f of [mp4,rendered])try{fs.unlinkSync(f);}catch{}throw error;}
   // The video must show the race that was planned (guards against simulation drift between Node and Chrome)
   const shown = rr.result && rr.result.winner && (typeof rr.result.winner === 'object' ? rr.result.winner.name : rr.result.winner);
   if (shown !== r.winner.name) {
@@ -245,8 +274,10 @@ async function makeOne(state, job, drive, batch,localIndex) {
 
   // 4. Post kit + sidecar for posting automations (no personal data)
   const trend=await loadTrendSnapshot({dataDir:history.dir}).catch(()=>null);
-  const kit = buildPostKit({ id, plan, policy: policyMod.loadPolicy(),trend,
-    audio:{...(rr.telemetry.audioDirection||{}),integratedLufs:qc.loudnessLufs,truePeakDbtp:qc.truePeakDbtp} });
+  const genre = { ...plan.identity.genre, musicStyle: rr.telemetry.audioDirection?.style || plan.identity.genre.musicStyle };
+  const kit = withVideoIdentity(buildPostKit({ id, plan, policy: policyMod.loadPolicy(),trend,
+    audio:{...(rr.telemetry.audioDirection||{}),integratedLufs:qc.loudnessLufs,truePeakDbtp:qc.truePeakDbtp,listeningStatus:'NOT_LISTENED'} }),
+    { videoId: id, genre, contentFingerprint: plan.identity.fingerprint, batch: batch ? { id: batch.name, order: batch.count + 1 } : null });
   const meta = Object.assign({ id, createdAt: new Date().toISOString(), game: r.game, durationSeconds: qc.seconds }, plan.meta, {
     caption: kit.instagram.caption,
     youtubeTitle:kit.youtube.title,description:kit.youtube.description,hashtags:kit.youtube.hashtags,tags:kit.youtube.tags,pinnedComment:kit.youtube.pinnedComment,
@@ -280,7 +311,7 @@ async function makeOne(state, job, drive, batch,localIndex) {
     const v = await drive.uploadFile(mp4, {
       name: `${id}.mp4`, mimeType: 'video/mp4', folderId,
       description: `${kit.youtube.title}\n\n${kit.youtube.description}`.slice(0, 4000),
-      appProperties: { raceId: id, metadataFileId: j.id, textFileId: t.id, coverFileId: c ? c.id : '' }
+      appProperties: { raceId: id, videoId: id, metadataFileId: j.id, textFileId: t.id, coverFileId: c ? c.id : '' }
     });
     driveIds = { videoId: v.id, metadataId: j.id, textId: t.id, coverId: c ? c.id : null };
     log(`${id}: uploaded to Drive (video ${v.id})`);
@@ -289,6 +320,9 @@ async function makeOne(state, job, drive, batch,localIndex) {
 
   // 6. History (permanent) + local housekeeping
   const files = { video: path.basename(mp4), metadata: path.basename(jsonPath), text: path.basename(txtPath), cover: fs.existsSync(jpgPath) ? path.basename(jpgPath) : null };
+  // Drive is storage, not release: the video waits for a person to listen before any posting path accepts it.
+  register.finalize(id, { dir: OUT, files, fileSha256: createHash('sha256').update(fs.readFileSync(mp4)).digest('hex'), kit, durationSeconds: qc.seconds,
+    integratedLufs: qc.loudnessLufs, truePeakDbtp: qc.truePeakDbtp, stamped: true });
   history.append(Object.assign({ id, createdAt: meta.createdAt, batch: batch ? batch.name : null, files, drive: driveIds, publishing:kit.publishing,audio:kit.audio }, r));
   state.made++;
   saveState(state);
@@ -351,6 +385,9 @@ async function main() {
   let next = null,current=null;
   const finishIdea=(job,to,reason)=>{
     if(job?.plan?.ideaId!=null)memory.transition(job.plan.ideaId,'qualified',to,{reason,record:job.plan.record,id:job.id},job.plan.record.watchScore);
+    // A plan that will not be made retires its ID. A finished video keeps it.
+    const row=job&&register.get(job.id);
+    if(to!=='completed'&&row&&['minted','planned','failed'].includes(row.status))register.abandon(job.id,reason);
   };
   const startPlan = (pending) => { const p = planVideo(planner, state, gameId, pending); p.catch(() => {}); return p; };
   while (!stopping && made < target) {

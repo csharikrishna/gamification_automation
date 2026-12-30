@@ -10,6 +10,10 @@ const {GameRegistry}=require('../core/engine/registry');
 const {storyOptions}=require('../core/narrative/shorts-script');
 const temp=t=>{const p=fs.mkdtempSync(path.join(os.tmpdir(),'mixed-batch-test-'));t.after(()=>fs.rmSync(p,{recursive:true,force:true}));return p;};
 const source={commit:'a'.repeat(40),tree:'b'.repeat(40),dirty:false};
+const {VideoRegister}=require('../core/production/video-register');
+// Test files are not real MP4s: the stamp is a trailer line, read back the same way.
+const fakeStamp={stampVideo:(input,output,id)=>{fs.writeFileSync(output,Buffer.concat([fs.readFileSync(input),Buffer.from('\nstamp:'+id)]));return output;},
+  readStamp:f=>{const m=/stamp:(BP-[A-Z0-9-]+)$/.exec(fs.readFileSync(f,'utf8'));return m?m[1]:null;}};
 function mockRound(j,seed,profile,seconds){
   const result={winner:'verified result',finishTime:seconds-1,isFinished:true};
   return {kind:j.game==='marble_lab'?'marble':'generic',seed,profile,frameCount:seconds*60,duration:seconds,finishTime:seconds-1,
@@ -49,7 +53,7 @@ test('native longer episode selected when it qualifies; fallback uses distinct c
 test('plan-only 90 slots persist plan, resume without requalifying, reject source/settings changes',async t=>{
   const dir=temp(t),o=parseArgs(['--count','90','--seed','1337','--out',dir,'--plan-only']);
   let calls=0;
-  const deps={sourceIdentity:()=>source,planEpisode:async j=>{calls++;const d={QUICK:16,STANDARD:29,EXTENDED:52}[j.profile];return {rounds:[mockRound(j,j.firstSeed,j.profile,d)],totalFrames:d*60,tested:1,errors:[]};}};
+  const deps={sourceIdentity:()=>source,dataDir:temp(t),planEpisode:async j=>{calls++;const d={QUICK:16,STANDARD:29,EXTENDED:52}[j.profile];return {rounds:[mockRound(j,j.firstSeed,j.profile,d)],totalFrames:d*60,tested:1,errors:[]};}};
   let state=await runBatch(o,deps);assert.equal(calls,90);assert(state.jobs.every(j=>j.status==='qualified'));
   state=await runBatch({...o,seed:null},deps);assert.equal(calls,90);assert.equal(state.jobs.length,90);
   await assert.rejects(()=>runBatch({...o,count:60},deps),/settings/);
@@ -90,7 +94,9 @@ test('completed artifacts are reused, failed round attempts retry, tampered outp
   const valid=(f,n)=>({valid:true,validationPass:'combined_av',filePath:path.basename(f),sha256:digest(f),bitstreamVerified:true,exactFrameCount:n,width:1080,height:1920,fps:60,videoCodec:'h264',audioCodec:'aac',hasAudio:true,
     truePeakDbtp:-3,loudnessLufs:-14,durationSeconds:n/60,blackFrameScan:{verified:true,intervals:[]}});
   let renders=0,assemblies=0;
-  const deps={sourceIdentity:()=>source,planEpisode:async j=>({rounds:[mockRound(j,j.firstSeed,j.profile,16)],totalFrames:960,tested:1}),
+  const dataDir=temp(t);
+  const deps={sourceIdentity:()=>source,dataDir,...fakeStamp,validateVideo:async(f,spec)=>valid(f,spec.minFrames),
+    planEpisode:async j=>({rounds:[mockRound(j,j.firstSeed,j.profile,16)],totalFrames:960,tested:1}),
     browserApi:{createRenderBrowser:async()=>({connected:true}),closeRenderBrowser:async()=>{}},
     renderRound:async(j,r,d,b,s)=>{renders++;fs.mkdirSync(d,{recursive:true});if(renders===1)throw Error('transient test failure');
       const video=path.join(d,'video.mp4'),cover=path.join(d,'cover.jpg');fs.writeFileSync(video,'video '+r.seed);fs.writeFileSync(cover,'cover '+r.seed);
@@ -101,13 +107,29 @@ test('completed artifacts are reused, failed round attempts retry, tampered outp
   };
   let state=await runBatch(o,deps);assert(state.jobs.every(j=>j.status==='completed'));assert.equal(renders,3);assert.equal(assemblies,2);
   state=await runBatch(o,deps);assert.equal(renders,3);assert.equal(assemblies,2);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(dir,'mixed_batch_index.json'))).videos,2);
+  const index=JSON.parse(fs.readFileSync(path.join(dir,'mixed_batch_index.json')));
+  assert.equal(index.videos,2);
+  // Every finished video has a permanent ID in its file names, its kit, its stamp and the register.
+  const reg=new VideoRegister({dir:dataDir});
+  for(const e of index.entries){
+    assert.match(e.id,/^BP-\d{8}-\d{6}-MP-STD-[0-9A-Z]{6}$/);
+    assert.equal(e.files.video,String(e.order).padStart(3,'0')+'/'+e.id+'.mp4');
+    assert.equal(fakeStamp.readStamp(path.join(dir,e.files.video)),e.id);
+    const row=reg.get(e.id);
+    assert.equal(row.status,'awaiting_review');assert.equal(row.genre.game,'mega_plinko');assert.equal(row.genre.finishType,'pocket_target');
+    assert.equal(row.fileSha256,digest(path.join(dir,e.files.video)));
+    assert.match(e.youtube.description,new RegExp('Ref '+e.id+'$'));
+    assert.throws(()=>reg.assertReleasable(e.id),/listen/);
+  }
+  reg.close();
+  assert.equal(new Set(index.entries.map(e=>e.id)).size,2);
+  assert(!fs.existsSync(path.join(dir,'001','episode.mp4')));
   const file=path.join(dir,'001','episode.json');
   const record=JSON.parse(fs.readFileSync(file,'utf8'));
   atomic(file,{...record,coverFrameSeconds:1.1});
   await assert.rejects(()=>runBatch(o,deps),/cover time/);
   atomic(file,record);
-  fs.appendFileSync(path.join(dir,'001','episode.mp4'),'tampered');
+  fs.appendFileSync(path.join(dir,index.entries[0].files.video),'tampered');
   await assert.rejects(()=>runBatch(o,deps),/checksum/);
 });
 
@@ -115,8 +137,9 @@ test('only creative motion holds consume replacement seeds, with a hard stop aft
   for(const [error,expected,status] of [['Gameplay low-motion hold',3,'rejected'],['Round replay proof mismatch',1,'failed']]){
     const o=parseArgs(['--out',temp(t),'--game','brick_breaker','--profile','QUICK','--count','1','--seed','50']);
     const seen=[];
+    const dataDir=temp(t);
     const state=await runBatch(o,{
-      sourceIdentity:()=>source,
+      sourceIdentity:()=>source,dataDir,
       browserApi:{createRenderBrowser:async()=>({connected:true}),closeRenderBrowser:async()=>{}},
       planEpisode:(j,d)=>planEpisode(j,d,async(j,s,p)=>mockRound(j,s,p,14)),
       renderRound:async(j,r)=>{seen.push(r.seed);throw Error(error);}
@@ -126,6 +149,12 @@ test('only creative motion holds consume replacement seeds, with a hard stop aft
     assert.equal(new Set(seen).size,expected);
     assert.equal(state.jobs[0].holds?.length||0,status==='failed'?0:3);
     assert.equal(state.jobs[0].error,error);
+    // A held plan retires its ID and frees its seeds; a failed one keeps its ID for a retry.
+    const reg=new VideoRegister({dir:dataDir});
+    const rows=reg.list();reg.close();
+    assert.equal(rows.length,expected);
+    assert(rows.every(r=>r.status===(status==='failed'?'failed':'abandoned')));
+    assert.equal(state.jobs[0].videoId??null,status==='failed'?rows[0].videoId:null);
   }
 });
 test('two deterministic brick boards report real survivors, preserve the challenge and end only once',()=>{

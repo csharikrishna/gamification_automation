@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const https = require('https');
 const { BasePublisher } = require('../publisher-interface');
+const { VideoRegister } = require('../../production/video-register');
 
 class YouTubePublisher extends BasePublisher {
   constructor(config = {}) {
@@ -14,6 +15,20 @@ class YouTubePublisher extends BasePublisher {
     this.clientSecret = config.clientSecret || process.env.YOUTUBE_CLIENT_SECRET || null;
     this.refreshToken = config.refreshToken || process.env.YOUTUBE_REFRESH_TOKEN || null;
     this.defaultPrivacy = config.privacyStatus || 'public';
+    this.register = config.register || null;
+  }
+
+  // A live upload is a release: the video must be in the register and a person
+  // must have listened to and approved its audio. Matched by ID, else by file hash.
+  _releasableVideo(entry, sha256) {
+    const register = this.register || new VideoRegister();
+    try {
+      const row = entry.videoId ? register.get(entry.videoId) : register.byFileSha256(sha256);
+      if (!row) throw new Error('Live publishing refused: this file is not in the video register (run npm run video -- backfill).');
+      if (row.fileSha256 !== sha256) throw new Error(`Live publishing refused: the file differs from the registered file for ${row.videoId}.`);
+      register.assertReleasable(row.videoId);
+      return row.videoId;
+    } finally { if (!this.register) register.close(); }
   }
 
   /**
@@ -104,14 +119,21 @@ class YouTubePublisher extends BasePublisher {
       throw new Error('Live publishing failed: Missing YouTube OAuth credentials (YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET, YOUTUBE_REFRESH_TOKEN).');
     }
 
+    const burstpointVideoId = this._releasableVideo(entry, mediaCheck.sha256);
     const accessToken = await this._refreshAccessToken();
     const videoId = await this._uploadVideoResumable(accessToken, mediaCheck.absPath, entry);
+    const register = this.register || new VideoRegister();
+    try {
+      register.recordPost(burstpointVideoId, { platform: 'youtube', platformPostId: videoId, url: `https://youtu.be/${videoId}`,
+        postedAt: new Date().toISOString(), transport: 'youtube_direct', idempotencyKey: burstpointVideoId + ':youtube:direct' });
+    } finally { if (!this.register) register.close(); }
 
     return {
       success: true,
       mode: 'LIVE',
       platform: 'youtube',
       platformVideoId: videoId,
+      burstpointVideoId,
       url: `https://youtu.be/${videoId}`,
       videoPath: mediaCheck.absPath,
       fileSize: mediaCheck.fileSize,
