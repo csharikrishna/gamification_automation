@@ -11,12 +11,16 @@ const profiles=Object.freeze({
 });
 function hash(n,seed){let x=(n^seed)>>>0;x=Math.imul(x^(x>>>16),0x45d9f3b);x=Math.imul(x^(x>>>16),0x45d9f3b);return ((x^(x>>>16))>>>0)/4294967296;}
 function smooth(x){x=clamp(x,0,1);return x*x*(3-2*x);}
+const INTRO_HIT_SECONDS=.33;
 function arrangement(duration,finish,seed){
   const end=clamp(Number.isFinite(finish)?finish:duration,0,duration);
   // drop: the downbeat after a short count-in. ending: the build into the
   // real finish. Both are read from the video clock, never from new events.
-  const drop=Math.min(.45,end*.1),build=Math.min(1.6,end*.15);
-  return {version:'immersive_v2',seed:seed>>>0,drop,buildFrom:Math.max(drop,end-build),sections:[{name:'count_in',time:0},{name:'hook',time:drop},{name:'build',time:end*.19},{name:'escalation',time:end*.50},{name:'climax',time:end*.78},{name:'resolution',time:end}],finishAt:end};
+  // The opening intro cue (PremiumAudio.whooshHit, at t=0) lands its hit
+  // INTRO_HIT_SECONDS in; the drop shares that downbeat instead of arriving
+  // as a second, weaker hit just after it.
+  const drop=Math.min(INTRO_HIT_SECONDS,end*.1),build=Math.min(1.6,end*.15);
+  return {version:'immersive_v3',seed:seed>>>0,drop,buildFrom:Math.max(drop,end-build),sections:[{name:'count_in',time:0},{name:'hook',time:drop},{name:'build',time:end*.19},{name:'escalation',time:end*.50},{name:'climax',time:end*.78},{name:'resolution',time:end}],finishAt:end};
 }
 function renderImmersive({bus,sampleRate:sr,duck,duration,style,seed=0,finishAt,dramaTimes=[],gain=1}){
   const p=profiles[style.replace(/^immersive_/,'')];
@@ -117,4 +121,4 @@ function renderImmersive({bus,sampleRate:sr,duck,duration,style,seed=0,finishAt,
   }
   return a;
 }
-module.exports={profiles,arrangement,renderImmersive};
+module.exports={profiles,arrangement,renderImmersive,INTRO_HIT_SECONDS};

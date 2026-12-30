@@ -4,7 +4,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{exe
 const {storyOptions,compileStory,validateScript,toSrt,HOOKS}=require('../core/narrative/shorts-script');
 const {createScriptWriter}=require('../core/ai-director/shorts-script-writer');
 const {immersiveEvents}=require('../core/audio/immersive-events');
-const {IMMERSIVE_MASTER_FILTER}=require('../core/audio/immersive-master');
+const {encodeMastered}=require('../core/audio/immersive-master');
 const {PremiumAudio}=require('../core/audio/premium-mixer');
 const {MediaValidator}=require('../core/production/media-validator');
 const {voiceProvider,mixVoice}=require('../core/audio/shorts-voice');
@@ -58,7 +58,7 @@ test('real PR20 Plinko seed 1236: AAC loudness and true peak pass conservative i
   const r=genericCandidate(job,1236,'QUICK',{min:8,max:40});assert(r);const proof=simulate(r.config,r.frameCount);
   const wav=path.join(dir,'source.wav'),aac=path.join(dir,'master.m4a');
   new PremiumAudio(48000).generateWav(immersiveEvents(proof.events,proof.result,r.duration,0,'mega_plinko'),r.duration,wav,{music:'subtle',musicStyle:r.audioStyle,musicSeed:r.seed});
-  execFileSync('ffmpeg',['-nostdin','-v','error','-y','-i',wav,'-af',IMMERSIVE_MASTER_FILTER,'-c:a','aac','-b:a','160k',aac],{timeout:60000});
+  encodeMastered({style:'levelled',input:['-i',wav],output:aac,encode:af=>execFileSync('ffmpeg',['-nostdin','-v','error','-y','-i',wav,'-af',af,'-c:a','aac','-b:a','160k',aac],{timeout:60000})});
   const log=require('node:child_process').spawnSync('ffmpeg',['-hide_banner','-i',aac,'-af','ebur128=peak=true','-f','null','-'],{encoding:'utf8',timeout:60000});
   assert.equal(log.status,0);const m=MediaValidator.parseLoudness(log.stderr);console.log('Plinko regression',m);assert(m.loudnessLufs>=-19&&m.loudnessLufs<=-10&&m.truePeakDbtp<=-1);
 });

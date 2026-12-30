@@ -439,10 +439,12 @@ async function renderVideo(options = {}) {
       try {
         // Platform-ready loudness: gentle bus compression, then EBU R128 normalisation to ~-14 LUFS with a
         // -1.5 dBTP ceiling (Shorts/Reels play at about -14; the raw mix sits near -25 with clicky peaks).
-        const audioFilter = options.audioFilter !== undefined ? options.audioFilter : immersive ? require('../audio/immersive-master').IMMERSIVE_MASTER_FILTER : AUDIO_MASTER_FILTER;
-        execFileSync('ffmpeg',['-y','-i',tempVideoMp4,'-i',tempWavPath,'-c:v','copy',
+        const mux=audioFilter=>execFileSync('ffmpeg',['-y','-i',tempVideoMp4,'-i',tempWavPath,'-c:v','copy',
           ...(audioFilter?['-af',audioFilter]:[]),'-c:a','aac','-b:a','160k','-shortest','-movflags','+faststart',atomicFinalPath],
           {stdio:'pipe',timeout:300000});
+        if(options.audioFilter!==undefined)mux(options.audioFilter);
+        else if(immersive)audioDirection.master=require('../audio/immersive-master').encodeMastered({style:'levelled',input:['-i',tempWavPath],encode:mux,output:atomicFinalPath});
+        else mux(AUDIO_MASTER_FILTER);
         fs.renameSync(atomicFinalPath,finalMp4Path);
       } finally {
         if (fs.existsSync(atomicFinalPath)) { try { fs.unlinkSync(atomicFinalPath); } catch (e) {} }

@@ -48,7 +48,22 @@ Single-match candidates must actually reach the requested duration and pass the 
 
 The mixed batch immersive score builds seeded mode-specific bass, melodic motif, chord pads, percussion, rhythmic development, real-event accent dips and a short authoritative resolution. Stereo arrangement and harmonic transitions vary deterministically across seeds. Existing SFX remain synchronized with event time; generic immersive mixing maps actual emitted events to the premium modal-impact/chime mixer, with an audio-only resolution cue at an authoritative solo-game result if no finish event was emitted. Marble Lab retains its existing material-specific directives, density controls, master and editorial timeline. Existing classic/auto styles and SFX-only options retain their prior behavior. New immersive styles are original procedural music, using no downloaded/commercial track or API. No claim about subjective listening quality or real audience retention is made.
 
-The generic mixer adds linked stereo pre-master headroom for immersive tracks and retains the established FFmpeg AAC mastering. The final media contract requires measured -19..-10 LUFS and <= -1 dBTP; outputs outside the gate are held, not indexed. Human listening/creative release review remains required and is recorded NOT_LISTENED by default.
+The generic mixer adds linked stereo pre-master headroom for immersive tracks. The final media contract requires measured -19..-10 LUFS and <= -1 dBTP; outputs outside the gate are held, not indexed. Human listening/creative release review remains required and is recorded NOT_LISTENED by default.
+
+### Mastering and the true-peak guard
+
+`core/audio/immersive-master.js` has two masters and one guard. Every immersive encode goes through `encodeMastered()`: the per-round renders, the multi-round concat and the voice mix.
+
+| Master | Used for | Chain |
+|---|---|---|
+| `linear` | Marble Lab | one measured gain to -14 LUFS, then a limiter at 192 kHz (ceiling 0.71) |
+| `levelled` | the generic games | bus compressor, dynamic loudnorm (-14 LUFS), limiter at 48 kHz (ceiling 0.54), unchanged from before |
+
+- **Why Marble Lab changed.** Its mixes are dense, and the levelling chain flattened the score. On a Giant vs Swarm round the pre-master mix has a +3 LU build and a +5.5 LU finish over the gameplay; after levelling they were +1.4 and +2.3, and on a factory run +0.4 and +0.8. The linear master keeps them (+3.2 and +5.7 on the same round).
+- **Why the generic games did not.** Their mixes are sparse. With one gain, Suika's gameplay came out about 8 LU quieter than with levelling, so they keep the levelling chain and sound as before.
+- **The guard.** After each encode the decoded true peak is measured. Above -1.5 dBTP the limiter ceiling is lowered by the excess and the encode repeated, up to three times, then it fails closed. Same mix, same result.
+- **The Giant vs Swarm peak failure.** It reproduces on `main` at `e17a129` (`--seed 2727810907 --game marble_lab --profile QUICK`, slot 3). The captured pre-master mix of that round measures +0.9 dBTP through the old chain. Before encoding that chain held -3.9 dBTP; the AAC encoder added 4.8 dB. Through the linear master the same mix measures -2.2 dBTP, with 0.7 dB added by AAC.
+- **Measured failures are now named.** The validator says either "true peak could not be measured" (with the reason) or "true peak X dBTP is above -1 dBTP". The old message covered both.
 
 ## Recovery and operation
 
@@ -66,14 +81,19 @@ Run npm run test:mixed-batch (plans for 60/90 slots, deterministic per-game dura
 
 
 ### Musical shape: count-in, build and win stinger
-The immersive score (`core/audio/immersive-score.js`, arrangement `immersive_v2`) follows the round's shape on the video clock and adds no simulation events:
-- **Count-in and drop:** a quiet, accelerating snare roll leads to a drop at `min(0.45s, 10% of the finish time)`, with a crash, a sub kick and a tonic stab.
+The immersive score (`core/audio/immersive-score.js`, arrangement `immersive_v3`) follows the round's shape on the video clock and adds no simulation events:
+- **Count-in and drop:** a quiet, accelerating snare roll leads to a drop at `min(0.33s, 10% of the finish time)`, with a crash, a sub kick and a tonic stab. 0.33s is where the opening intro cue (`PremiumAudio.whooshHit`, fired at t=0) lands its hit, so both share one downbeat. In `immersive_v2` the drop came 0.12s after that hit and added nothing measurable in the 200 ms after it (0.0 dB on a Giant vs Swarm round); now it adds 1.7 dB there. The hit itself is still mostly the intro cue.
 - **Build:** over the last `min(1.6s, 15%)` before the real finish, a tightening roll and a rising sweep, then a 0.11s silence just before the finish hit.
 - **Win stinger:** a fast five-note C-major arpeggio from C6, plus a crash.
   - It is pitched to `PremiumAudio.finishHit`, whose swell is C-G-C-E-G, and sits above that swell so it is not masked.
   - It resolves within about 1s, because QUICK episodes keep only about 1s after the finish.
-- **Levels:** these accents play near effect level rather than at the 0.48 bed gain, because the bed sits about 15 dB under SFX and the master compressor would otherwise flatten them. Gain 0 still silences everything.
+- **Levels:** these accents play near effect level rather than at the 0.48 bed gain, because the bed sits about 15 dB under SFX. Gain 0 still silences everything.
 - **Evidence:** `test/mixed_batch.test.js` requires real dB jumps at the production gain. PR #23 records the measured before/after band energy in delivered videos. Listening status remains `NOT_LISTENED` until a person reviews it.
+
+### Opening and narration decisions
+
+- **No "Ready… GO" hold.** The balls move from the first frame. A one-second hold before release would add about 1s to every video and push the first real action later, so more seeds would fail the "something happens in the first 3 seconds" check. The opening keeps the HUD animation (done by 0.5s) and the count-in into the drop instead.
+- **Narration stays off by default** (`--voice none`). Piper narration is supported with `--voice piper` when a local Piper binary and a licensed voice model are installed. Result lines in 10–22s videos stay captions-only even then, because their windows are about 1s, under the 1.1s a spoken cue needs.
 
 ## Script writing and optional minimal commentary
 
@@ -85,7 +105,7 @@ Default is local deterministic script direction and music/SFX only. For explicit
 
 With GEMINI_API_KEY configured, the shared Gemini client chooses approved phrase indices, not free-form factual claims, timestamps or scores. At most six logical requests per invocation, subject to the existing persisted GEMINI_DAILY_REQUESTS budget (including retries); malformed/over-budget responses, missing key and outage fall back to the local script. Accepted choices are pinned in the manifest. No live AI request is required for normal production.
 
-For optional minimal commentary, install a compatible local Piper CLI and a licensed voice ONNX model with its .json configuration yourself; supply absolute MIXED_PIPER_BIN and MIXED_PIPER_MODEL environment paths, then append --voice piper. Piper weights and binaries are never downloaded automatically; their hashes are pinned in batch settings. The default --voice none remains available. Keep narration sparse: individual cues must fit their actual time windows without clipping words or speeding speech. Short/overlong windows remain captions and are explicitly documented: `mixVoice` skips any cue whose window is under 1.1s (`short_window`) or whose speech would not fit with 0.1s to spare (`does_not_fit`). QUICK result windows are usually about 1.0s, so "X wins!" is caption-only there even with Piper; a batch with no usable requested speech fails rather than silently advertising voice. The mix uses a separate speech stem, high/low-pass, sidechain ducking and conservative mastering; video is stream-copied. Human listening and real Piper/Kokoro quality review remain required; synthetic tones exercise only the integration, not natural voice quality.
+For optional minimal commentary, install a compatible local Piper CLI and a licensed voice ONNX model with its .json configuration yourself; supply absolute MIXED_PIPER_BIN and MIXED_PIPER_MODEL environment paths, then append --voice piper. Piper weights and binaries are never downloaded automatically; their hashes are pinned in batch settings. The default --voice none remains available. Keep narration sparse: individual cues must fit their actual time windows without clipping words or speeding speech. Short/overlong windows remain captions and are explicitly documented: `mixVoice` skips any cue whose window is under 1.1s (`short_window`) or whose speech would not fit with 0.1s to spare (`does_not_fit`). QUICK result windows are usually about 1.0s, so "X wins!" is caption-only there even with Piper; a batch with no usable requested speech fails rather than silently advertising voice. The mix uses a separate speech stem, high/low-pass and sidechain ducking, then the episode's own master (`linear` for Marble Lab, `levelled` otherwise) through the true-peak guard; video is stream-copied. Human listening and real Piper/Kokoro quality review remain required; synthetic tones exercise only the integration, not natural voice quality.
 
 The PR20 first native CI run exposed a Plinko true-peak failure. Real seed 1236 audio reproduced +1.9 dBTP with the old generic mastering chain after AAC. The immersive-only chain uses -14 LUFS / -3 dBTP normalization, linked post-resample limiter with AAC headroom, and event-density management preserving original timestamps. A fresh identical-seed audio-only test measured -13.8 LUFS and -3.5 dBTP. The actual full video CI must still pass; no legacy filter, physics rule, media threshold or locked file was changed. Failure messages now state the exact error in logs, and multi-round audio is mastered again before final AAC validation. All completed outputs require combined_av validation.
 
