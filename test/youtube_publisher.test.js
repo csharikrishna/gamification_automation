@@ -4,7 +4,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { YouTubePublisher } = require('../src/publishers/youtube_publisher.js');
+const { YouTubePublisher } = require('../core/publishing/youtube/youtube-publisher.js');
 const {sandbox,media,clearPublishingCredentials,forbidLiveTransport}=require('./helpers/isolated-fixtures');
 clearPublishingCredentials();
 

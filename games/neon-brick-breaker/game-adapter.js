@@ -4,15 +4,11 @@
 
 var _PRNG = typeof PRNG !== 'undefined'
   ? PRNG
-  : (typeof require !== 'undefined' ? (function() {
-      try { return require('../../core/simulation/prng').PRNG; } catch (e) { return require('../../src/prng').PRNG; }
-    })() : null);
+  : (typeof require !== 'undefined' ? require('../../core/simulation/prng').PRNG : null);
 
 var _GameAdapter = typeof GameAdapter !== 'undefined'
   ? GameAdapter
-  : (typeof require !== 'undefined' ? (function() {
-      try { return require('../../core/contracts/game-adapter').GameAdapter; } catch (e) { return require('../../src/game_adapter').GameAdapter; }
-    })() : class {});
+  : (typeof require !== 'undefined' ? require('../../core/contracts/game-adapter').GameAdapter : class {});
 
 // Deterministic launch math: native Math.sin/cos differ by an ulp between
 // V8 versions, which can change the contact order of a dense brick swarm.

@@ -3,7 +3,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { AIDirector } = require('../../src/ai_director');
+const { AIDirector } = require('../../core/ai-director/ai-director');
 const { renderVideo } = require('../../render');
 
 async function runDailyAutomation() {

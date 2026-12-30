@@ -1,8 +1,8 @@
 const assert = require('assert');
 const fs = require('fs');
-const { SimulationEngine } = require('../src/engine.js');
-const { MathEvaluator } = require('../src/math_evaluator.js');
-const { ConfigValidator } = require('../src/config_validator.js');
+const { SimulationEngine } = require('../games/multiplying-ball-race/engine/simulation.js');
+const { MathEvaluator } = require('../core/utilities/math-evaluator.js');
+const { ConfigValidator } = require('../core/contracts/scenario-schema.js');
 
 console.log('🧪 RUNNING COMPREHENSIVE SIMULATION VERIFICATION TEST SUITE (P0 / P1 / MATH / AUD)...\n');
 
