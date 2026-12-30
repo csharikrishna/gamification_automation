@@ -19,6 +19,7 @@ const {selectMusicStyle}=require('../core/audio/music-direction');
 const {compileStory,validateScript,toSrt}=require('../core/narrative/shorts-script');
 const {createScriptWriter}=require('../core/ai-director/shorts-script-writer');
 const {voiceProvider,mixVoice}=require('../core/audio/shorts-voice');
+const {styleFor}=require('../core/audio/immersive-master');
 const {MediaValidator}=require('../core/production/media-validator');
 const {mediaSpec}=require('./lib/mixed-episode');
 function parseArgs(args=[]){
@@ -252,11 +253,11 @@ async function runBatch(opts,deps={}){
         if(fs.existsSync(path.join(dir,'episode.json')))r=validateFinal(dir,j,source,provider.identity,readId);
         else{
           for(const f of ['episode.mp4','cover.jpg',j.videoId+'.mp4',j.videoId+'.jpg'])if(fs.existsSync(path.join(dir,f)))fs.renameSync(path.join(dir,f),path.join(dir,f+'.incomplete-'+randomUUID()));
-          const assembled=await (deps.assemble||assemble)(dir,artifacts,j.plan.totalFrames);
+          const assembled=await (deps.assemble||assemble)(dir,artifacts,j.plan.totalFrames,j.game);
           let validation=assembled.validation,voice={mode:'none',listeningStatus:'NOT_LISTENED'};
           if(provider.identity.mode==='piper'){
             const output=path.join(dir,'voiced.mp4'),input=path.join(dir,'episode.mp4');
-            voice=(deps.mixVoice||mixVoice)({input,output,dir:path.join(dir,'voice'),script:j.plan.script,duration:j.plan.totalFrames/FPS,provider});
+            voice=(deps.mixVoice||mixVoice)({input,output,dir:path.join(dir,'voice'),script:j.plan.script,duration:j.plan.totalFrames/FPS,provider,master:styleFor(j.game)});
             validation=await MediaValidator.validateVideoFile(output,mediaSpec(j.plan.totalFrames,false));assertMedia(validation,j.plan.totalFrames);
             // episode.mp4 may be a hard link to the original round. Unlink it
             // before rename; never modify the verified original bytes.

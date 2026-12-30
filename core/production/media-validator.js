@@ -242,13 +242,14 @@ class MediaValidator {
 
     // EBU R128 is unchanged. Avoid redundant audio processing for the combined
     // path; no-audio files need no audio-only FFmpeg invocation.
-    let loud=visual?.audioDiagnostics||this.parseLoudness('');
+    let loud=visual?.audioDiagnostics||this.parseLoudness(''),loudnessError=null;
     if(hasAudio&&!combined){
-      try{
-        const res=spawnSync('ffmpeg',['-nostdin','-xerror','-nostats','-i',filePath,'-map','0:a:0','-vn',
-          '-af','ebur128=peak=true:framelog=verbose','-f','null','-'],{encoding:'utf8',timeout:180000,maxBuffer:8*1024*1024});
-        if(res.status===0&&!res.error)loud=this.parseLoudness(res.stderr);
-      }catch{}
+      // Only the summary is parsed. A failed measurement is reported as
+      // such, not as a loud file.
+      const res=spawnSync('ffmpeg',['-nostdin','-xerror','-nostats','-i',filePath,'-map','0:a:0','-vn',
+        '-af','ebur128=peak=true','-f','null','-'],{encoding:'utf8',timeout:180000,maxBuffer:8*1024*1024});
+      if(res.status===0&&!res.error)loud=this.parseLoudness(res.stderr);
+      else loudnessError=res.error?.code||res.error?.message||'ffmpeg exit '+res.status;
     }
 
     return {
@@ -269,7 +270,8 @@ class MediaValidator {
       audioCodec,
       audioRate,
       audioChannels,
-      ...loud
+      ...loud,
+      ...(loudnessError?{loudnessError}:{})
     };
   }
 
@@ -367,8 +369,11 @@ class MediaValidator {
       throw new Error(`Media validation failed: Audio loudness could not be measured via EBU R128.`);
     }
 
-    if (expected.requireTruePeak && (!Number.isFinite(info.truePeakDbtp) || info.truePeakDbtp > -1)) {
-      throw new Error('Media validation failed: missing true peak or peak above -1 dBTP');
+    if (expected.requireTruePeak && !Number.isFinite(info.truePeakDbtp)) {
+      throw new Error('Media validation failed: true peak could not be measured' + (info.loudnessError ? ' (' + info.loudnessError + ')' : ''));
+    }
+    if (expected.requireTruePeak && info.truePeakDbtp > -1) {
+      throw new Error('Media validation failed: true peak ' + info.truePeakDbtp + ' dBTP is above -1 dBTP');
     }
     const {blackFrameScan,lowMotionScan}=info;
     if (blackFrameScan?.intervals.length) throw new Error('Unexpected black frames: '+JSON.stringify(blackFrameScan.intervals));

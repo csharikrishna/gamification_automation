@@ -510,9 +510,12 @@ async function runMarbleLabRender(options = {}) {
     if (!opts.noAudio) {
       console.log(`[6/6] Synthesizing synchronized audio & muxing MP4...`);
       audioDirection.mix = await synthesizeAudio(events, narrativePlan, timeline, frameDuration, tempWavPath, opts.music || 'subtle',musicStyle,opts.seed,opts.episode?.bridge);
-      execFileSync('ffmpeg', ['-y', '-i', tempVideoMp4, '-i', tempWavPath,
-        '-c:v', 'copy', '-af', musicStyle.startsWith('immersive_') ? require('../core/audio/immersive-master').IMMERSIVE_MASTER_FILTER : AUDIO_MASTER_FILTER, '-c:a', 'aac', '-b:a', '160k',
-        '-movflags', '+faststart', atomicFinalPath], { stdio: 'pipe' });
+      const mux = (af) => execFileSync('ffmpeg', ['-y', '-i', tempVideoMp4, '-i', tempWavPath,
+        '-c:v', 'copy', '-af', af, '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', atomicFinalPath], { stdio: 'pipe' });
+      if (musicStyle.startsWith('immersive_')) {
+        audioDirection.master = require('../core/audio/immersive-master').encodeMastered({
+          style: 'linear', input: ['-i', tempWavPath], encode: mux, output: atomicFinalPath });
+      } else mux(AUDIO_MASTER_FILTER);
     } else {
       fs.copyFileSync(tempVideoMp4, atomicFinalPath);
     }
