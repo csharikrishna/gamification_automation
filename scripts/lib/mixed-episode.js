@@ -20,10 +20,11 @@ function marbleStory(job,e,timeline,duration,finishTime,seed){
     trace:TimelineExporter.remapEventsToVideoTime(timeline,e.competitionTrace),
     result:e.result,duration,finishTime,seed});
 }
+const hookStyleFor=(job,seed)=>HOOKS[(job.index+seed)%HOOKS.length];
 function marbleOptions(job,seed,profile,out){
   return {mode:job.experience==='factory_run'?'multiplication_vs_speed':job.experience,
     experience:job.experience==='factory_run'?'factory_run':'arena',seed,profile,fps:FPS,
-    hookStyle:HOOKS[(job.index+seed)%HOOKS.length],musicStyle:STYLE,music:'subtle',out,
+    hookStyle:hookStyleFor(job,seed),musicStyle:STYLE,music:'subtle',out,
     // Shorts race to a stated target where the mode has one, not a hidden clock.
     finishRule:'target'};
 }
@@ -38,7 +39,7 @@ async function candidate(job,seed,profile,bounds,root){
     if(!c.passed||!within(duration,bounds))return null;
     return {kind:'marble',seed,profile,frameCount,duration,finishTime:plan.timeline.finishVideoTime,
       conceptHash:hashJSON(plan.conceptSpec),eventHash:hashJSON(plan.events),resultHash:hashJSON(plan.result),
-      traceHash:hashJSON(plan.competitionTrace),fullResult:plan.result,
+      traceHash:hashJSON(plan.competitionTrace),fullResult:plan.result,winCondition:plan.conceptSpec.rules?.winCondition??null,
       story:marbleStory(job,plan,plan.timeline,duration,plan.timeline.finishVideoTime,seed),
       audioStyle:selectMusicStyle(STYLE,job.experience,seed),heuristicScore:c.heuristicScore};
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
@@ -181,4 +182,4 @@ async function assemble(dir,rounds,frames){
   const validation=await MediaValidator.validateVideoFile(output,mediaSpec(frames,false));assertMedia(validation,frames);
   return {video:output,cover,coverHash:sha256(cover),validation:{...validation,filePath:path.basename(output)}};
 }
-module.exports={atomic,planEpisode,candidate,assertMedia,mediaSpec,assertRound,renderRound,assemble,marbleOptions,within};
+module.exports={atomic,planEpisode,candidate,assertMedia,mediaSpec,assertRound,renderRound,assemble,marbleOptions,hookStyleFor,within};

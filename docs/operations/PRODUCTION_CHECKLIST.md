@@ -1,0 +1,65 @@
+# Production system checklist
+
+Status of the 23-item plan (identity, Omnipost, analytics, unlimited generation,
+quality). Updated in every PR that changes an item.
+
+**Done** means implemented, tested and merged. **Pending** means not done yet.
+**Blocked** means it needs something only a person or an outside system can provide.
+
+## A. Finish what's open
+
+| # | Item | Status | Where |
+|---|---|---|---|
+| 1 | Merge #22, retarget and merge #23, merge #25 and #24 | Done (#22, #23, #25); #24 pending CI on the updated branch | GitHub |
+| 2 | Remove the extra worktrees and `H:\hyg-val.txt` | Pending | Worktrees removed after merges; `hyg-val.txt` needs the owner to delete it by hand |
+| 3 | Decide on `scripts/legacy/` and `configs/generated/` | Pending | |
+| 4 | Decide on production step enforcement | Done: the register enforces the step order for every path | [VIDEO_IDENTITY.md](VIDEO_IDENTITY.md#step-order) |
+
+## B. Permanent video identity
+
+| # | Item | Status | Where |
+|---|---|---|---|
+| 5 | Unique, sortable, readable video ID | Done | `core/production/video-identity.js` |
+| 6 | ID in the file name, MP4 metadata, kit, cover, captions and post text | Done | `core/production/video-stamp.js`, `withVideoIdentity()` |
+| 7 | Permanent register of every video | Done | `core/production/video-register.js`, `npm run video` |
+| 8 | One genre label set | Done | `core/production/genre-taxonomy.js` |
+| 9 | Content fingerprint | Done | `contentFingerprint()` |
+
+## C. Omnipost handoff
+
+| # | Item | Status | Where |
+|---|---|---|---|
+| 10 | Handoff format | Pending | |
+| 11 | Store each post against the video ID | Pending (the register's `posts` table exists) | |
+| 12 | Import post statistics by video ID | Pending (the register's `metrics` table exists) | |
+
+## D. Analytics
+
+| # | Item | Status | Where |
+|---|---|---|---|
+| 13 | Dashboard by genre label | Pending | |
+| 14 | Feed results back into generation | Pending | |
+
+## E. Unlimited generation
+
+| # | Item | Status | Where |
+|---|---|---|---|
+| 15 | Continuous mode with resume, disk guard and daily/genre caps | Pending | |
+| 16 | Cross-batch duplicate prevention | Done for seeds and content; hooks rotate on a cooldown | [VIDEO_IDENTITY.md](VIDEO_IDENTITY.md#duplicate-prevention) |
+| 17 | One shared engine for all production paths | Partly done: all three paths share the ID, register, genre labels, stamp and dedup | |
+| 18 | Automatic checks before anything is queued for posting | Pending | |
+
+## F. Video quality
+
+| # | Item | Status | Where |
+|---|---|---|---|
+| 19 | Giant vs Swarm audio peak failure | Pending | |
+| 20 | Music build and Giant vs Swarm opening drop | Pending | |
+| 21 | "Ready… GO" pause | Pending | |
+| 22 | Narration decision | Pending | |
+| 23 | Human audio review before release | Done in the register and the YouTube publisher; listening itself is a person's job | [VIDEO_IDENTITY.md](VIDEO_IDENTITY.md#human-audio-review) |
+
+## Needs a person or an outside system
+
+- Listening to the audio of each video (item 23). No video has been listened to yet.
+- Deleting `H:\hyg-val.txt` (item 2).

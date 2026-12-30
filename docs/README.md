@@ -16,6 +16,8 @@
 - [MIXED_DURATION_PRODUCTION.md](operations/MIXED_DURATION_PRODUCTION.md) — Five-game rotation, migration from the previous lineup, 60–90 vertical Shorts, covers, script direction, audio and recovery
 - [PRODUCTION.md](operations/PRODUCTION.md) — Full runbook: setup, Drive auth, Docker, troubleshooting
 - [FINAL_PRODUCTION_HANDOVER.md](operations/FINAL_PRODUCTION_HANDOVER.md) — Unattended factory handover
+- [VIDEO_IDENTITY.md](operations/VIDEO_IDENTITY.md) — Permanent video IDs, the video register, genre labels, duplicate prevention and human audio review
+- [PRODUCTION_CHECKLIST.md](operations/PRODUCTION_CHECKLIST.md) — Status of the 23-item production plan
 - [CREATIVE_PRODUCTION.md](operations/CREATIVE_PRODUCTION.md) — Persistent creative memory and operating controls
 - [PUBLISHING_AND_AUDIO.md](operations/PUBLISHING_AND_AUDIO.md) — Publishing pipeline and adaptive audio
 

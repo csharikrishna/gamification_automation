@@ -151,4 +151,19 @@ function buildMarblePostKit({id,evidence,direction,trend=null,metadataSource='pr
   kit.audio={...(evidence.audioDirection||{musicPolicy:evidence.musicPolicy||'unknown'}),integratedLufs:evidence.validation?.loudnessLufs??null,truePeakDbtp:evidence.validation?.truePeakDbtp??null};
   return kit;
 }
-module.exports = { buildPostKit, buildMarblePostKit, postKitText, loadBranding, stripTags };
+// Adds the permanent identity to a finished kit. kit.id becomes the video ID,
+// so the batch index, the register and Omnipost all use one key. The reference
+// line at the end of the post text is the fallback join after a platform
+// re-encodes the file and drops its container tags.
+function referenceLine(videoId){return 'Ref '+videoId;}
+function withVideoIdentity(kit,{videoId,genre,contentFingerprint,batch=null}){
+  if(!/^BP-/.test(videoId||''))throw new Error('Invalid video ID for post kit');
+  const ref=referenceLine(videoId);
+  const append=(text,limit)=>{const t=String(text||'');return t.includes(ref)?t:(t.slice(0,limit-ref.length-2)+'\n\n'+ref).trim();};
+  const out={...kit,id:videoId,videoId,genre,contentFingerprint,batch,
+    review:{audio:'PENDING_HUMAN_REVIEW',authority:'video-register'}};
+  out.youtube={...kit.youtube,description:append(kit.youtube.description,4900)};
+  out.instagram={...kit.instagram,caption:append(kit.instagram.caption,2100)};
+  return out;
+}
+module.exports = { buildPostKit, buildMarblePostKit, postKitText, loadBranding, stripTags, withVideoIdentity, referenceLine };

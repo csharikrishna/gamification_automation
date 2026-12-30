@@ -10,7 +10,12 @@ const {budgetedClient,dailyBudget}=require('../core/ai-director/creative-directo
 const {randomUUID,randomInt}=require('node:crypto');
 const {publishingDirection,directionSchema,STYLES,TAGS}=require('../core/publishing/publishing-direction');
 const {loadTrendSnapshot}=require('../core/publishing/trend-evidence');
-const {buildMarblePostKit,postKitText}=require('../core/publishing/post-kit');
+const {buildMarblePostKit,postKitText,withVideoIdentity}=require('../core/publishing/post-kit');
+const {VideoRegister}=require('../core/production/video-register');
+const {contentFingerprint}=require('../core/production/video-identity');
+const {genreFor}=require('../core/production/genre-taxonomy');
+const {stampVideo,readStamp}=require('../core/production/video-stamp');
+const {MediaValidator}=require('../core/production/media-validator');
 const {exportPublishingEntries}=require('../core/publishing/batch-index');
 const {loadPolicy}=require('../core/ai-director/content-policy');
 const {sourceIdentity,hashJSON}=require('../games/marble-lab/production/render-evidence');
@@ -125,7 +130,15 @@ function creativeCandidates(report,goal){
   return (report.candidates||[]).filter(c=>c.passed===true&&c.conceptSpec?.competitors?.length===2)
     .sort((a,b)=>(b.heuristicScore+bonus(b))-(a.heuristicScore+bonus(a))||a.seed-b.seed);
 }
-function reserveCandidate(memory,report,job,jobKey,direction){
+// What the register stores about one rendered Marble Lab video.
+function marbleContent(job,evidence){
+  const c=evidence.conceptSpec;
+  return {fingerprint:contentFingerprint({game:'marble_lab',mode:job.experience,rounds:[{seed:job.seed,setupHash:hashJSON(c),resultHash:hashJSON(evidence.result)}]}),
+    seeds:[job.seed],hook:c.openingHook?.headline??null,
+    genre:genreFor({game:'marble_lab',mode:job.experience,durationProfile:job.profile||'QUICK',durationSeconds:evidence.frameCount/evidence.fps,roundCount:1,
+      hookStyle:job.hook,musicStyle:evidence.audioDirection?.style||'auto',winCondition:c.rules?.winCondition??null,path:'marble_batch'})};
+}
+function reserveCandidate(memory,report,job,jobKey,direction,available=()=>true){
   const prior=memory.byJob(jobKey);
   if(prior){
     const match=creativeCandidates(report,job.goal).find(c=>c.seed===prior.payload.seed&&
@@ -135,6 +148,7 @@ function reserveCandidate(memory,report,job,jobKey,direction){
     return {seed:prior.payload.seed,id:prior.id};
   }
   for(const c of creativeCandidates(report,job.goal)){
+    if(!available(c.seed))continue;
     const concept=c.conceptSpec;
     const id=memory.add({family:'marble',source:direction,category:job.experience,title:concept.openingHook.headline,
       payload:concept,keys:marbleIdentity(concept),status:'claimed',jobKey});
@@ -150,6 +164,8 @@ async function runBatch(o,deps={}){
   const fd=fs.openSync(lock,'wx');fs.writeSync(fd,String(process.pid));
   const file=path.join(o.out,'batch.json');
   let browser=null,rendered=0,memory=null,trend=null;
+  const register=deps.register||new VideoRegister({dir:deps.dataDir});
+  const stamp=deps.stampVideo||stampVideo,readId=deps.readStamp||readStamp,validateVideo=deps.validateVideo||MediaValidator.validateVideoFile;
   try{
     const {runMarbleLabRender,parseArgs:renderArgs}=deps.renderer||require('./render-marble-lab');
     const browserApi=deps.browserApi||require('../core/production/render-manager');
@@ -177,15 +193,46 @@ async function runBatch(o,deps={}){
     }
     const verifiedCompleted=new Set();
     const publishIndex=()=>!o.planOnly&&exportPublishingEntries(o.out,'marble_batch',state.jobs.filter(j=>j.status==='completed'&&j.kit&&verifiedCompleted.has(j.index)).map(j=>({
-      order:j.index+1,id:j.kit.id,files:{video:j.directory+'/'+j.video,metadata:j.directory+'/post-kit.json',cover:j.cover?j.directory+'/'+j.cover:null},
+      order:j.index+1,id:j.kit.id,files:{video:j.directory+'/'+(j.delivery?.video||j.video),metadata:j.directory+'/post-kit.json',
+        cover:j.delivery?.cover?j.directory+'/'+j.delivery.cover:j.cover?j.directory+'/'+j.cover:null},
       drive:null,kit:j.kit})));
+    // Mint the permanent ID (saved before the content claim), stamp it into a
+    // new ID-named file and validate that file. The verified render is never edited.
+    const identify=async(job,evidence)=>{
+      if(!job.videoId){
+        job.videoId=register.mint({game:'marble_lab',mode:job.experience,path:'marble_batch',batchId:state.batchId,batchOrder:job.index+1,sourceCommit:source.commit});
+        save(file,state);
+      }
+      const content=marbleContent(job,evidence);
+      if(register.get(job.videoId)?.status==='minted')register.plan(job.videoId,content);
+      const folder=path.join(o.out,job.directory),video=job.videoId+'.mp4',delivered=path.join(folder,video);
+      const current=job.delivery?.directory===job.directory&&fs.existsSync(delivered)&&sha256(delivered)===job.delivery.sha256&&readId(delivered)===job.videoId;
+      if(!current){
+        stamp(path.join(folder,job.video),delivered,job.videoId);
+        const v=await validateVideo(delivered,{resolution:'1080x1920',fps:60,videoCodec:'h264',audioCodec:'aac',requireAudio:true,requireLoudness:true,
+          requireTruePeak:true,rejectBlackFrames:true,targetDuration:evidence.frameCount/evidence.fps,durationTolerance:.15,minFrames:evidence.frameCount});
+        if(v?.valid!==true||v.exactFrameCount!==evidence.frameCount||!Number.isFinite(v.truePeakDbtp)||v.truePeakDbtp>-1||readId(delivered)!==job.videoId)
+          throw new Error('Stamped video failed validation: '+job.videoId);
+        let cover=null;
+        if(job.cover){cover=job.videoId+'.jpg';fs.copyFileSync(path.join(folder,job.cover),path.join(folder,cover));}
+        job.delivery={directory:job.directory,video,cover,sha256:sha256(delivered),integratedLufs:v.loudnessLufs,truePeakDbtp:v.truePeakDbtp};
+        save(file,state);
+      }
+      return content;
+    };
     const writeKit=async(job,evidence)=>{
       job.cover=evidence.cover?.file??null;
+      // Jobs completed before video IDs existed keep their original kit and files.
+      const content=!job.kit||job.videoId?await identify(job,evidence):null;
       if(!job.kit){
         trend=await refreshTrend({dataDir:deps.dataDir});
-        job.kit=buildMarblePostKit({id:state.batchId+'-'+(job.index+1),evidence,direction:job.publishing||{},trend,
+        job.kit=buildMarblePostKit({id:job.videoId,evidence,direction:job.publishing||{},trend,
           metadataSource:state.direction==='gemini'?'gemini_directed':'procedural',policy:loadPolicy()});
+        job.kit=withVideoIdentity(job.kit,{videoId:job.videoId,genre:content.genre,contentFingerprint:content.fingerprint,
+          batch:{id:state.batchId,order:job.index+1,ref:state.batchId+'-'+(job.index+1)}});
       }
+      if(content)register.finalize(job.videoId,{dir:path.join(o.out,job.directory),files:{video:job.delivery.video,cover:job.delivery.cover,metadata:'post-kit.json'},fileSha256:job.delivery.sha256,
+        kit:job.kit,durationSeconds:evidence.frameCount/evidence.fps,integratedLufs:job.delivery.integratedLufs,truePeakDbtp:job.delivery.truePeakDbtp,stamped:true});
       save(path.join(o.out,job.directory,'post-kit.json'),job.kit);
       fs.writeFileSync(path.join(o.out,job.directory,'post-kit.txt'),postKitText(job.kit));
     };
@@ -233,7 +280,8 @@ async function runBatch(o,deps={}){
         fs.mkdirSync(out,{recursive:true});
         const report=await qualify({...base,out,seed:job.firstSeed,count:o.candidates},runMarbleLabRender);
         save(path.join(out,'qualification.json'),report);
-        const selected=reserveCandidate(memory,report,job,jobKey,state.direction);
+        // Seeds used by any registered video of this mode are never reserved again.
+        const selected=reserveCandidate(memory,report,job,jobKey,state.direction,seed=>register.seedAvailable('marble_lab',job.experience,seed));
         job.seed=selected?.seed??null;job.ideaId=selected?.id??null;
         job.status=selected?'qualified':'rejected';if(!selected)job.error='No novel qualified candidate';save(file,state);
       }
@@ -287,6 +335,7 @@ async function runBatch(o,deps={}){
         job.status='completed';delete job.error;save(file,state);completeMemory();verifiedCompleted.add(i);publishIndex();
       }catch(error){
         job.status='failed';job.error=String(error.message||error).slice(0,500);save(file,state);
+        if(job.videoId&&register.get(job.videoId)?.status==='planned')register.fail(job.videoId,job.error);
         await browserApi.closeRenderBrowser(browser);browser=null;rendered=0;
       }
     }
@@ -294,7 +343,7 @@ async function runBatch(o,deps={}){
     return state;
   }finally{
     try{if(browser)await (deps.browserApi||require('../core/production/render-manager')).closeRenderBrowser(browser);}
-    finally{try{memory?.close();}finally{fs.closeSync(fd);fs.unlinkSync(lock);}}
+    finally{try{memory?.close();if(!deps.register)register.close();}finally{fs.closeSync(fd);fs.unlinkSync(lock);}}
   }
 }
 async function main(){
@@ -305,4 +354,4 @@ async function main(){
   if(state.jobs.some(j=>j.status==='failed'||j.status==='rejected'))process.exitCode=2;
 }
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1;});
-module.exports={parseArgs,directions,applyDirection,planDirections,creativeCandidates,reserveCandidate,runBatch,verifyCompleted};
+module.exports={parseArgs,directions,applyDirection,planDirections,creativeCandidates,reserveCandidate,runBatch,verifyCompleted,marbleContent};

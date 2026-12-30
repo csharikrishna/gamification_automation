@@ -6,7 +6,12 @@ const {sourceIdentity}=require('../core/production/source-identity');
 const {exportPublishingEntries}=require('../core/publishing/batch-index');
 const {sha256}=require('./lib/marble-release-evidence');
 const {FPS,MAX_WINDOWS,BANDS,schedule,gameConfig,hashJSON}=require('./lib/mixed-duration-plan');
-const {atomic,planEpisode,assertMedia,assertRound,renderRound,assemble,within}=require('./lib/mixed-episode');
+const {atomic,planEpisode,candidate,assertMedia,assertRound,renderRound,assemble,within,hookStyleFor}=require('./lib/mixed-episode');
+const {VideoRegister}=require('../core/production/video-register');
+const {contentFingerprint}=require('../core/production/video-identity');
+const {genreFor}=require('../core/production/genre-taxonomy');
+const {stampVideo,readStamp}=require('../core/production/video-stamp');
+const {withVideoIdentity}=require('../core/publishing/post-kit');
 const {loadEnv}=require('../core/utilities/env');
 const {selectMusicStyle}=require('../core/audio/music-direction');
 const {compileStory,validateScript,toSrt}=require('../core/narrative/shorts-script');
@@ -24,6 +29,20 @@ function parseArgs(args=[]){
   }
   schedule({...opts,seed:opts.seed??0});if(!['local','ai'].includes(opts.script)||!['none','piper'].includes(opts.voice))throw Error('Invalid script or voice mode');return opts;
 }
+// What the register stores about one planned episode.
+function contentIdentity(j){
+  const {rounds}=j.plan,first=rounds[0];
+  return {
+    fingerprint:contentFingerprint({game:j.game,mode:j.experience,rounds:rounds.map(r=>({seed:r.seed,setupHash:r.kind==='generic'?hashJSON(r.config):r.conceptHash,resultHash:r.resultHash}))}),
+    seeds:rounds.map(r=>r.seed),
+    genre:genreFor({game:j.game,mode:j.experience,durationProfile:j.profile,durationSeconds:j.plan.totalFrames/FPS,roundCount:rounds.length,
+      hookStyle:j.game==='marble_lab'?hookStyleFor(j,first.seed):'none',musicStyle:[...new Set(rounds.map(r=>r.audioStyle))].join('+'),
+      winCondition:first.winCondition??null,path:'mixed_batch'}),
+    hook:j.plan.script?.hook??null};
+}
+// Names of the files that travel with a finished episode. Episodes made before
+// video IDs existed keep their original names.
+function deliveryFiles(r){return r.files||{video:'episode.mp4',cover:'cover.jpg',captions:'script.srt'};}
 function identity(j){return {game:j.game,label:j.label,gameStatus:j.gameStatus,experience:j.experience,index:j.index,profile:j.profile,firstSeed:j.firstSeed,candidates:j.candidates};}
 function validatePlan(job,plan){
   if(!plan||!Array.isArray(plan.rounds)||plan.rounds.length<1||plan.rounds.length>5||!Number.isInteger(plan.totalFrames)||!within(plan.totalFrames/FPS,BANDS[job.profile]))throw Error('Invalid episode plan');
@@ -85,7 +104,7 @@ function kitFor(job,source,id,validation,coverFrameSeconds){
     creativeIdentity:{sourceCommit:source.commit,game:job.game,experience:job.experience,seeds:job.plan.rounds.map(r=>r.seed),durationProfile:job.profile},
     result:{winner:job.plan.rounds.length===1?job.plan.rounds[0].fullResult.winner??null:null,rounds:job.plan.rounds.map(r=>r.fullResult)}};
 }
-function validateFinal(dir,j,source,voiceIdentity){
+function validateFinal(dir,j,source,voiceIdentity,readId=readStamp){
   validatePlan(j,j.plan);validateScript(j.plan.rounds,j.plan.script);
   const r=JSON.parse(fs.readFileSync(path.join(dir,'episode.json'),'utf8'));
   if(hashJSON(r.source)!==hashJSON(source)||r.planHash!==hashJSON(j.plan))throw Error('Episode plan/source mismatch');
@@ -93,8 +112,11 @@ function validateFinal(dir,j,source,voiceIdentity){
   if(r.coverEvidence!==hashJSON([r.planHash,r.coverHash,r.coverFrameSeconds])||!Number.isFinite(r.coverFrameSeconds)||r.coverFrameSeconds<0||r.coverFrameSeconds>=j.plan.rounds[0].finishTime)
     throw Error('Episode cover time mismatch');
   if(r.voice?.mode!==voiceIdentity.mode||(voiceIdentity.mode==='piper'&&(hashJSON(r.voice.engine)!==hashJSON(voiceIdentity)||!r.voice.spoken?.length)))throw Error('Episode voice evidence mismatch');
-  if(hashJSON(JSON.parse(fs.readFileSync(path.join(dir,'script.json'),'utf8')))!==hashJSON(j.plan.script)||r.scriptHash!==hashJSON(j.plan.script)||r.captionHash!==sha256(path.join(dir,'script.srt'))||fs.readFileSync(path.join(dir,'script.srt'),'utf8')!==toSrt(j.plan.script))throw Error('Episode script/caption checksum mismatch');
-  if(sha256(path.join(dir,'episode.mp4'))!==r.validation.sha256||sha256(path.join(dir,'cover.jpg'))!==r.coverHash)throw Error('Episode checksum mismatch');
+  const files=deliveryFiles(r);
+  if((r.videoId??null)!==(j.videoId??null)||(r.videoId&&Object.values(files).some(f=>!f.startsWith(r.videoId+'.'))))throw Error('Episode video ID mismatch');
+  if(hashJSON(JSON.parse(fs.readFileSync(path.join(dir,'script.json'),'utf8')))!==hashJSON(j.plan.script)||r.scriptHash!==hashJSON(j.plan.script)||r.captionHash!==sha256(path.join(dir,files.captions))||fs.readFileSync(path.join(dir,files.captions),'utf8')!==toSrt(j.plan.script))throw Error('Episode script/caption checksum mismatch');
+  if(sha256(path.join(dir,files.video))!==r.validation.sha256||sha256(path.join(dir,files.cover))!==r.coverHash)throw Error('Episode checksum mismatch');
+  if(r.videoId&&readId(path.join(dir,files.video))!==r.videoId)throw Error('Episode video ID stamp mismatch');
   return r;
 }
 async function runBatch(opts,deps={}){
@@ -103,6 +125,8 @@ async function runBatch(opts,deps={}){
   fs.writeFileSync(fd,String(process.pid));fs.closeSync(fd);
   const stateFile=path.join(opts.out,'mixed_batch.json');
   let browser=null,uses=0,stopping=false,writer=null;
+  const register=deps.register||new VideoRegister({dir:deps.dataDir});
+  const stamp=deps.stampVideo||stampVideo,readId=deps.readStamp||readStamp;
   const onStop=()=>{stopping=true;console.log('Stop requested; finishing the current round and saving progress.');};
   const api=deps.browserApi||require('../core/production/render-manager');
   const stateSave=()=>atomic(stateFile,state);
@@ -124,18 +148,25 @@ async function runBatch(opts,deps={}){
     const entries=[];
     const exportIndex=()=>!opts.planOnly&&exportPublishingEntries(opts.out,'mixed_batch',entries.sort((a,b)=>a.order-b.order));
     const append=(j,dir,r)=>{
-      const kit=kitFor(j,source,state.id+'-'+(j.index+1),r.validation,r.coverFrameSeconds);
-      kit.audio.voice=r.voice;kit.script.captionFile='script.srt';if(r.voice.mode==='piper')kit.youtube.containsSyntheticMedia=true;
+      const files=deliveryFiles(r),batchRef=state.id+'-'+(j.index+1);
+      let kit=kitFor(j,source,j.videoId||batchRef,r.validation,r.coverFrameSeconds);
+      kit.audio.voice=r.voice;kit.script.captionFile=files.captions;if(r.voice.mode==='piper')kit.youtube.containsSyntheticMedia=true;
+      if(j.videoId){
+        const c=contentIdentity(j);
+        kit=withVideoIdentity(kit,{videoId:j.videoId,genre:c.genre,contentFingerprint:c.fingerprint,batch:{id:state.id,order:j.index+1,ref:batchRef}});
+        register.finalize(j.videoId,{dir,files:{...files,metadata:'post-kit.json'},fileSha256:r.validation.sha256,kit,durationSeconds:j.plan.totalFrames/FPS,
+          integratedLufs:r.validation.loudnessLufs,truePeakDbtp:r.validation.truePeakDbtp,stamped:true});
+      }
       atomic(path.join(dir,'post-kit.json'),kit);
       fs.writeFileSync(path.join(dir,'post-kit.txt'),kit.youtube.title+'\n\n'+kit.youtube.description+'\n\n'+kit.instagram.caption+'\n');
       const rel=path.relative(opts.out,dir).split(path.sep).join('/');
-      entries.push({order:j.index+1,id:kit.id,files:{video:rel+'/episode.mp4',metadata:rel+'/post-kit.json',cover:rel+'/cover.jpg',captions:rel+'/script.srt',script:rel+'/script.json'},drive:null,kit});
+      entries.push({order:j.index+1,id:kit.id,files:{video:rel+'/'+files.video,metadata:rel+'/post-kit.json',cover:rel+'/'+files.cover,captions:rel+'/'+files.captions,script:rel+'/script.json'},drive:null,kit});
       exportIndex();
     };
     // Validate every completed output before re-export, even during a resume.
     for(const j of state.jobs)if(j.status==='completed'){
       const dir=path.join(opts.out,String(j.index+1).padStart(3,'0'));
-      const r=validateFinal(dir,j,source,provider.identity);if(!opts.planOnly)append(j,dir,r);
+      const r=validateFinal(dir,j,source,provider.identity,readId);if(!opts.planOnly)append(j,dir,r);
     }
     exportIndex();
     for(let slot=0;slot<state.jobs.length;slot++){
@@ -146,14 +177,35 @@ async function runBatch(opts,deps={}){
       if(!j.plan){
         if(j.status==='rejected')continue;
         console.log('Planning '+(j.index+1)+'/'+opts.count+': '+j.label+' '+j.profile);
-        const planned=await (deps.planEpisode||planEpisode)(j,dir);
+        // Seeds already used by any registered video of this game and mode are never planned again.
+        const find=deps.candidate||candidate;
+        const planned=await (deps.planEpisode||planEpisode)(j,dir,(job,seed,...rest)=>register.seedAvailable(job.game,job.experience,seed)?find(job,seed,...rest):null);
         j.search={tested:planned.tested,errors:planned.errors??[]};
         if(!planned.rounds.length){j.status='rejected';j.error=planned.rejected;console.warn('Rejected slot '+(j.index+1)+': '+j.error);stateSave();continue;}
-        j.plan=planned;validatePlan(j,j.plan);const recent=state.jobs.filter(x=>x!==j&&x.plan?.script).map(x=>x.plan.script.hook);
+        j.plan=planned;validatePlan(j,j.plan);
+        // Hook cooldown across batches (newest last), then within this batch.
+        const recent=[...register.recentHooks(60).reverse(),...state.jobs.filter(x=>x!==j&&x.plan?.script).map(x=>x.plan.script.hook)];
         j.plan.script=await writer.write(planned.rounds,recent);validateScript(j.plan.rounds,j.plan.script);j.status='qualified';delete j.error;stateSave();
       }
       validatePlan(j,j.plan);validateScript(j.plan.rounds,j.plan.script);
       if(opts.planOnly)continue;
+      // One ID per piece of content, minted once before its first render and kept on resume.
+      // The ID is saved before its content is claimed, so a crash in between resumes the same ID.
+      if(!j.videoId){
+        j.videoId=register.mint({game:j.game,mode:j.experience,path:'mixed_batch',batchId:state.id,batchOrder:j.index+1,sourceCommit:source.commit});
+        stateSave();console.log('Video '+(j.index+1)+' is '+j.videoId);
+      }
+      if(register.get(j.videoId)?.status==='minted'){
+        const c=contentIdentity(j);
+        try{register.plan(j.videoId,c);}
+        catch(e){
+          if(!['DUPLICATE_CONTENT','DUPLICATE_SEED'].includes(e.code))throw e;
+          register.abandon(j.videoId,e.message);delete j.videoId;
+          j.holds??=[];j.holds.push({seeds:c.seeds,reason:e.message});delete j.plan;
+          j.status=j.holds.length<3?'pending':'rejected';j.error=e.message;stateSave();
+          console.warn('Slot '+(j.index+1)+' '+j.status+': '+e.message);if(j.status==='pending')slot--;continue;
+        }
+      }
       try{
         const artifacts=[];
         for(let k=0;k<j.plan.rounds.length;k++){
@@ -187,9 +239,9 @@ async function runBatch(opts,deps={}){
         if(artifacts.length!==j.plan.rounds.length){j.status='qualified';stateSave();break;}
         // Recover complete final artifact if interrupted after evidence write.
         let r;
-        if(fs.existsSync(path.join(dir,'episode.json')))r=validateFinal(dir,j,source,provider.identity);
+        if(fs.existsSync(path.join(dir,'episode.json')))r=validateFinal(dir,j,source,provider.identity,readId);
         else{
-          for(const f of ['episode.mp4','cover.jpg'])if(fs.existsSync(path.join(dir,f)))fs.renameSync(path.join(dir,f),path.join(dir,f+'.incomplete-'+randomUUID()));
+          for(const f of ['episode.mp4','cover.jpg',j.videoId+'.mp4',j.videoId+'.jpg'])if(fs.existsSync(path.join(dir,f)))fs.renameSync(path.join(dir,f),path.join(dir,f+'.incomplete-'+randomUUID()));
           const assembled=await (deps.assemble||assemble)(dir,artifacts,j.plan.totalFrames);
           let validation=assembled.validation,voice={mode:'none',listeningStatus:'NOT_LISTENED'};
           if(provider.identity.mode==='piper'){
@@ -200,11 +252,20 @@ async function runBatch(opts,deps={}){
             // before rename; never modify the verified original bytes.
             fs.unlinkSync(input);fs.renameSync(output,input);validation.filePath='episode.mp4';
           }
+          // Stamp the ID into a new ID-named file, then validate that file. The
+          // unstamped episode.mp4 may be a hard link to a verified round: unlink, never edit.
+          const files={video:j.videoId+'.mp4',cover:j.videoId+'.jpg',captions:j.videoId+'.srt'};
+          const input=path.join(dir,'episode.mp4'),delivered=path.join(dir,files.video);
+          stamp(input,delivered,j.videoId);
+          validation=await (deps.validateVideo||MediaValidator.validateVideoFile)(delivered,mediaSpec(j.plan.totalFrames,false));assertMedia(validation,j.plan.totalFrames);
+          validation.filePath=files.video;
+          if(readId(delivered)!==j.videoId)throw Error('Video ID stamp did not read back');
+          fs.unlinkSync(input);fs.renameSync(path.join(dir,'cover.jpg'),path.join(dir,files.cover));
           atomic(path.join(dir,'script.json'),j.plan.script);
-          fs.writeFileSync(path.join(dir,'script.srt'),toSrt(j.plan.script));
-          r={source,planHash:hashJSON(j.plan),scriptHash:hashJSON(j.plan.script),captionHash:sha256(path.join(dir,'script.srt')),voice,validation,coverFrameSeconds:artifacts[0].coverFrameSeconds,coverHash:assembled.coverHash};
+          fs.writeFileSync(path.join(dir,files.captions),toSrt(j.plan.script));
+          r={source,videoId:j.videoId,files,planHash:hashJSON(j.plan),scriptHash:hashJSON(j.plan.script),captionHash:sha256(path.join(dir,files.captions)),voice,validation,coverFrameSeconds:artifacts[0].coverFrameSeconds,coverHash:assembled.coverHash};
           r.coverEvidence=hashJSON([r.planHash,r.coverHash,r.coverFrameSeconds]);
-          atomic(path.join(dir,'episode.json'),r);r=validateFinal(dir,j,source,provider.identity);
+          atomic(path.join(dir,'episode.json'),r);r=validateFinal(dir,j,source,provider.identity,readId);
         }
         j.status='completed';delete j.error;stateSave();append(j,dir,r);
       }catch(e){
@@ -215,10 +276,12 @@ async function runBatch(opts,deps={}){
         if(['Gameplay low-motion hold','Marble creative motion hold'].includes(j.error)){
           j.holds??=[];
           j.holds.push({seeds:j.plan.rounds.map(r=>r.seed),reason:j.error});
+          // This content will never be made: its ID is retired and its seeds released.
+          if(j.videoId){register.abandon(j.videoId,j.error);delete j.videoId;}
           delete j.plan;
           j.status=j.holds.length<3?'pending':'rejected';
           if(j.status==='pending')slot--;
-        }else j.status='failed';
+        }else{j.status='failed';if(j.videoId)register.fail(j.videoId,j.error);}
         console.warn('Slot '+(j.index+1)+' '+j.status+': '+j.error);
         stateSave();
       }
@@ -228,7 +291,7 @@ async function runBatch(opts,deps={}){
     return state;
   }finally{
     process.removeListener('SIGINT',onStop);process.removeListener('SIGTERM',onStop);
-    try{if(browser)await api.closeRenderBrowser(browser);}finally{try{writer?.close();}finally{fs.unlinkSync(lock);}}
+    try{if(browser)await api.closeRenderBrowser(browser);}finally{try{writer?.close();if(!deps.register)register.close();}finally{fs.unlinkSync(lock);}}
   }
 }
 if(require.main===module){loadEnv();const opts=parseArgs(process.argv.slice(2));runBatch(opts).then(state=>{

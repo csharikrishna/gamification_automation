@@ -55,7 +55,11 @@ test('local batch qualifies once, reuses browser, resumes by checksum and never 
   const spec=o=>({mode:o.mode,seed:o.seed,openingHook:{style:o.hook,headline:'TEST RACE'},rules:{courseLayout:o.experience,arenaRevision:4,
     winCondition:'most_laps',targetDurationSeconds:14},competitors:[{id:'left',initialCount:1,radius:14,mass:1,speedMultiplier:1,abilities:['multiply_on_hit']},
     {id:'right',initialCount:30,radius:8,mass:.8,speedMultiplier:1.6,abilities:['speed_boost']}]});
-  const deps={dataDir:path.join(root,'memory'),loadTrendSnapshot:async()=>null,sourceIdentity:()=>source,qualify:async(o)=>{qualified++;return{recommendedSeed:o.seed,
+  // Fixture files are not real MP4s: the stamp is a trailer line, read back the same way.
+  const fakeStamp={stampVideo:(input,output,id)=>{fs.writeFileSync(output,Buffer.concat([fs.readFileSync(input),Buffer.from('\nstamp:'+id)]));return output;},
+    readStamp:f=>{const m=/stamp:(BP-[A-Z0-9-]+)$/.exec(fs.readFileSync(f,'utf8'));return m?m[1]:null;},
+    validateVideo:async()=>({valid:true,exactFrameCount:600,truePeakDbtp:-2,loudnessLufs:-13.5})};
+  const deps={...fakeStamp,dataDir:path.join(root,'memory'),loadTrendSnapshot:async()=>null,sourceIdentity:()=>source,qualify:async(o)=>{qualified++;return{recommendedSeed:o.seed,
     candidates:[{seed:o.seed,passed:true,heuristicScore:80,winnerId:'left',conceptSpec:spec(o),metrics:{marginRatio:.1}}]};},
     browserApi:{createRenderBrowser:async()=>{launches++;return{connected:true};},closeRenderBrowser:async b=>{if(b)closes++;}},
     renderer:{parseArgs:args=>({mode:args[1],experience:args[3],hook:args[7]}),runMarbleLabRender:async o=>{
@@ -77,7 +81,13 @@ test('local batch qualifies once, reuses browser, resumes by checksum and never 
   assert.equal(launches,1);assert.equal(closes,1);assert.equal(renders,2);
   const index=JSON.parse(fs.readFileSync(path.join(root,'marble_batch_index.json'),'utf8'));
   assert.equal(index.videos,2);assert.ok(index.entries.every(e=>e.youtube.title&&e.instagram.caption&&e.attention.actualRetention===null));
-  assert.ok(index.entries.every(e=>e.files.cover.endsWith('/video_cover.jpg')));
+  // Each video carries its permanent ID in its files, its kit, its stamp and the register.
+  assert.ok(index.entries.every(e=>/^BP-\d{8}-\d{6}-ML-MVS-[0-9A-Z]{6}$/.test(e.id)||/^BP-\d{8}-\d{6}-ML-[A-Z]{3}-[0-9A-Z]{6}$/.test(e.id)));
+  assert.ok(index.entries.every(e=>e.files.cover.endsWith('/'+e.id+'.jpg')&&e.files.video.endsWith('/'+e.id+'.mp4')));
+  assert.ok(index.entries.every(e=>fakeStamp.readStamp(path.join(root,e.files.video))===e.id));
+  {const {VideoRegister}=require('../core/production/video-register');const reg=new VideoRegister({dir:path.join(root,'memory')});
+    for(const e of index.entries){const row=reg.get(e.id);assert.equal(row.status,'awaiting_review');assert.equal(row.genre.finishType,'target_laps');assert.equal(row.genre.path,'marble_batch');}
+    reg.close();}
   const coverPath=path.join(root,done.jobs[0].directory,done.jobs[0].cover);
   fs.writeFileSync(coverPath,'tampered');await assert.rejects(runBatch(o,deps),/cover mismatch/);
   assert.equal(JSON.parse(fs.readFileSync(path.join(root,'marble_batch_index.json'),'utf8')).videos,0);
