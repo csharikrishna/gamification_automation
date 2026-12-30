@@ -214,7 +214,7 @@ test('mixed viewer HUD explains live units and truthful final outcomes across th
       ['suika_game',null,1337,'points','same fruit'],
       ['mega_plinko',null,1236,'in gold','gold pockets'],
       ['multi_race',null,1337,'walls','strength left'],
-      ...[['giant_vs_swarm',2003,'damage points','strength left'],['gravity_vs_chaos',4021,'laps','one trip'],['multiplication_vs_speed',1027,'laps','one trip'],['comeback_machine',5024,'laps','one trip']].map(([mode,seed,unit,rule])=>['marble_lab',mode,seed,unit,rule])
+      ...[['giant_vs_swarm',2003,'damage','strength left'],['gravity_vs_chaos',4021,'laps','one trip'],['multiplication_vs_speed',1027,'laps','one trip'],['comeback_machine',5024,'laps','one trip']].map(([mode,seed,unit,rule])=>['marble_lab',mode,seed,unit,rule])
     ];
     for(const [game,experience,seed,unit,rule] of cases){
       const concept=experience?ConceptGenerator.generate({mode:experience,seed,arenaRevision:4,durationProfile:'QUICK'}):null;

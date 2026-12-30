@@ -72,8 +72,9 @@
   }
   function rulesText(state) {
     if (state.winCondition === 'last_standing') return 'MOST SURVIVORS WIN';
-    if (state.winCondition === 'barrier_damage') return 'MOST DAMAGE WINS';
-    if (state.winCondition === 'most_laps') return 'MOST LAPS WINS';
+    const target = Number.isFinite(state.targetScore) && state.targetScore > 0 ? shortScore(state.targetScore) : null;
+    if (state.winCondition === 'barrier_damage') return target ? 'FIRST TO ' + target + ' DAMAGE WINS' : 'MOST DAMAGE WINS';
+    if (state.winCondition === 'most_laps') return target ? 'FIRST TO ' + target + ' LAPS WINS' : 'MOST LAPS WINS';
     if (state.winCondition === 'first_to_finish') return 'FIRST TO ' + state.finishTarget + ' · OR MOST AT TIME LIMIT';
     return 'MOST POINTS WINS';
   }
@@ -336,6 +337,29 @@
     return null;
   }
 
+  // Whole numbers read faster than "414.2". Keep one decimal only when
+  // rounding would make two different scores look tied.
+  function readableScores(scores) {
+    const ok=scores.every(Number.isFinite);
+    const rounded=scores.map(s=>Number.isFinite(s)?Math.round(s):s);
+    const falseTie=ok&&scores.length===2&&rounded[0]===rounded[1]&&scores[0]!==scores[1];
+    return scores.map((s,i)=>falseTie?shortScore(Number(s.toFixed(1))):shortScore(rounded[i]));
+  }
+  // Each side's own track toward the target: the finish line is the right end.
+  function progressBar(ctx,x,y,width,height,color,fraction) {
+    const f=Number.isFinite(fraction)?Math.max(0,Math.min(1,fraction)):0;
+    ctx.fillStyle='rgba(255,255,255,.16)';ctx.fillRect(x,y,width,height);
+    ctx.fillStyle=color;ctx.fillRect(x,y,width*f,height);
+  }
+  function leadBar(ctx,x,y,width,height,teams,scores) {
+    const a=Math.max(0,Number.isFinite(scores[0])?scores[0]:0), b=Math.max(0,Number.isFinite(scores[1])?scores[1]:0);
+    const share=a+b>0?a/(a+b):.5;
+    const split=x+width*Math.min(.97,Math.max(.03,share));
+    ctx.fillStyle=teams[0].color;ctx.fillRect(x,y,split-x,height);
+    ctx.fillStyle=teams[1].color;ctx.fillRect(split,y,x+width-split,height);
+    ctx.fillStyle='#ffffff';ctx.fillRect(split-height*.4,y-height*.5,height*.8,height*2);
+  }
+
   // Mixed production uses readable units and a stable score, not a timer-
   // dependent replacement of the objective. The existing standalone HUD is
   // preserved for historical, explicit/manual render callers.
@@ -347,34 +371,60 @@
     if(!T)return false;
     const damage=state.winCondition==='barrier_damage', laps=state.winCondition==='most_laps';
     const course=!!state.arena?.course;
-    const unit=damage?'damage points':laps?(course?'runs':'laps'):state.winCondition==='last_standing'?'balls left':state.winCondition==='first_to_finish'?'finished':'points';
-    const goal=damage?'Most block damage wins':laps?(course?'Most completed runs wins':'Most trips to the finish wins'):
+    const unit=damage?'damage':laps?(course?'runs':'laps'):state.winCondition==='last_standing'?'balls left':state.winCondition==='first_to_finish'?'finished':'points';
+    const target=Number.isFinite(state.targetScore)&&state.targetScore>0?state.targetScore:null;
+    const goal=target?'First to '+shortScore(target)+' '+unit+' wins':damage?'Most block damage wins':laps?(course?'Most completed runs wins':'Most trips to the finish wins'):
       state.winCondition==='last_standing'?'Most surviving balls wins':state.winCondition==='first_to_finish'?'First to '+state.finishTarget+' finishes wins':'Most points wins';
     const detail=damage?'Block numbers = strength left':laps?(course?'One run = through all stages':'One lap = one trip to the finish'):
       state.winCondition==='last_standing'?'Keep your balls in the arena':state.winCondition==='first_to_finish'?'If time runs out, most finishes wins':'Watch the score as balls move';
-    const opening=!done&&videoTime<2.6;
+    // Target races show the finish line and both 0 / N counters from the first
+    // frame, so no score is ever earned while hidden. Other modes keep the
+    // starting-count opening.
+    const opening=!done&&!target&&videoTime<2.6;
+    const intro=!done&&target&&videoTime<2.6;
+    // Short staggered entrance (about half a second): rows fade and rise into
+    // place, progress tracks sweep open. Presentation only; physics is untouched.
+    const enter=start=>{
+      if(!target||done)return 1;
+      const t=Math.max(0,Math.min(1,(videoTime-start)/.42));
+      return 1-Math.pow(1-t,3);
+    };
     const round=opts.episode.count>1?'Round '+opts.episode.index+'/'+opts.episode.count+' · ':'';
     const winName=winner?angle.names[teams.indexOf(winner)]:null;
-    const winLabel=winName?(winName+(/balls$/i.test(winName)?' win!':' wins!')):'Draw!';
-    const label=done?round+winLabel:opening?round+angle.counts.join(' vs '):goal;
+    const winLabel=winName?(winName+(/s$/i.test(winName)&&!/(ss|chaos)$/i.test(winName)?' win!':' wins!')):'Draw!';
+    // A target race that hit the backup clock says so; the leader still wins.
+    const timeUp=done&&target&&state.result?.finishReason==='time_limit';
+    const label=done?round+(timeUp?'Time up! ':'')+winLabel:opening?round+angle.counts.join(' vs '):goal;
     const scale=uiScale;
-    function draw(s,x,y,width,size,min,color,weight=740){
+    function draw(s,x,y,width,size,min,color,weight=740,reveal=1){
+      if(reveal<=0)return;
       const layout=T.fit(ctx,s,{width,size:Math.round(size*scale),min:Math.max(12,Math.round(min*scale)),weight,maxLines:1});
-      T.paint(ctx,layout,x,y*scale,color);
+      const alpha=ctx.globalAlpha;ctx.globalAlpha=alpha*reveal;
+      try{T.paint(ctx,layout,x,(y+(1-reveal)*18)*scale,color);}finally{ctx.globalAlpha=alpha;}
     }
     ctx.save();
     try{
-      draw(label,center,57,v.width,57,34,primary,810);
+      draw(label,center,57,v.width,57,34,primary,810,enter(0));
       const cw=(v.width-22*scale)/2;
+      const scores=teams.map(t=>teamScore(state,t));
+      const shown=readableScores(scores);
       teams.forEach((team,i)=>{
         const x=v.x+i*(cw+22*scale), cx=x+cw/2;
-        draw(angle.names[i],cx,122,cw,opening?50:42,28,team.color);
-        if(!opening)draw(shortScore(teamScore(state,team))+' '+unit,cx,190,cw,damage?50:62,30,primary,820);
-        ctx.fillStyle=team.color;ctx.fillRect(x,(opening?156:230)*scale,cw,4*scale);
+        draw(angle.names[i],cx,122,cw,opening?50:42,28,team.color,740,enter(.08+i*.05));
+        // "1 ball left", "1 lap": singular unit for exactly one.
+        const one=shown[i]==='1'?({'balls left':'ball left',laps:'lap',runs:'run'})[unit]:null;
+        // Target races read as "312 / 500"; the goal line above names the unit.
+        if(!opening)draw(target?shown[i]+' / '+shortScore(target):shown[i]+' '+(one||unit),cx,190,cw,62,30,primary,820,enter(.16+i*.05));
+        if(!opening&&target){const sweep=enter(.24);if(sweep>0)progressBar(ctx,x,230*scale,cw*sweep,8*scale,team.color,scores[i]/target);}
+        if(opening)ctx.fillStyle=team.color,ctx.fillRect(x,156*scale,cw,4*scale);
       });
+      // After the hook, one shared bar shows who is ahead at a glance: each
+      // side's share of the combined score. Equal halves when nothing scored.
+      if(!opening&&!target&&teams.length===2)leadBar(ctx,v.x,230*scale,v.width,8*scale,teams,scores);
       // One explanatory line only; after the opening the score replaces
       // starting counts. No duplicate header/caption during the hook.
       if(opening)draw(goal,center,210,v.width,44,30,primary,700);
+      else if(intro)draw(angle.counts.join(' vs ')+' starting balls',center,280,v.width,38,29,muted,630,enter(.32));
       else if(!done&&videoTime<5.2)draw(detail,center,280,v.width,38,29,muted,630);
     }finally{ctx.restore();}
     return true;
