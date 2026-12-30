@@ -129,7 +129,7 @@ function storyOptions({ game, experience, events, result, duration, finishTime, 
   // a first-time viewer knows what to watch before the first reaction.
   const ruleText = angle.counts && typeof angle.rule === 'string' ? angle.rule.replace(/\.?$/, '.') : null;
   const ruleStart = slots[0].endMs + 500;
-  if (ruleText && words(ruleText) <= 12 && ruleStart + 2200 + 1200 <= finish)
+  if (ruleText && !angle.ruleInHook && words(ruleText) <= 12 && ruleStart + 2200 + 1200 <= finish)
     slots.push({ kind: 'rule', startMs: ruleStart, endMs: ruleStart + 2200, options: [ruleText] });
   // Events are on the output/video clock; only use events after their visible
   // timestamp and leave at least 800 ms of silence between commentary windows.

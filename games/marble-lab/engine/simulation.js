@@ -51,6 +51,13 @@
         throw new RangeError('maxEntities must be an integer between 2 and 2000');
       }
       this.winCondition = rules.winCondition || this.modeDef.winCondition || 'highest_count';
+      // Optional finish line for modes that otherwise stop only on the clock.
+      // Absent means the historical timer-only behaviour, bit for bit.
+      this.targetScore = rules.targetScore ?? null;
+      if (this.targetScore !== null && (!Number.isFinite(this.targetScore) || this.targetScore <= 0 ||
+          !['most_laps', 'barrier_damage'].includes(this.winCondition))) {
+        throw new RangeError('targetScore requires a positive number and a most_laps or barrier_damage mode');
+      }
       this.scoringVersion = rules.scoringVersion === 2 || (rules.arenaRevision === 4 && rules.scoringVersion == null) ? 2 : 1;
       if (rules.arenaRevision === 4 && this.scoringVersion !== 2) throw new Error('V4 requires scoringVersion 2');
       // Explicit legacy scoring retains historical tie behavior only for pre-V4 replays.
@@ -890,12 +897,22 @@
         }
       }
 
+      let finishReason = null;
+      if (this.targetScore !== null && t0 && t1 &&
+          (this._getTeamMetric(t0) >= this.targetScore || this._getTeamMetric(t1) >= this.targetScore)) {
+        shouldFinish = true;
+        finishReason = 'target';
+      }
       if (this.simTime >= this.durationSeconds) {
         shouldFinish = true;
+        finishReason = finishReason || 'time_limit';
       }
       if (this.winCondition === 'barrier_damage') {
         const barriers = this.obstacles.filter(o => o.kind === 'barrier');
-        if (barriers.length && barriers.every(o => o.broken)) shouldFinish = true;
+        if (barriers.length && barriers.every(o => o.broken)) {
+          shouldFinish = true;
+          finishReason = finishReason || 'all_broken';
+        }
       }
 
       if (shouldFinish && !this.isFinished) {
@@ -931,7 +948,9 @@
           isDraw: !winnerTeam,
           leadChanges: this.leadChanges,
           finishTime: Number(this.simTime.toFixed(3)),
-          isFinished: true
+          isFinished: true,
+          // Only target races carry these, so timer-only results stay unchanged.
+          ...(this.targetScore !== null ? { targetScore: this.targetScore, finishReason } : {})
         };
 
         this.emitEvent('finish', {
@@ -957,6 +976,7 @@
         gravity: { x: this.chaosGravityX, y: this.chaosGravityY },
         finishTarget: this.winCondition === 'first_to_finish' && this.teams.length >= 2
           ? this._getFinishTarget() : null,
+        targetScore: this.targetScore,
         arena: this.arenaRevision === 4 ? { ...this.arena, safeZone: { ...this.arena.safeZone },
           ...(this.arena.course ? { course: { ...this.arena.course, stages: this.arena.course.stages.map(s => ({ ...s })) } } : {}) } : this.arena,
         teams: this.teams.map(t => ({

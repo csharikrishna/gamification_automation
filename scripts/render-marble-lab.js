@@ -55,7 +55,8 @@ function parseArgs(argv = process.argv.slice(2)) {
     musicStyle: 'auto',
     capture:'jpeg',
     canvasBackend:'auto',
-    storyCamera:'priority'
+    storyCamera:'priority',
+    finishRule:'timer'
   };
 
   for (let i = 0; i < argv.length; i++) {
@@ -76,6 +77,7 @@ function parseArgs(argv = process.argv.slice(2)) {
     else if (a === '--music' && argv[i + 1]) opts.music = argv[++i];
     else if (a === '--music-style' && argv[i + 1]) opts.musicStyle = argv[++i];
     else if (a === '--hook-style' && argv[i + 1]) opts.hookStyle = argv[++i];
+    else if (a === '--finish-rule' && argv[i + 1]) opts.finishRule = argv[++i];
     else if (a === '--capture' && argv[i + 1]) opts.capture = argv[++i];
     else if (a === '--canvas-backend' && argv[i + 1]) opts.canvasBackend = argv[++i];
     else if (a === '--story-camera' && argv[i + 1]) opts.storyCamera = argv[++i];
@@ -106,13 +108,13 @@ function loadNarrativeDirector() {
   throw new Error('NarrativeDirector export not found in core/narrative/narrative-director.js');
 }
 
-function generateConcept(ConceptGenerator, { mode, seed, profile, arenaRevision, experience, hookStyle }) {
+function generateConcept(ConceptGenerator, { mode, seed, profile, arenaRevision, experience, hookStyle, finishRule }) {
   if (typeof ConceptGenerator.generate === 'function') {
-    return ConceptGenerator.generate({ mode, seed, durationProfile: profile, arenaRevision, experience, hookStyle });
+    return ConceptGenerator.generate({ mode, seed, durationProfile: profile, arenaRevision, experience, hookStyle, finishRule });
   }
   const gen = new ConceptGenerator();
   if (typeof gen.generate === 'function') {
-    return gen.generate({ mode, seed, durationProfile: profile, arenaRevision, experience, hookStyle });
+    return gen.generate({ mode, seed, durationProfile: profile, arenaRevision, experience, hookStyle, finishRule });
   }
   throw new Error('ConceptGenerator must provide generate({ mode, seed, durationProfile })');
 }
@@ -205,6 +207,7 @@ async function runMarbleLabRender(options = {}) {
   if(!['priority','legacy'].includes(opts.storyCamera))throw new Error('Unknown story camera treatment');
   if(!['jpeg','rgba'].includes(opts.capture)||!['auto','software'].includes(opts.canvasBackend))throw new Error('Unknown capture or Canvas backend');
   if (![2, 3, 4].includes(opts.arenaRevision)) throw new Error('Unknown arena revision');
+  if (!['timer','target'].includes(opts.finishRule || 'timer')) throw new Error('Unknown finish rule');
   if (![30, 60].includes(opts.fps)) throw new Error('fps must be 30 or 60');
   if (!Number.isInteger(opts.seed) || opts.seed < 0 || opts.seed > 0xffffffff) throw new Error('seed must be an unsigned 32-bit integer');
   if (!['QUICK', 'STANDARD', 'EXTENDED'].includes(opts.profile)) throw new Error('Unknown duration profile');
