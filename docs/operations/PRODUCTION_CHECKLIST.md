@@ -10,9 +10,9 @@ quality). Updated in every PR that changes an item.
 
 | # | Item | Status | Where |
 |---|---|---|---|
-| 1 | Merge #22, retarget and merge #23, merge #25 and #24 | Done (#22, #23, #25); #24 pending CI on the updated branch | GitHub |
-| 2 | Remove the extra worktrees and `H:\hyg-val.txt` | Pending | Worktrees removed after merges; `hyg-val.txt` needs the owner to delete it by hand |
-| 3 | Decide on `scripts/legacy/` and `configs/generated/` | Pending | |
+| 1 | Merge #22, retarget and merge #23, merge #25 and #24 | Done, in that order | GitHub |
+| 2 | Remove the extra worktrees and `H:\hyg-val.txt` | Worktrees and merged branches removed. `hyg-val.txt` is blocked: the owner deletes it by hand | |
+| 3 | Decide on `scripts/legacy/` and `configs/generated/` | Done: retired, because they made videos outside the register | `scripts/README.md` |
 | 4 | Decide on production step enforcement | Done: the register enforces the step order for every path | [VIDEO_IDENTITY.md](VIDEO_IDENTITY.md#step-order) |
 
 ## B. Permanent video identity

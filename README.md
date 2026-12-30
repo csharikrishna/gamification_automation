@@ -65,7 +65,6 @@ core/                   shared engine code (see core/README.md)
   simulation/  utilities/  PRNG, deterministic runtime, replay, env, math evaluator
   visual/                  CameraDirector, FXEngine, HUDRenderer
 scripts/                production-worker.js, render-marble-lab.js, game-lock.js (see scripts/README.md)
-  legacy/                  older daily/batch pipelines (npm run daily / batch / generate)
 configs/                scenario files for manual renders and tests (see configs/README.md)
 test/                   test suites and the 12-point render qualification (see test/README.md)
 docs/                   operations runbook, architecture, evolution reports, history
