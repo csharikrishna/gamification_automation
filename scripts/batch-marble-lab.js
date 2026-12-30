@@ -12,6 +12,7 @@ const {publishingDirection,directionSchema,STYLES,TAGS}=require('../core/publish
 const {loadTrendSnapshot}=require('../core/publishing/trend-evidence');
 const {buildMarblePostKit,postKitText,withVideoIdentity}=require('../core/publishing/post-kit');
 const {VideoRegister}=require('../core/production/video-register');
+const {acquireLock,releaseLock}=require('../core/production/process-lock');
 const {contentFingerprint}=require('../core/production/video-identity');
 const {genreFor}=require('../core/production/genre-taxonomy');
 const {stampVideo,readStamp}=require('../core/production/video-stamp');
@@ -161,7 +162,7 @@ async function runBatch(o,deps={}){
   if(source.dirty)throw new Error('Batch requires a clean source revision');
   fs.mkdirSync(o.out,{recursive:true});
   const lock=path.join(o.out,'.batch.lock');
-  const fd=fs.openSync(lock,'wx');fs.writeSync(fd,String(process.pid));
+  acquireLock(lock);
   const file=path.join(o.out,'batch.json');
   let browser=null,rendered=0,memory=null,trend=null;
   const register=deps.register||new VideoRegister({dir:deps.dataDir});
@@ -343,7 +344,7 @@ async function runBatch(o,deps={}){
     return state;
   }finally{
     try{if(browser)await (deps.browserApi||require('../core/production/render-manager')).closeRenderBrowser(browser);}
-    finally{try{memory?.close();if(!deps.register)register.close();}finally{fs.closeSync(fd);fs.unlinkSync(lock);}}
+    finally{try{memory?.close();if(!deps.register)register.close();}finally{releaseLock(lock);}}
   }
 }
 async function main(){

@@ -5,9 +5,11 @@ const {randomInt,randomUUID}=require('node:crypto');
 const {sourceIdentity}=require('../core/production/source-identity');
 const {exportPublishingEntries}=require('../core/publishing/batch-index');
 const {sha256}=require('./lib/marble-release-evidence');
-const {FPS,MAX_WINDOWS,BANDS,schedule,gameConfig,hashJSON}=require('./lib/mixed-duration-plan');
+const {FPS,MAX_WINDOWS,BANDS,schedule,gameConfig,hashJSON,formats}=require('./lib/mixed-duration-plan');
+const {performanceWeights,formatKey}=require('../core/analytics/genre-weights');
 const {atomic,planEpisode,candidate,assertMedia,assertRound,renderRound,assemble,within,hookStyleFor}=require('./lib/mixed-episode');
 const {VideoRegister}=require('../core/production/video-register');
+const {acquireLock,releaseLock}=require('../core/production/process-lock');
 const {contentFingerprint}=require('../core/production/video-identity');
 const {genreFor}=require('../core/production/genre-taxonomy');
 const {stampVideo,readStamp}=require('../core/production/video-stamp');
@@ -20,14 +22,14 @@ const {voiceProvider,mixVoice}=require('../core/audio/shorts-voice');
 const {MediaValidator}=require('../core/production/media-validator');
 const {mediaSpec}=require('./lib/mixed-episode');
 function parseArgs(args=[]){
-  const opts={count:75,candidates:12,seed:null,profile:'MIXED',game:null,out:path.resolve('output/mixed-batch'),planOnly:false,script:'local',voice:'none'};
+  const opts={count:75,candidates:12,seed:null,profile:'MIXED',game:null,out:path.resolve('output/mixed-batch'),planOnly:false,script:'local',voice:'none',weights:'none'};
   for(let i=0;i<args.length;i++){
     const a=args[i];if(a==='--plan-only'){opts.planOnly=true;continue;}
     const key=a.slice(2),v=args[++i];
-    if(!a.startsWith('--')||!['count','candidates','seed','profile','game','out','script','voice'].includes(key)||!v||v.startsWith('--'))throw Error('Unknown or incomplete mixed batch option '+a);
+    if(!a.startsWith('--')||!['count','candidates','seed','profile','game','out','script','voice','weights'].includes(key)||!v||v.startsWith('--'))throw Error('Unknown or incomplete mixed batch option '+a);
     opts[key]=['count','candidates','seed'].includes(key)?Number(v):key==='out'?path.resolve(v):key==='profile'?v.toUpperCase():v;
   }
-  schedule({...opts,seed:opts.seed??0});if(!['local','ai'].includes(opts.script)||!['none','piper'].includes(opts.voice))throw Error('Invalid script or voice mode');return opts;
+  schedule({...opts,seed:opts.seed??0,weights:null});if(!['local','ai'].includes(opts.script)||!['none','piper'].includes(opts.voice)||!['none','auto'].includes(opts.weights))throw Error('Invalid script, voice or weights mode');return opts;
 }
 // What the register stores about one planned episode.
 function contentIdentity(j){
@@ -121,8 +123,7 @@ function validateFinal(dir,j,source,voiceIdentity,readId=readStamp){
 }
 async function runBatch(opts,deps={}){
   const source=(deps.sourceIdentity||sourceIdentity)(path.resolve(__dirname,'..'));if(source.dirty)throw Error('Mixed batch requires a clean source revision');
-  fs.mkdirSync(opts.out,{recursive:true});const lock=path.join(opts.out,'.mixed-batch.lock'),fd=fs.openSync(lock,'wx');
-  fs.writeFileSync(fd,String(process.pid));fs.closeSync(fd);
+  fs.mkdirSync(opts.out,{recursive:true});const lock=path.join(opts.out,'.mixed-batch.lock');acquireLock(lock);
   const stateFile=path.join(opts.out,'mixed_batch.json');
   let browser=null,uses=0,stopping=false,writer=null;
   const register=deps.register||new VideoRegister({dir:deps.dataDir});
@@ -139,7 +140,16 @@ async function runBatch(opts,deps={}){
       state=JSON.parse(fs.readFileSync(stateFile,'utf8'));
       if(opts.seed===null)opts={...opts,seed:state.settings?.seed};
     }else if(opts.seed===null)opts={...opts,seed:randomInt(0,0x100000000-opts.count*opts.candidates*MAX_WINDOWS+1)};
-    const settings={count:opts.count,candidates:opts.candidates,seed:opts.seed,profile:opts.profile,game:opts.game,script:opts.script||'local',voice:provider.identity};
+    // Format weights are fixed when a batch starts (from real results with
+    // --weights auto, or a production limit from the continuous runner) and
+    // saved, so a resume replays the same schedule.
+    let weights=state?state.settings?.weights??null:deps.weights??null;
+    if(!state&&!weights&&opts.weights==='auto'){
+      const w=performanceWeights(register,[...new Set(formats(true).map(f=>formatKey(f.game,f.experience)))]);
+      if(w.status==='weighted')weights=w.weights;
+      console.log('Format weights: '+(weights?JSON.stringify(weights):'uniform (not enough measured videos)'));
+    }
+    const settings={count:opts.count,candidates:opts.candidates,seed:opts.seed,profile:opts.profile,game:opts.game,script:opts.script||'local',voice:provider.identity,...(weights?{weights}:{})};
     const expected=schedule(settings);
     if(state){
       if(state.version!==1||hashJSON(state.settings)!==hashJSON(settings)||hashJSON(state.source)!==hashJSON(source)||
@@ -291,7 +301,7 @@ async function runBatch(opts,deps={}){
     return state;
   }finally{
     process.removeListener('SIGINT',onStop);process.removeListener('SIGTERM',onStop);
-    try{if(browser)await api.closeRenderBrowser(browser);}finally{try{writer?.close();if(!deps.register)register.close();}finally{fs.unlinkSync(lock);}}
+    try{if(browser)await api.closeRenderBrowser(browser);}finally{try{writer?.close();if(!deps.register)register.close();}finally{releaseLock(lock);}}
   }
 }
 if(require.main===module){loadEnv();const opts=parseArgs(process.argv.slice(2));runBatch(opts).then(state=>{
