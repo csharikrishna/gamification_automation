@@ -114,6 +114,8 @@ All 8 modes are registered in [manifest.js](../../games/marble-lab/manifest.js) 
 | `impossible_gate` | `impossible_races` | No | `first_to_finish` | `narrowing` | `normal` |
 | `one_life_challenge` | `last_one_standing` | No | `last_standing` | `standard` | `normal` |
 
+The win condition that actually runs comes from `rules.winCondition`. For generated concepts that is the `series-catalog.js` value; `Simulation` falls back to the `mechanics.js` value above only for raw configs without concept rules. Catalog values: `most_laps` for `multiplication_vs_speed`, `gravity_vs_chaos` and `comeback_machine`; `barrier_damage` for `giant_vs_swarm`; `last_standing` for `split_vs_shield`, `last_marble_standing` and `one_life_challenge`; `first_to_finish` for `impossible_gate`.
+
 ### Scoring Rules (`_getTeamMetric` in `simulation.js`)
 - `most_laps`: `team.finishedCount`
 - `barrier_damage`: `Math.round(team.score * 10) / 10`
