@@ -29,9 +29,9 @@ quality). Updated in every PR that changes an item.
 
 | # | Item | Status | Where |
 |---|---|---|---|
-| 10 | Handoff format | Pending | |
-| 11 | Store each post against the video ID | Pending (the register's `posts` table exists) | |
-| 12 | Import post statistics by video ID | Pending (the register's `metrics` table exists) | |
+| 10 | Handoff format | Done: `burstpoint.omnipost.handoff/v1` outbox folders, plus an API send once credentials exist. Live send is **blocked** on Omnipost credentials | [OMNIPOST_HANDOFF.md](OMNIPOST_HANDOFF.md) |
+| 11 | Store each post against the video ID | Done: receipts and `sync` write the register's `posts` table; one idempotency key per video and platform | `npm run omnipost -- sync`, `receipts` |
+| 12 | Import post statistics by video ID | Done for files, YouTube Studio CSV and the Omnipost analytics API. No real statistics exist yet | `npm run omnipost -- stats` |
 
 ## D. Analytics
 
@@ -47,7 +47,7 @@ quality). Updated in every PR that changes an item.
 | 15 | Continuous mode with resume, disk guard and daily/genre caps | Pending | |
 | 16 | Cross-batch duplicate prevention | Done for seeds and content; hooks rotate on a cooldown | [VIDEO_IDENTITY.md](VIDEO_IDENTITY.md#duplicate-prevention) |
 | 17 | One shared engine for all production paths | Partly done: all three paths share the ID, register, genre labels, stamp and dedup | |
-| 18 | Automatic checks before anything is queued for posting | Pending | |
+| 18 | Automatic checks before anything is queued for posting | Done: file hash, MP4 stamp, cover, captions, text limits, template leftovers and loudness, on top of the review gate | `core/publishing/release-checks.js` |
 
 ## F. Video quality
 
@@ -63,3 +63,4 @@ quality). Updated in every PR that changes an item.
 
 - Listening to the audio of each video (item 23). No video has been listened to yet.
 - Deleting `H:\hyg-val.txt` (item 2).
+- Omnipost credentials (`OMNIPOST_API_URL`, `OMNIPOST_API_KEY`, `OMNIPOST_WORKSPACE_ID`) for a live send (item 10). The Omnipost connection in Claude also needs authorizing (`/mcp`) before its tools can be checked against the live API.
