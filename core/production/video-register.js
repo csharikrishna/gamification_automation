@@ -229,6 +229,8 @@ class VideoRegister{
       return id;
     });
   }
+  // Posts scheduled through Omnipost that have no platform post ID yet.
+  pendingPosts(){return this.db.prepare("SELECT * FROM posts WHERE platform_post_id IS NULL AND omnipost_job_id IS NOT NULL AND omnipost_job_id NOT LIKE 'approval:%' ORDER BY id").all();}
   posts(videoId){return this.db.prepare('SELECT * FROM posts WHERE video_id=? ORDER BY id').all(videoId);}
   videoForPost(platform,platformPostId){return this.db.prepare('SELECT video_id FROM posts WHERE platform=? AND platform_post_id=?').get(platform,String(platformPostId))?.video_id||null;}
   // A timestamped snapshot. Never overwrites an earlier one; the dashboard uses the latest per post.
