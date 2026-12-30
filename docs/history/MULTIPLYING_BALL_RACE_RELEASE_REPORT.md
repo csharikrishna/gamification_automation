@@ -201,7 +201,7 @@ Following independent architectural audit of commit `00a95e1`, the following cri
    - Verified that all 5 flagship videos achieve `DRY_RUN_PASSED` status with 0 items quarantined.
 7. **VideoVault Index Sanitization:**
    - Added `VideoVault.sanitizeSimOutcome()` to prevent recording millions of micro-physics collision events in the JSON catalog, reducing `storage/video_vault/vault_index.json` from 38,000 lines to ~1,500 lines while retaining full determinism and score verification metrics.
-   - Master tracking documented in [REMEDIATION_TRACKER.md](file:///c:/Users/cshar/Downloads/Gamification/docs/REMEDIATION_TRACKER.md).
+   - Master tracking documented in [REMEDIATION_TRACKER.md](REMEDIATION_TRACKER.md).
 8. **Approval Token Security & Anti-Fabrication Enforcement:**
    - In `orchestrator/pipeline.js`, eliminated the loophole where arbitrary non-empty strings qualified as human approval.
    - Implemented `validateApprovalAuthorization()` requiring constant-time validation (`crypto.timingSafeEqual`) against configured trusted tokens (`trustedApprovalToken`) or verified HMAC-SHA256 signatures (`crypto.createHmac`).

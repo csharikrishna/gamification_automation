@@ -80,26 +80,6 @@
     },
 
 
-    _spawnImpactSparks(x, y, color = '#00f0ff') {
-      if (this.particles.length > 250) return;
-      const count = 3 + this.rng.rangeInt(1, 3);
-      for (let i = 0; i < count; i++) {
-        const angle = this.rng.range(-Math.PI * 0.85, -Math.PI * 0.15);
-        const speed = this.rng.range(120, 320);
-        this.particles.push({
-          x,
-          y,
-          vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed,
-          radius: this.rng.range(1.6, 3.2),
-          color: this.rng.random() > 0.4 ? color : '#ffffff',
-          life: 0.25,
-          maxLife: 0.25
-        });
-      }
-    },
-
-
     _spawnPoofParticles(x, y, color) {
       for (let i = 0; i < 8; i++) {
         this.particles.push({

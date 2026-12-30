@@ -80,8 +80,6 @@ function pairOk(a, b, palettes, bgHue = null, minGap = palettes.minHueGap || 75)
   if (bgHue !== null && [ha, hb].some(h => h !== null && hueGap(h, bgHue) < 35)) return false;
   return true;
 }
-const hueFamilyOk = (a, b, avoidPairs) => a !== b && !avoidPairs.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
-
 // Background scheme: one of the named themes, or (most of the time) a generated tint of any hue.
 // Avoids the last two themes, hues within 40° of the last three, and three same-brightness in a row.
 function pickTheme({ themes, recent, rng }) {

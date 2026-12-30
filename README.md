@@ -72,7 +72,7 @@ docs/                   operations runbook, architecture, evolution reports, his
 index.html              studio page and headless render page (game scripts synced from manifests)
 render.js               render one scenario: node render.js --config configs/<file>.json
 orchestrator/           multi-game CLI and staged proof pipeline (see orchestrator/README.md)
-src/                    backward-compatibility re-export shims (see src/README.md)
+src/                    studio GameManager facade and the legacy ClipFactory (see src/README.md)
 external/               third-party upstream code used by prototype games
 assets/fonts/           bundled Inter font (OFL) so text renders identically everywhere
 output/                 generated only, git-ignored: production/, marble-lab/, review/, samples/
