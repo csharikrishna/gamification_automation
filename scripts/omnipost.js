@@ -124,7 +124,7 @@ function stats(reg,o,{client=null}={}){
   const capturedAt=o.flags['captured-at']||new Date().toISOString();
   const out={recorded:0,duplicates:0,unmatched:[],errors:[]};
   const put=(videoId,platform,platformPostId,values,source)=>{
-    try{if(reg.recordMetrics({videoId,platform,platformPostId,capturedAt:values.capturedAt||capturedAt,source,...values}))out.recorded++;else out.duplicates++;}
+    try{if(reg.recordMetrics({...values,videoId,platform,platformPostId,capturedAt:values.capturedAt||capturedAt,source}))out.recorded++;else out.duplicates++;}
     catch(e){out.errors.push(videoId+': '+e.message);}
   };
   if(o.flags['youtube-csv']){

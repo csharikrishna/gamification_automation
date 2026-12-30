@@ -127,4 +127,12 @@ test('receipts and statistics import join on the video ID or the platform post I
   assert.equal(y.recorded,1);
   const latest=reg.latestMetrics()[0];
   assert.equal(latest.views,2000);assert.equal(latest.source,'youtube_studio_csv');assert(Math.abs(latest.avg_percentage_viewed-75.5)<.01);
+  // A file without captured_at is stamped with --captured-at, or with the import time.
+  const plain=path.join(root,'plain.json');
+  fs.writeFileSync(plain,JSON.stringify([{video_id:id,platform:'youtube',views:2100}]));
+  assert.equal((await cli.stats(reg,cli.parse(['stats',plain,'--captured-at','2027-01-10T00:00:00Z']))).recorded,1);
+  const before=Date.now(),now=await cli.stats(reg,cli.parse(['stats',plain,'--source','manual']));
+  assert.deepEqual(now.errors,[]);assert.equal(now.recorded,1);
+  const stamped=reg.db.prepare("SELECT captured_at FROM metrics WHERE source='manual'").get();
+  assert(Date.parse(stamped.captured_at)>=before-1000,'stamped with the import time');
 });
