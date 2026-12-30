@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { GameManager } = require('./game_manager.js');
-const { PRNG } = require('./prng.js');
+const { PRNG } = require('../core/simulation/prng.js');
 
 class ClipFactory {
   constructor(options = {}) {

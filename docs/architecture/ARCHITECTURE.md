@@ -30,7 +30,7 @@ burstpoint/
 │
 ├── orchestrator/                 # Multi-game CLI & staged proof-of-work pipeline (see orchestrator/README.md)
 ├── scripts/                      # Active production-worker, Marble Lab CLI, game-lock & studio sync (see scripts/README.md)
-├── src/                          # Backward-compatibility re-export shims for legacy callers & studio
+├── src/                          # Studio GameManager facade (browser + Node) and the legacy ClipFactory
 ├── test/                         # Regression, Marble Lab V3/V4 & 12-gate qualification harnesses (see test/README.md)
 ├── config/                       # Channel settings (creative brief, policy, palettes, branding)
 ├── configs/                      # Scenario JSONs for manual renders & tests (see configs/README.md)
