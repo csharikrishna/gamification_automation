@@ -122,6 +122,21 @@ All 8 modes are registered in [manifest.js](../../games/marble-lab/manifest.js) 
 - `score_threshold` / `highest_count`: `team.score + team.activeCount`
 - **Ties**: Equal metrics resolve as a draw, except explicitly selected pre-V4 `scoringVersion: 1` historical tie rules. Tied live leader is null. V4 requires scoring version 2.
 
+### Stated target finishes (`finishRule: 'target'`)
+The `most_laps` and `barrier_damage` modes have no natural ending, so by default they stop when a clock the viewer never sees runs out. Opting in with `finishRule: 'target'` gives them a finish line the viewer is told about, such as "First to 35 laps wins" or "First to 650 damage wins":
+- `ConceptGenerator.generate({ ..., finishRule: 'target' })` sets `rules.targetScore`. `scripts/render-marble-lab.js` takes `--finish-rule target`; its default is `timer`. Mixed batches always use `target`.
+- The target comes from the `TARGET_FIT` table in `concept-generator.js`: a coefficient × duration, multiplied by the starting ball count where scoring speed tracks ball count, then rounded to a readable number.
+  - The coefficients were fitted once over 60 seeds per mode and profile, never from the seed being generated.
+  - No PRNG draw is made, so layouts and counts match the timer-only concept.
+- `Simulation._checkWinCondition` ends the round when a side reaches the target. The clock remains as a backstop. The result records `targetScore` and `finishReason` (`target`, `time_limit` or `all_broken`).
+- `candidate-selector.js` rejects a target concept whose `finishReason` is not `target` (`TARGET_NOT_REACHED`). Clock endings are never relabelled as target wins.
+- The HUD shows the goal and `x / N` per side, with a progress bar, from the first frame. The hook names the target, so no separate rule cue plays.
+- Coverage:
+  - Fitted: Copying vs Fast (`multiplication_vs_speed`), Gravity vs Chaos, Comeback Machine and the Factory Run layout, in all profiles.
+  - Giant vs Swarm in QUICK only. In longer profiles its finite blocks usually all break first (`all_broken`), which is already a real ending.
+  - `last_standing` and `first_to_finish` modes already end for real. The generator assigns them no target, and `Simulation` throws a `RangeError` if one is supplied.
+- Without `targetScore` the engine is bit-identical to before, so timer-only replays still verify.
+
 ---
 
 ## 6. Concept Generation & Seed Qualification
@@ -237,7 +252,7 @@ Verified commands from `package.json` and `test/`:
 - **`Creative preflight failed` (`--strict-quality`)**: Inspect `<baseName>_quality.json` or run `npm run qualify:marble-lab` to find a passing seed.
 
 ### Known Limitations
-- `npm run test:all` runs `npm run test:marble-lab-v3`, but does **not** automatically run `test/marble_lab_content_quality.test.js`, `test/marble_lab_physics.test.js`, `test/visual_camera.test.js`, `test/audio_director.test.js`, `test/integration_e2e.test.js`, or `test/performance_benchmark.test.js`; run them explicitly.
-- `npm run render:marble` in `package.json` targets the legacy `configs/marble_run_sample.json` prototype via `render.js`, not Marble Lab (`scripts/render-marble-lab.js`).
+- `npm run test:all` covers the Marble Lab files through `test:marble-lab` (content quality, physics, V3–V6, release, target finishes) and `test:subsystems` (camera, audio director, end-to-end, performance benchmark). The benchmark's p99 frame-budget check is timing-sensitive; run it on an idle machine, not alongside renders.
+- Use `npm run render:marble-lab` (`scripts/render-marble-lab.js`) for Marble Lab. The `render:*` scripts that call `render.js` drive the older config-based renderer.
 - `qualifyCandidates` is capped at `MAX_CANDIDATES = 100` per invocation and evaluates seeds sequentially.
 - `evaluateQuality` is a heuristic preflight check, not a guarantee of viewer retention or visual quality; always inspect rendered MP4s before publishing.
