@@ -1,7 +1,7 @@
 # OPERATION: CONTENT ENGINE EVOLUTION — SWARM MASTER PLAN
 
 ## Mission
-Transform the `the repository checkout` physics simulation engine into a unified, retention-oriented short-form content production platform ("The Marble Lab") while preserving all existing locked games (`games/multiplying-ball-race` v1.0.0) and uncommitted work.
+Transform the Burstpoint physics simulation engine into a unified, retention-oriented short-form content production platform ("The Marble Lab") while preserving all existing locked games (`games/multiplying-ball-race` v1.0.0) and uncommitted work.
 
 ## Execution Waves
 - **Wave 0 (Complete)**: Read-only reconnaissance across architecture, games, media/audio/publishing, and UI/configs/data.
