@@ -165,7 +165,7 @@ async function runBatch(o,deps={}){
   const file=path.join(o.out,'batch.json');
   let browser=null,rendered=0,memory=null,trend=null;
   const register=deps.register||new VideoRegister({dir:deps.dataDir});
-  const stamp=deps.stampVideo||stampVideo,readId=deps.readStamp||readStamp,validateVideo=deps.validateVideo||MediaValidator.validateVideoFile;
+  const stamp=deps.stampVideo||stampVideo,readId=deps.readStamp||readStamp,validateVideo=deps.validateVideo||((f,s)=>MediaValidator.validateVideoFile(f,s));
   try{
     const {runMarbleLabRender,parseArgs:renderArgs}=deps.renderer||require('./render-marble-lab');
     const browserApi=deps.browserApi||require('../core/production/render-manager');

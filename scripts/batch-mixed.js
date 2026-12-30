@@ -257,7 +257,7 @@ async function runBatch(opts,deps={}){
           const files={video:j.videoId+'.mp4',cover:j.videoId+'.jpg',captions:j.videoId+'.srt'};
           const input=path.join(dir,'episode.mp4'),delivered=path.join(dir,files.video);
           stamp(input,delivered,j.videoId);
-          validation=await (deps.validateVideo||MediaValidator.validateVideoFile)(delivered,mediaSpec(j.plan.totalFrames,false));assertMedia(validation,j.plan.totalFrames);
+          validation=await (deps.validateVideo||((f,s)=>MediaValidator.validateVideoFile(f,s)))(delivered,mediaSpec(j.plan.totalFrames,false));assertMedia(validation,j.plan.totalFrames);
           validation.filePath=files.video;
           if(readId(delivered)!==j.videoId)throw Error('Video ID stamp did not read back');
           fs.unlinkSync(input);fs.renameSync(path.join(dir,'cover.jpg'),path.join(dir,files.cover));
