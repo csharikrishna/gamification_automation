@@ -3,7 +3,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { PublishingScheduler } = require('../src/publishing_scheduler.js');
+const { PublishingScheduler } = require('../core/publishing/scheduler.js');
 const {sandbox,media,clearPublishingCredentials,forbidLiveTransport}=require('./helpers/isolated-fixtures');
 clearPublishingCredentials();
 

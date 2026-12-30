@@ -10,7 +10,7 @@ Shared subsystems used across games, the CLI worker (`scripts/production-worker.
 | `analytics/` | `analytics-engine.js`, `experiment-tracker.js`, `youtube-csv-importer.js` | Performance telemetry, A/B experiment tracking, YouTube Studio CSV import |
 | `audio/` | `audio-director.js`, `audio-mixer.js`, `premium-mixer.js`, `sound-profiles.js`, `web-audio-synthesizer.js` | Mass/material-responsive WAV synthesis, speed-ramp time mapping (`EditorialTimeline`), EBU R128 mastering prep, density limiting |
 | `content/` | `concept-generator.js`, `concept-schema.js`, `series-catalog.js` | Parametric `ConceptSpec` generation, A/B hook variants, series metadata for The Marble Lab |
-| `contracts/` | `game-adapter.js`, `scenario-schema.js`, `lifecycle-schema.js` | Canonical `GameAdapter` interface, `AUDIO_EVENT_TYPES`, `DURATION_PROFILES`, config & lifecycle validation |
+| `contracts/` | `game-adapter.js`, `scenario-schema.js`, `lifecycle-schema.js` | Canonical `GameAdapter` interface, `AUDIO_EVENT_TYPES`, `DURATION_PROFILES`, config validation and lifecycle state names |
 | `engine/` | `registry.js` | Central plugin registry (`GameRegistry`) discovering `games/*/manifest.js` |
 | `narrative/` | `narrative-director.js`, `beat-detector.js` | Derives 6-beat Short arcs, dead-zone detection, and verified-truth story plans strictly from `SimulationEvent[]` |
 | `production/` | `render-manager.js`, `editorial-engine.js`, `timeline-exporter.js`, `media-validator.js`, `video-vault.js` | Headless Chrome + FFmpeg MP4 encoding, speed-ramped `EditorialTimeline`, EBU R128 + bitstream decoding verification, perceptual-hash vault |

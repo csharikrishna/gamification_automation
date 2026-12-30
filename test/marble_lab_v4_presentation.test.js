@@ -6,7 +6,9 @@ const path = require('node:path');
 const { ConceptGenerator } = require('../core/content/concept-generator');
 const { MarbleLabAdapter } = require('../games/marble-lab/game-adapter');
 const { MarbleLabRenderer } = require('../games/marble-lab/rendering/renderer');
-const Mobile = require('../games/marble-lab/rendering/mobile-experience');
+const Mobile={layout:require('../core/visual/camera-director').CameraDirector.marbleLayout,
+  currentMoment:require('../core/visual/hud-renderer').HUDRenderer.marbleMoment,
+  drawHUD:require('../core/visual/hud-renderer').HUDRenderer.drawMobileMarbleHUD};
 const Art = require('../games/marble-lab/rendering/machine-renderer');
 const R = require('../games/marble-lab/engine/reactive-tiles');
 const { EditorialEngine } = require('../core/production/editorial-engine');

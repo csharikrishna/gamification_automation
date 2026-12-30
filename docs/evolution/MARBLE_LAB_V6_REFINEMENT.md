@@ -12,16 +12,16 @@ Base PR #4 at 90af6b3. No new physics, game modes, materials framework or publis
 | HUDRenderer | renderer, studio | Single production caption owner, neutral winner wording, honest target fallback, restrained score pop |
 | FXEngine | renderer and existing tests | Keep; suppress duplicate callouts only in V4 presentation, reuse adaptive trail stride |
 | MarbleLabMaterials, MachineRenderer | browser manifest, premium renderer | Keep; cull out-of-view ball artwork only; no physics culling |
-| mobile-experience.js | V4/V5 compatibility tests/imports | Keep small import delegate; remove production dependency and script tag |
+| mobile-experience.js | V4/V5 compatibility tests/imports | Removed in the repo-hygiene cleanup: only tests imported it, and they now call `CameraDirector`/`HUDRenderer` directly |
 | NarrativeDirector, EditorialEngine, TimelineExporter | render CLI and studio | Keep generic APIs; remove unreachable CLI crossfade and bottom-caption painter, since the CLI disables crossfade and the shared HUD owns text |
 | AudioDirector | canonical Marble Lab export | Keep; forward explicit music policy |
 | audio-mixer, premium-mixer | AudioDirector and generic render-manager | Keep: these are not dead merely because the Marble Lab CLI takes another path |
-| src/audio_generator.js | default-branch code search found history document only; old public import contract | Replace duplicate implementation with shared-mixer delegate; recover previous body from Git if needed |
+| src/audio_generator.js | default-branch code search found history document only; old public import contract | Removed in the repo-hygiene cleanup (no callers); use `core/audio/audio-mixer.js` |
 | WebAudioSynthesizer | studio | Keep; correct comeback preview cue (not victory) |
 | render-manager | render.js, worker, orchestrator, shared browser/server helpers | Keep; generic duration-based clips have a different contract from canonical editorial output |
 | MediaValidator, frame-transport | render CLI | Keep all validation safeguards |
 | AnalyticsEngine, YouTubeCSVImporter, ExperimentTracker | analytics scripts/studio | Keep; no invented audience data |
-| src/engine.js, renderer.js, game_adapter.js, ai_director.js, production_orchestrator.js, production_proof_pipeline.js, sound.js | historical import facades | Keep; these delegate to existing canonical implementations |
+| src/engine.js, renderer.js, game_adapter.js, ai_director.js, production_orchestrator.js, production_proof_pipeline.js, sound.js | historical import facades | Kept here at V6. Removed later in the repo-hygiene cleanup once no repo code, npm script, workflow or browser page used them; see `src/README.md` for canonical paths |
 | qualification and review scripts | package scripts | Keep; complete eight-slot manifest, per-sample evidence, named contact sheets and measured timings |
 
 This is a targeted source audit, not proof that every statement in the repository is reached at runtime. A literal reference can be dead, and a dynamic reference can be missed. The new read-only audit inventories tracked modules with inbound reference evidence; do not automatically remove flagged candidates. Archive only after inspecting dynamic registration, browser globals, external entry points, tests and locked games. Git preserves removed code without adding duplicate executable archive files.
@@ -95,7 +95,7 @@ Native checkout remains blocked by DNS (git ls-remote retested). Full aggregate 
 
 ## Native V6 Qualification & Certification Results
 
-Executed in `H:\Gamification` on branch `review/marble-lab-v6-refinement` (Node `v22.23.2`, npm `10.9.8`, FFmpeg `7.1`, GPU `h264_nvenc`):
+Executed in the repository checkout on branch `review/marble-lab-v6-refinement` (Node `v22.23.2`, npm `10.9.8`, FFmpeg `7.1`, GPU `h264_nvenc`):
 
 - **Fixes landed in `8e9984a`**:
   - `studio/studio.js`: wired `rec.rationale` from `ExperimentTracker.recommendNextExperiment()` and fixed `stepBtn` frame stepping (`mlSimTime`, `__mlOnFrame`, `__mlOnFinish`).

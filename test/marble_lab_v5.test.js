@@ -5,7 +5,9 @@ const {ConceptGenerator}=require('../core/content/concept-generator');
 const {MarbleLabAdapter}=require('../games/marble-lab/game-adapter');
 const {CameraDirector}=require('../core/visual/camera-director');
 const {HUDRenderer}=require('../core/visual/hud-renderer');
-const Mobile=require('../games/marble-lab/rendering/mobile-experience');
+const Mobile={layout:require('../core/visual/camera-director').CameraDirector.marbleLayout,
+  currentMoment:require('../core/visual/hud-renderer').HUDRenderer.marbleMoment,
+  drawHUD:require('../core/visual/hud-renderer').HUDRenderer.drawMobileMarbleHUD};
 const {NarrativeDirector}=require('../core/narrative/narrative-director');
 const {EditorialEngine}=require('../core/production/editorial-engine');
 const {TimelineExporter}=require('../core/production/timeline-exporter');
@@ -293,9 +295,6 @@ test('V6 course pacing tracks the main pack without changing outcome',()=>{
   assert.equal(a.getResult().winningScore,57);
   assert.equal(a.getResult().losingScore,55);
   assert.ok(final/frames<0.60,'Final chamber must not dominate the full journey');
-});
-test('V6 legacy audio export delegates to the shared mixer',()=>{
-  assert.equal(require('../src/audio_generator').AudioSynthesizer,require('../core/audio/audio-mixer').AudioSynthesizer);
 });
 test('V6 audit distinguishes static references, test-only imports and uncertain candidates',()=>{
   const {analyze}=require('../scripts/audit-components');

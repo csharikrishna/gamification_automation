@@ -5,12 +5,8 @@
 
 (function(root, factory) {
   if (typeof module === 'object' && module.exports) {
-    const prngModule = (function() {
-      try { return require('../../core/simulation/prng'); } catch (e) { return require('../../src/prng'); }
-    })();
-    const adapterModule = (function() {
-      try { return require('../../core/contracts/game-adapter'); } catch (e) { return require('../../src/game_adapter'); }
-    })();
+    const prngModule = require('../../core/simulation/prng');
+    const adapterModule = require('../../core/contracts/game-adapter');
     module.exports = factory(prngModule.PRNG, adapterModule.GameAdapter, require('./rendering/game-art'));
   } else {
     const PRNG = root.PRNG;

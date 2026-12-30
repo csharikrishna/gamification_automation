@@ -11,9 +11,9 @@ const { execFileSync, spawnSync } = require('child_process');
 const { renderVideo, createRenderBrowser, prepareRenderPage } = require('../core/production/render-manager');
 const { sourceIdentity } = require('../core/production/source-identity');
 const { writeQualificationReport } = require('../core/production/qualification-report');
-const { SimulationEngine } = require('../src/engine.js');
-const { ConfigValidator } = require('../src/config_validator.js');
-const { MathEvaluator } = require('../src/math_evaluator.js');
+const { SimulationEngine } = require('../games/multiplying-ball-race/engine/simulation.js');
+const { ConfigValidator } = require('../core/contracts/scenario-schema.js');
+const { MathEvaluator } = require('../core/utilities/math-evaluator.js');
 
 console.log('='.repeat(70));
 console.log('🏆 BURSTPOINT RELEASE QUALIFICATION HARNESS (AUDITED & HARDENED)');
