@@ -77,9 +77,9 @@ fs.mkdirSync(OUT, { recursive: true });
 const history = new IdeaHistory();
 // One factory process per history/queue/state directory. Avoid duplicate plans and lost updates.
 const workerLock=path.join(history.dir,'production-worker.lock');
-const workerLockFd=fs.openSync(workerLock,'wx');
-fs.writeSync(workerLockFd,String(process.pid));fs.closeSync(workerLockFd);
-process.once('exit',()=>{try{if(fs.readFileSync(workerLock,'utf8')===String(process.pid))fs.unlinkSync(workerLock);}catch{}});
+// A lock left by a killed worker is reclaimed; a running worker's lock is respected.
+require('../core/production/process-lock').acquireLock(workerLock);
+process.once('exit',()=>{try{require('../core/production/process-lock').releaseLock(workerLock);}catch{}});
 const STATE_FILE = path.join(history.dir, 'state.json');
 // The permanent video register lives with the rest of the factory's durable data.
 const register = new VideoRegister({ dir: history.dir });

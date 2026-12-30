@@ -4,6 +4,7 @@ const {createHash}=require('node:crypto');
 const {GameRegistry}=require('../../core/engine/registry');
 const {selectMusicStyle}=require('../../core/audio/music-direction');
 const {HOOKS,select,storyOptions}=require('../../core/narrative/shorts-script');
+const {weightedSequence,formatKey}=require('../../core/analytics/genre-weights');
 const hashJSON=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const FPS=60;
 const BANDS=Object.freeze({QUICK:{min:10,max:22,deadline:18},STANDARD:{min:22,max:40,deadline:30},EXTENDED:{min:42,max:60,deadline:55}});
@@ -30,15 +31,24 @@ function formats(manual=false){
   }
   return out;
 }
-function schedule({count,seed,candidates,profile='MIXED',game=null}){
+// weights (optional): format key → weight, from performance and production
+// limits, snapshotted in the batch settings. Without weights the rotation is
+// the fixed round-robin.
+function schedule({count,seed,candidates,profile='MIXED',game=null,weights=null}){
   if(!Number.isInteger(count)||count<1||count>90||!Number.isInteger(candidates)||candidates<1||candidates>20||
     !Number.isInteger(seed)||seed<0||seed+count*candidates*MAX_WINDOWS-1>0xffffffff||
     !(profile==='MIXED'||Object.hasOwn(BANDS,profile)))throw Error('Invalid mixed batch bounds');
   const choices=game?formats(true).filter(f=>f.game===game||f.experience===game):formats();
   if(!choices.length)throw Error('Unknown mixed batch game or experience');
   const offset=seed%choices.length;
+  let pick=i=>(offset+i)%choices.length;
+  if(weights){
+    const w=choices.map(c=>{const v=weights[formatKey(c.game,c.experience)];return v===undefined?1:v;});
+    if(!w.every(v=>Number.isFinite(v)&&v>=0)||!w.some(v=>v>0))throw Error('Invalid mixed batch weights');
+    const order=weightedSequence(w,count,offset);pick=i=>order[i];
+  }
   return Array.from({length:count},(_,i)=>{
-    const row=choices[(offset+i)%choices.length];
+    const row=choices[pick(i)];
     return {...row,index:i,profile:profile==='MIXED'?MIX[i%MIX.length]:profile,
       firstSeed:seed+i*candidates*MAX_WINDOWS,candidates,status:'pending'};
   });

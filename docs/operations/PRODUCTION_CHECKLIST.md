@@ -37,16 +37,16 @@ quality). Updated in every PR that changes an item.
 
 | # | Item | Status | Where |
 |---|---|---|---|
-| 13 | Dashboard by genre label | Pending | |
-| 14 | Feed results back into generation | Pending | |
+| 13 | Dashboard by genre label | Done: HTML, CSV and JSON by every genre dimension, with sample counts and verdicts. It shows "no data" until real statistics are imported | `npm run analytics:genres`, [CONTINUOUS_PRODUCTION.md](CONTINUOUS_PRODUCTION.md#genre-analytics) |
+| 14 | Feed results back into generation | Done: `--weights auto` turns measured results into bounded format weights (0.5×–2×, uniform until 3 measured videos per format), saved with the batch so a resume replays it | `core/analytics/genre-weights.js` |
 
 ## E. Unlimited generation
 
 | # | Item | Status | Where |
 |---|---|---|---|
-| 15 | Continuous mode with resume, disk guard and daily/genre caps | Pending | |
+| 15 | Continuous mode with resume, disk guard and daily/genre caps | Done: chunked batches, resume of an unfinished chunk, daily and per-game caps, free-disk guard, temp cleanup, stale-lock recovery | `npm run produce:continuous`, [CONTINUOUS_PRODUCTION.md](CONTINUOUS_PRODUCTION.md) |
 | 16 | Cross-batch duplicate prevention | Done for seeds and content; hooks rotate on a cooldown | [VIDEO_IDENTITY.md](VIDEO_IDENTITY.md#duplicate-prevention) |
-| 17 | One shared engine for all production paths | Partly done: all three paths share the ID, register, genre labels, stamp and dedup | |
+| 17 | One shared engine for all production paths | Done for the lifecycle: all three paths share the ID, register, genre labels, stamp, dedup, locks, review gate and release checks. Each keeps its own planner on purpose, because they plan different content | [CONTINUOUS_PRODUCTION.md](CONTINUOUS_PRODUCTION.md#one-engine-three-entry-points) |
 | 18 | Automatic checks before anything is queued for posting | Done: file hash, MP4 stamp, cover, captions, text limits, template leftovers and loudness, on top of the review gate | `core/publishing/release-checks.js` |
 
 ## F. Video quality
