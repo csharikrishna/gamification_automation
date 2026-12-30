@@ -15,7 +15,8 @@ const {selectMusicStyle}=require('../audio/music-direction');
 
 // Measured on rendered races: ≈ -14 LUFS integrated, true peak ≤ -1.4 dBTP after AAC. The limiter runs at
 // 192 kHz so inter-sample peaks from click transients are caught before encoding.
-const AUDIO_MASTER_FILTER = 'acompressor=threshold=0.125:ratio=3:attack=4:release=120:makeup=1,loudnorm=I=-12:TP=-2:LRA=11,volume=1.6dB,aresample=192000,alimiter=limit=0.7:attack=5:release=50:level=false,aresample=48000';
+// The ceiling is a parameter so the true-peak guard can lower it if AAC overshoots.
+const CLASSIC_MASTER = {name:'classic_race',limit:0.7,chain:limit=>'acompressor=threshold=0.125:ratio=3:attack=4:release=120:makeup=1,loudnorm=I=-12:TP=-2:LRA=11,volume=1.6dB,aresample=192000,alimiter=limit='+limit+':attack=5:release=50:level=false,aresample=48000'};
 
 // CHROME_BIN wins when set (containers, servers); then the usual install locations.
 const CHROME_PATHS = [
@@ -444,7 +445,7 @@ async function renderVideo(options = {}) {
           {stdio:'pipe',timeout:300000});
         if(options.audioFilter!==undefined)mux(options.audioFilter);
         else if(immersive)audioDirection.master=require('../audio/immersive-master').encodeMastered({style:'levelled',input:['-i',tempWavPath],encode:mux,output:atomicFinalPath});
-        else mux(AUDIO_MASTER_FILTER);
+        else audioDirection.master=require('../audio/immersive-master').encodeMastered({style:CLASSIC_MASTER,input:null,encode:mux,output:atomicFinalPath});
         fs.renameSync(atomicFinalPath,finalMp4Path);
       } finally {
         if (fs.existsSync(atomicFinalPath)) { try { fs.unlinkSync(atomicFinalPath); } catch (e) {} }

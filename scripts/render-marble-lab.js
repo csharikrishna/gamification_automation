@@ -31,10 +31,12 @@ const REPLAY_TICK_EPSILON = 1e-8;
 const { buildRenderEvidence, sourceIdentity } = require('../games/marble-lab/production/render-evidence');
 
 const {selectMusicStyle}=require('../core/audio/music-direction');
-const AUDIO_MASTER_FILTER =
+// Classic and per-mode music styles. The limiter ceiling is a parameter so the
+// true-peak guard can lower it (both stages together) if AAC overshoots.
+const CLASSIC_MASTER = { name: 'classic_marble', limit: 0.58, chain: (limit) =>
   'acompressor=threshold=0.125:ratio=3:attack=4:release=120:makeup=1,' +
   'loudnorm=I=-13.5:TP=-2.5:LRA=11,aresample=192000,' +
-  'alimiter=limit=0.58:attack=5:release=50:level=false,aresample=48000,alimiter=limit=0.60:attack=5:release=50:level=false';
+  `alimiter=limit=${limit}:attack=5:release=50:level=false,aresample=48000,alimiter=limit=${Number((limit * 60 / 58).toFixed(4))}:attack=5:release=50:level=false` };
 
 function parseArgs(argv = process.argv.slice(2)) {
   const opts = {
@@ -515,7 +517,10 @@ async function runMarbleLabRender(options = {}) {
       if (musicStyle.startsWith('immersive_')) {
         audioDirection.master = require('../core/audio/immersive-master').encodeMastered({
           style: 'linear', input: ['-i', tempWavPath], encode: mux, output: atomicFinalPath });
-      } else mux(AUDIO_MASTER_FILTER);
+      } else {
+        audioDirection.master = require('../core/audio/immersive-master').encodeMastered({
+          style: CLASSIC_MASTER, input: null, encode: mux, output: atomicFinalPath });
+      }
     } else {
       fs.copyFileSync(tempVideoMp4, atomicFinalPath);
     }

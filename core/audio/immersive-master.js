@@ -1,6 +1,6 @@
 'use strict';
 // Final masters for the immersive score, and the true-peak guard every
-// immersive encode goes through.
+// rendered encode goes through (immersive and classic music alike).
 //
 // linear (Marble Lab): one measured gain to -14 LUFS, then a true-peak limiter
 //   running at 192 kHz. Marble mixes are dense, and the levelling chain below
@@ -23,7 +23,7 @@ const MAX_ATTEMPTS=3;
 // A real mix is never this far from the target; outside it the input is broken.
 const MAX_GAIN_DB=24;
 const STYLES=Object.freeze({
-  linear:{limit:.71,chain:(limit,lufs)=>{
+  linear:{limit:.71,measure:true,chain:(limit,lufs)=>{
     const gain=TARGET_LUFS-lufs;
     if(Math.abs(gain)>MAX_GAIN_DB)throw Error('Immersive master gain out of range: '+gain.toFixed(1)+' dB');
     return 'volume='+gain.toFixed(2)+'dB,aresample=192000,alimiter=limit='+limit+':attack=1:release=60:level=false:latency=true,aresample=48000';
@@ -55,16 +55,20 @@ function truePeak(file){
 }
 
 // Masters and encodes through `encode(chain)`, which must apply the filter
-// chain it is given to the pre-master audio and write `output`. Returns the
-// evidence: style, limiter ceiling used, attempts and the decoded true peak.
+// chain it is given to the pre-master audio and write `output`. `style` is a
+// name from STYLES or a {name,limit,chain(limit)} master defined by its owner
+// (the classic chains). Returns the evidence: style, limiter ceiling used,
+// attempts and the decoded true peak.
 function encodeMastered({style,input,complex=null,label=null,encode,output}){
-  const s=STYLES[style];if(!s)throw Error('Unknown immersive master style '+style);
-  const lufs=style==='linear'?measureLoudness(input,{complex,label}):null;
+  const s=typeof style==='string'?STYLES[style]:style;
+  if(!s||typeof s.chain!=='function'||!Number.isFinite(s.limit))throw Error('Unknown immersive master style '+(s?.name||style));
+  const name=typeof style==='string'?style:s.name;
+  const lufs=s.measure?measureLoudness(input,{complex,label}):null;
   let limit=s.limit;
   for(let attempt=1;attempt<=MAX_ATTEMPTS;attempt++){
     encode(s.chain(limit,lufs));
     const tp=truePeak(output);
-    if(tp<=CEILING_DBTP)return {style,inputLufs:lufs,limit,attempts:attempt,truePeakDbtp:tp};
+    if(tp<=CEILING_DBTP)return {style:name,inputLufs:lufs,limit,attempts:attempt,truePeakDbtp:tp};
     limit=Number((limit*10**(-(tp-CEILING_DBTP+.2)/20)).toFixed(4));
   }
   throw Error('Immersive master could not hold true peak at '+CEILING_DBTP+' dBTP');
