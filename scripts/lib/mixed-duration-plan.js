@@ -17,7 +17,7 @@ const TEMPLATES=Object.freeze({
   multi_race:'underdog_slow_composed',mob_multiplier_rush:'mob_rush_vs_showdown',
   mega_plinko:'plinko_sample',brick_breaker:'brick_sample',suika_game:'suika_melon_sprint'
 });
-const RACES=['underdog_slow_composed','underdog_x3_vs_plus2','scenario_standard_photofinish','scenario_standard_underdog_comeback'];
+const RACES=['underdog_slow_composed','underdog_x3_vs_plus2','race_1v10_x3_vs_add6','race_2v2_zigzag','race_1v1_factorial_vs_x2','race_4v20_x2_vs_add12'];
 const MAX_WINDOWS=9;
 function formats(manual=false){
   const out=[];

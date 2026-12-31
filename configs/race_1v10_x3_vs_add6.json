@@ -1,0 +1,48 @@
+{
+  "id": "race_1v10_x3_vs_add6",
+  "gameType": "multi_race",
+  "title": "1 BALL VS 10 — ×3 VS +6",
+  "subtitle": "MULTIPLY (×3) VS ADD (+6) · RACE TO THE FINISH",
+  "durationSeconds": 20,
+  "fps": 60,
+  "maxSimulatedBalls": 200,
+  "resolution": { "width": 1080, "height": 1920 },
+  "lanes": {
+    "left": {
+      "name": "MULTIPLY",
+      "ruleLabel": "×3 MULTIPLY",
+      "subtitle": "starts with 1 ball",
+      "color": "#cb72ff",
+      "glowColor": "rgba(203,114,255,0.40)",
+      "accentColor": "#f59aff",
+      "startBalls": 1,
+      "hpTiers": [6, 18, 45, 100, 145, 110],
+      "stages": [
+        { "type": "multiply", "value": 3, "label": "×3" },
+        { "type": "multiply", "value": 3, "label": "×3" },
+        { "type": "multiply", "value": 3, "label": "×3" },
+        { "type": "multiply", "value": 3, "label": "×3" },
+        { "type": "multiply", "value": 3, "label": "×3" },
+        { "type": "multiply", "value": 3, "label": "×3" }
+      ]
+    },
+    "right": {
+      "name": "ADD",
+      "ruleLabel": "+6 ADD",
+      "subtitle": "starts with 10 balls",
+      "color": "#79ef43",
+      "glowColor": "rgba(121,239,67,0.40)",
+      "accentColor": "#b2ff8a",
+      "startBalls": 10,
+      "hpTiers": [26, 56, 96, 148, 215, 240],
+      "stages": [
+        { "type": "add", "value": 6, "label": "+6" },
+        { "type": "add", "value": 6, "label": "+6" },
+        { "type": "add", "value": 8, "label": "+8" },
+        { "type": "add", "value": 10, "label": "+10" },
+        { "type": "add", "value": 12, "label": "+12" },
+        { "type": "add", "value": 14, "label": "+14" }
+      ]
+    }
+  }
+}
