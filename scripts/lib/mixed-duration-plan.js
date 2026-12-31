@@ -72,7 +72,13 @@ function gameConfig(job,seed,profile){
   }
   // Vary actually supported start conditions per seed across the batch.
   if(job.game==='mega_plinko')cfg.ballCount=180+(seed%5)*15;
-  if(job.game==='brick_breaker')cfg.ballCount=180+(seed%5)*20;
+  if(job.game==='brick_breaker'){
+    // BrickBreaker triggers timeout at durationSeconds - 2.5s; give it enough
+    // real time to clear all 42 bricks cleanly inside the target band.
+    if(profile==='QUICK'){cfg.durationSeconds=23;cfg.ballCount=220+(seed%5)*15;}
+    else if(profile==='STANDARD'){cfg.durationSeconds=40;cfg.ballCount=110+(seed%4)*15;}
+    else cfg.ballCount=180+(seed%5)*20;
+  }
   return cfg;
 }
 function simulate(config,frames,stopOnFinish=false){
