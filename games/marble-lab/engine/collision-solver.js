@@ -378,7 +378,7 @@
           const offset = attacker.radius * 1.15;
           const child = sim._spawnBallFromTeam(teamA, attacker.x + offset, attacker.y - 8, DetMath.max(10, attacker.radius * 0.85), 1.0);
           if (child) {
-            attacker.multiplyCooldown = 1.4;
+            attacker.multiplyCooldown = (sim.arenaRevision === 4 && sim.mode === 'split_vs_shield') ? 0.7 : 1.4;
             child.vx = -attacker.vx * 0.85;
             child.vy = attacker.vy;
             child.spin = -attacker.spin * 0.8;

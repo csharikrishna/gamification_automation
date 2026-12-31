@@ -223,6 +223,12 @@
         // Larger actual collision radii for the tiny swarm; retain the
         // population disadvantage and avoid a purely cosmetic radius change.
         if (modeId === 'giant_vs_swarm') right.radius = Math.max(9, right.radius);
+        // Keep Splitter as the underdog in Split vs Shield without an
+        // unwinnable starting deficit against regenerating armor.
+        if (modeId === 'split_vs_shield') {
+          left.initialCount = Math.min(10, left.initialCount + 3);
+          right.initialCount = Math.min(10, right.initialCount);
+        }
       }
       const baseMinCount = Math.min(left.initialCount, right.initialCount);
       const finishTarget = arenaRevision === 4 && modeSpec.winCondition === 'first_to_finish'
