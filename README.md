@@ -85,7 +85,7 @@ data/                   factory memory, git-ignored: history.jsonl, idea-queue.j
 | Game | Folder | Status |
 |---|---|---|
 | Multiplying Ball Race | `games/multiplying-ball-race/` | 🔒 **Locked v1.0.0**, runs the factory |
-| The Marble Lab | `games/marble-lab/` | **Active (Story-First V4 / PR #11 qualified)**, 8-mode deterministic Shorts engine ([README](games/marble-lab/README.md), [Story-First docs](docs/evolution/MARBLE_LAB_STORY_FIRST.md), [V4 docs](docs/evolution/MARBLE_LAB_V4_REACTIVE_MACHINES.md)) |
+| The Marble Lab | `games/marble-lab/` | **Active (Story-First V4 / PR #11 qualified)**, 8-mode / 9-experience deterministic Shorts engine (`factory_run` runs on `multiplication_vs_speed`; [README](games/marble-lab/README.md), [Story-First docs](docs/evolution/MARBLE_LAB_STORY_FIRST.md), [V4 docs](docs/evolution/MARBLE_LAB_V4_REACTIVE_MACHINES.md)) |
 | Mob Multiplier Rush | `games/mob-multiplier-rush/` | Active (manual renders) |
 | Fruit Merge | `games/suika-game/` | Adapted, in mixed batches |
 | Plinko | `games/mega-plinko/` | Prototype, in mixed batches |
@@ -124,6 +124,7 @@ npm run package:marble-lab-review -- output/review/v4 <evidence1.json> ... <evid
 | `npm run test:all` | Everything: lock check, all suites, render qualification |
 | `npm run lock:status` / `lock:verify` | Which games are locked / prove locked games are unchanged |
 | `npm run check:repo` | Verify repository boundaries, game sync, locked-game integrity and component inventory |
+| `npm run batch:100` | *(Legacy)* Unregistered `ClipFactory` runner (`src/clip_factory.js`, no video IDs); prefer `npm run batch:mixed` |
 | `npm run verify:marble-lab-release` | Full 10-gate native Marble Lab release verification |
 | `npm run benchmark:marble-render` | Matched PR baseline vs candidate render benchmark |
 | `npm run render -- --config configs/<file>.json` | Render one scenario by hand |

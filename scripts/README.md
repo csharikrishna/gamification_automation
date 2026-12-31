@@ -17,6 +17,20 @@ Executable Node scripts invoked directly or via `npm run ...` in `package.json`.
 | `drive-auth.js` | One-time Google Drive OAuth helper (`npm run drive:auth`) |
 | `healthcheck.js` | Docker/runtime health probe |
 | `inspect_videos.js` | Inspects generated MP4 streams with `ffprobe` / `MediaValidator` |
+| `batch-mixed.js` | Mixed-duration vertical Shorts batch runner (`npm run batch:mixed`) with resume, covers, scripts & posting kits |
+| `batch-marble-lab.js` | Local Marble Lab batch qualifier and renderer (`npm run batch:marble-lab`) |
+| `video-register.js` | CLI for permanent video ID register lookup/status (`npm run video`) |
+| `omnipost.js` | Hands approved videos to Omnipost and imports receipts/stats (`npm run omnipost`) |
+| `analytics-report.js` | Computes genre analytics and rotation weight summaries (`npm run analytics:genres`) |
+| `produce-continuous.js` | Bounded unattended continuous production loop (`npm run produce:continuous`) |
+| `creative-memory.js` | Inspects/backs up/imports persistent creative memory SQLite DB (`npm run ideas:status`) |
+| `benchmark-marble-render.js` | Matched baseline vs candidate Marble Lab render benchmark (`npm run benchmark:marble-render`) |
+| `compare-marble-lab.js` | Side-by-side Marble Lab render artifact comparison (`npm run compare:marble-lab`) |
+| `verify-marble-lab-release.js` | 10-gate native Marble Lab release verifier (`npm run verify:marble-lab-release`) |
+| `analyze-marble-lab-experiment.js` | Summarizes Marble Lab A/B experiment JSON telemetry |
+| `archive-marble-review.py` | Packages/verifies portable Marble Lab review archives (Python 3) |
+| `audit-components.js` | Read-only static module reference & oversized-file inventory (`npm run audit:components`) |
+| `serve-studio.js` | Launches local-only browser Studio HTTP server (`npm start` / `npm run studio`) |
 
 ## Retired: `generate`, `batch`, `daily`
 The old standalone generate/batch/daily pipelines and their generated configs were

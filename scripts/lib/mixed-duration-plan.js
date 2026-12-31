@@ -18,6 +18,7 @@ const TEMPLATES=Object.freeze({
   mega_plinko:'plinko_sample',brick_breaker:'brick_sample',suika_game:'suika_melon_sprint'
 });
 const RACES=['underdog_slow_composed','underdog_x3_vs_plus2','race_1v10_x3_vs_add6','race_2v2_zigzag','race_1v1_factorial_vs_x2','race_4v20_x2_vs_add12'];
+const MOB_RUSH=['mob_rush_vs_showdown','mob_rush_vs_titans','mob_rush_vs_2v600','mob_rush_vs_gauntlet'];
 const MAX_WINDOWS=9;
 function formats(manual=false){
   const out=[];
@@ -54,13 +55,14 @@ function schedule({count,seed,candidates,profile='MIXED',game=null,weights=null}
   });
 }
 function gameConfig(job,seed,profile){
-  const choices=job.game==='multi_race'?RACES:[TEMPLATES[job.game]];
+  const choices=job.game==='multi_race'?RACES:job.game==='mob_multiplier_rush'?MOB_RUSH:[TEMPLATES[job.game]];
   // Decouple variants from the stride of 108 seeds and repeated multiples of four.
   const variant=(seed ^ (seed >>> 8) ^ (seed >>> 16)) >>> 0;
   const cfg=JSON.parse(fs.readFileSync(path.join(__dirname,'../../configs',choices[variant%choices.length]+'.json'),'utf8'));
   const deadline=BANDS[profile].deadline;
+  const title=job.game==='mob_multiplier_rush'&&cfg.title?cfg.title:job.label.toUpperCase();
   Object.assign(cfg,{id:job.game+'_'+seed,gameType:job.game,seed,fps:FPS,durationSeconds:deadline,theme:'dark_arcade',
-    title:job.label.toUpperCase(),subtitle:select(HOOKS[job.game],variant)});
+    title,subtitle:select(HOOKS[job.game],variant)});
   delete cfg.durationProfile;delete cfg.metadata;delete cfg.expectedWinner;
   // Use the documented existing scenario knobs rather than changing physics.
   // Solo challenges gain a harder target for longer profiles, not a fake victory.
@@ -70,7 +72,13 @@ function gameConfig(job,seed,profile){
   }
   // Vary actually supported start conditions per seed across the batch.
   if(job.game==='mega_plinko')cfg.ballCount=180+(seed%5)*15;
-  if(job.game==='brick_breaker')cfg.ballCount=180+(seed%5)*20;
+  if(job.game==='brick_breaker'){
+    // BrickBreaker triggers timeout at durationSeconds - 2.5s; give it enough
+    // real time to clear all 42 bricks cleanly inside the target band.
+    if(profile==='QUICK'){cfg.durationSeconds=23;cfg.ballCount=220+(seed%5)*15;}
+    else if(profile==='STANDARD'){cfg.durationSeconds=40;cfg.ballCount=110+(seed%4)*15;}
+    else cfg.ballCount=180+(seed%5)*20;
+  }
   return cfg;
 }
 function simulate(config,frames,stopOnFinish=false){

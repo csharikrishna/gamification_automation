@@ -177,7 +177,11 @@ class QueueRepository {
       return JSON.parse(fs.readFileSync(this.historyPath, 'utf8'));
     } catch (err) {
       const qPath = path.join(this.outputDir, `publishing_history.corrupt.${Date.now()}.json`);
-      try { fs.copyFileSync(this.historyPath, qPath); } catch (e) {}
+      try {
+        fs.copyFileSync(this.historyPath, qPath);
+      } catch (copyErr) {
+        console.warn(`[QueueRepository] Failed to quarantine corrupt history to "${qPath}": ${copyErr.message}`);
+      }
       throw new Error(`[QueueRepository] Corrupt history data detected! Quarantined to "${qPath}": ${err.message}`);
     }
   }

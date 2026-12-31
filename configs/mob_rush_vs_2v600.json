@@ -1,0 +1,40 @@
+{
+  "scenarioVersion": "2.0.0",
+  "id": "mob_rush_vs_2v600",
+  "gameType": "mob_multiplier_rush",
+  "mode": "vs_race",
+  "theme": "dark_arcade",
+  "durationSeconds": 13.0,
+  "fps": 60,
+  "seed": 23,
+  "title": "Can 2 balls beat 600?",
+  "gameSpecific": {
+    "mode": "vs_race",
+    "leftStart": 2,
+    "rightStart": 600,
+    "dropTime": 1.0,
+    "gates": {
+      "left": [
+        { "op": "×", "val": 3, "width": 0.6 },
+        { "op": "×", "val": 3, "width": 0.58 },
+        { "op": "×", "val": 3, "width": 0.58 },
+        { "op": "×", "val": 4, "width": 0.58 },
+        { "op": "×", "val": 4, "width": 0.58 },
+        { "op": "×", "val": 4, "width": 0.6 }
+      ],
+      "right": [
+        { "op": "+", "val": 200, "width": 0.7 },
+        { "op": "+", "val": 200, "width": 0.7 },
+        { "op": "+", "val": 200, "width": 0.7 },
+        { "op": "+", "val": 200, "width": 0.7 },
+        { "op": "+", "val": 200, "width": 0.7 },
+        { "op": "+", "val": 200, "width": 0.7 }
+      ]
+    }
+  },
+  "metadata": {
+    "youtubeTitle": "Can 2 balls beat 600? #shorts",
+    "description": "Two multiplying balls against six hundred plus steady additions. Every ball is simulated. #physics #satisfying #shorts",
+    "tags": ["physics simulation", "satisfying", "marble race", "exponential", "shorts"]
+  }
+}
