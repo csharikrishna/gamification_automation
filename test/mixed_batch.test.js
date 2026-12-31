@@ -157,9 +157,14 @@ test('only creative motion holds consume replacement seeds, with a hard stop aft
     assert.equal(state.jobs[0].videoId??null,status==='failed'?rows[0].videoId:null);
   }
 });
-test('two deterministic brick boards report real survivors, preserve the challenge and end only once',()=>{
+test('two deterministic brick boards clear cleanly, preserve the challenge and end only once',()=>{
   const {compileStory,validateScript}=require('../core/narrative/shorts-script');
   const {directedRound}=require('../scripts/batch-mixed');
+  // Also keep direct survivor reporting covered at a tight 18s deadline.
+  const tight=GameRegistry.createGame({...JSON.parse(fs.readFileSync(path.join(__dirname,'../configs/brick_sample.json'),'utf8')),gameType:'brick_breaker',seed:1354,fps:60,durationSeconds:18,ballCount:260});
+  for(let i=0;i<18*60;i++){tight.step(1/60);if(tight.isFinished())break;}
+  assert.equal(tight.getResult().bricksDemolished,41);
+  assert.equal(tight.getResult().winner,'99% DAMAGE');
   const [job]=schedule({game:'brick_breaker',count:1,candidates:12,seed:1337,profile:'STANDARD'});
   const rounds=[1354,1361].map(seed=>genericCandidate(job,seed,'QUICK'));
   const script=compileStory(rounds);
@@ -168,24 +173,24 @@ test('two deterministic brick boards report real survivors, preserve the challen
   const first=directedRound(job,0),last=directedRound(job,1);
   assert.equal(first.episode.bridge,true);
   assert.equal(last.episode.bridge,false);
-  assert.equal(last.episode.previous,'41 of 42');
+  assert.equal(last.episode.previous,'42 of 42');
   assert.equal(last.episode.cues[0].startMs,0);
-  assert.match(last.episode.cues[0].text,/Round 2.*200 balls break more than 41 bricks/);
-  assert.equal(first.episode.cues.at(-1).text,'41 of 42 bricks broken.');
-  assert.equal(last.episode.cues.at(-1).text,'38 of 42 bricks broken.');
-  assert.equal(first.fullResult.winner,'99% DAMAGE');
-  assert.equal(last.fullResult.winner,'98% DAMAGE');
+  assert.match(last.episode.cues[0].text,/Round 2.*235 balls match a full clear/);
+  assert.equal(first.episode.cues.at(-1).text,'All 42 bricks broken.');
+  assert.equal(last.episode.cues.at(-1).text,'All 42 bricks broken.');
+  assert.equal(first.fullResult.winner,'100% DAMAGE');
+  assert.equal(last.fullResult.winner,'100% DAMAGE');
   const events=script.cues.filter(c=>c.kind==='event').map(c=>c.text);
   assert.equal(events.length,new Set(events).size);
   assert(!events.some(s=>s.includes('left')));
   const kit=kitFor(job,source,'test',{},1.6);
-  assert(!/99%|98%|37 of|41 of|subscribe/i.test(JSON.stringify(kit.youtube)));
+  assert(!/100%|42 of|subscribe/i.test(JSON.stringify(kit.youtube)));
   assert.equal(kit.result.winner,null);
-  assert.match(kit.youtube.description,/260 and 200/);
+  assert.match(kit.youtube.description,/280 and 235/);
   const altered=structuredClone(job.plan);
-  altered.rounds[0].fullResult.bricksDemolished=42;
+  altered.rounds[0].fullResult.bricksDemolished=41;
   assert.throws(()=>validatePlan(job,altered),/Authoritative result mismatch/);
-  const changed=structuredClone(script);changed.cues.at(-1).text='All 42 down.';
+  const changed=structuredClone(script);changed.cues.at(-1).text='41 of 42 bricks broken.';
   assert.throws(()=>validateScript(rounds,changed),/mismatch/);
 });
 test('default rotation excludes specialist runs without losing explicit access or accepting retired IDs',()=>{
