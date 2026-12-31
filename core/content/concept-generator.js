@@ -101,7 +101,7 @@
   const TARGET_FIT = Object.freeze({
     giant_vs_swarm: { QUICK: [1, 0.5328] },
     gravity_vs_chaos: { QUICK: [1, 0.0987], STANDARD: [1, 0.1084], EXTENDED: [1, 0.1143] },
-    multiplication_vs_speed: { QUICK: [1, 0.2642], STANDARD: [0, 16.5175], EXTENDED: [0, 20.3368] },
+    multiplication_vs_speed: { QUICK: [1, 0.2642], STANDARD: [0, 11.96], EXTENDED: [0, 14.72] },
     comeback_machine: { QUICK: [1, 0.3017], STANDARD: [0, 13.8406], EXTENDED: [0, 18.1579] },
     factory_run: { QUICK: [1, 0.1265], STANDARD: [0, 7.1206], EXTENDED: [0, 9.6309] }
   });
