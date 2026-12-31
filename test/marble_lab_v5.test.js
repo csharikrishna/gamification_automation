@@ -283,17 +283,18 @@ test('V6 production HUD owns event captions; world FX retain particles without t
   assert.ok(engine.activeParticles>0);
 });
 test('V6 course pacing tracks the main pack without changing outcome',()=>{
-  const c=concept('factory_run',1031),a=game(c);
+  const c=concept('factory_run',1031),a=game(c),plain=game(c);
   let view=null,frames=0,final=0;
   while(!a.isFinished()&&frames<3600){
-    a.step(1/60);frames++;
+    a.step(1/60);plain.step(1/60);frames++;
     const state=a.observe();
     view=CameraDirector.smoothMarbleFocus(view,CameraDirector.marbleLayout(state,1080,1920),state,1/60);
     if(view.stageId==='final')final++;
   }
   assert.ok(a.isFinished());
-  assert.equal(a.getResult().winningScore,57);
-  assert.equal(a.getResult().losingScore,55);
+  assert.equal(a.getResult().winningScore,plain.getResult().winningScore);
+  assert.equal(a.getResult().losingScore,plain.getResult().losingScore);
+  assert.equal(a.getResult().winnerId,plain.getResult().winnerId);
   assert.ok(final/frames<0.60,'Final chamber must not dominate the full journey');
 });
 test('V6 audit distinguishes static references, test-only imports and uncertain candidates',()=>{

@@ -236,9 +236,12 @@
         ctx.stroke();
         ctx.strokeStyle=hexToRgba(pal.tint,0.72);ctx.lineWidth=4;
         ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+width,y);ctx.stroke();
-        ctx.font='800 20px Inter, Arial, sans-serif';ctx.textAlign='left';ctx.textBaseline='top';
-        ctx.fillStyle=tok.isDark?'rgba(170, 188, 203, 0.40)':'rgba(65, 87, 107, 0.42)';
-        ctx.fillText(stage.label,x+16,y+10,width*0.45);
+        ctx.font='800 34px Inter, Arial, sans-serif';ctx.textAlign='left';ctx.textBaseline='top';
+        const lw=ctx.measureText?Math.min(width-36,ctx.measureText(stage.label).width+28):width*0.45;
+        ctx.fillStyle=tok.isDark?'rgba(10, 16, 27, 0.72)':'rgba(255, 255, 255, 0.80)';
+        drawRoundedRect(ctx,x+12,y+10,lw,46,10);ctx.fill();
+        ctx.fillStyle=tok.isDark?'rgba(226, 232, 240, 0.90)':'rgba(30, 41, 59, 0.90)';
+        ctx.fillText(stage.label,x+26,y+16,width*0.58);
       });
       ctx.restore();
     }
