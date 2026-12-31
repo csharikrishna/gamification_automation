@@ -839,9 +839,9 @@
           color: team.color,
           speedMultiplier: team.speedMultiplier,
           abilities: team.abilities,
-          hp: team.abilities.includes('one_life') ? 1 : (team.abilities.includes('giant') ? 25 : (v4 && mode === 'split_vs_shield' && team.abilities.includes('split_on_hit') ? 5 : (v3 && mode === 'split_vs_shield' && team.abilities.includes('split_on_hit') ? 4 : 3))),
-          shield: hasShield ? (v4 && mode === 'split_vs_shield' ? 3 : (v3 && mode === 'split_vs_shield' ? 2 : 3)) : 0,
-          maxShield: hasShield ? (v4 && mode === 'split_vs_shield' ? 3 : (v3 && mode === 'split_vs_shield' ? 2 : 3)) : 0,
+          hp: team.abilities.includes('one_life') ? 1 : (team.abilities.includes('giant') ? 25 : (v4 && mode === 'split_vs_shield' ? (team.abilities.includes('split_on_hit') ? 7 : 2) : (v3 && mode === 'split_vs_shield' && team.abilities.includes('split_on_hit') ? 4 : 3))),
+          shield: hasShield ? (v4 && mode === 'split_vs_shield' ? 1 : (v3 && mode === 'split_vs_shield' ? 2 : 3)) : 0,
+          maxShield: hasShield ? (v4 && mode === 'split_vs_shield' ? 1 : (v3 && mode === 'split_vs_shield' ? 2 : 3)) : 0,
           spawnTime: 0
         });
         if (ball) {
