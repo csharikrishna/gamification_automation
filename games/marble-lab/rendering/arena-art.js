@@ -407,29 +407,45 @@
         for (const y of stations) {
           const x = field.x;
           // Scientific gimbal sensor ring
-          ctx.strokeStyle = hexToRgba(accent, tok && !tok.isDark ? 0.24 : 0.22);
-          ctx.lineWidth = 2;
+          ctx.strokeStyle = hexToRgba(accent, tok && !tok.isDark ? 0.34 : 0.36);
+          ctx.lineWidth = 3;
           ctx.beginPath();
-          ctx.arc(x, y, 54, 0, Math.PI * 2);
+          ctx.arc(x, y, 58, 0, Math.PI * 2);
           ctx.stroke();
 
           // Vector shaft + dual directional chevrons aligned to actual gravity vector
-          ctx.strokeStyle = hexToRgba(accent, tok && !tok.isDark ? 0.50 : 0.60);
-          ctx.lineWidth = 6;
+          ctx.strokeStyle = hexToRgba(accent, tok && !tok.isDark ? 0.72 : 0.86);
+          ctx.lineWidth = 9;
           ctx.lineCap = 'round';
           ctx.beginPath();
-          ctx.moveTo(x - ux * 38, y - uy * 38);
-          ctx.lineTo(x + ux * 38, y + uy * 38);
+          ctx.moveTo(x - ux * 40, y - uy * 40);
+          ctx.lineTo(x + ux * 40, y + uy * 40);
           // Lead chevron
-          ctx.moveTo(x + ux * 16 + px * 18, y + uy * 16 + py * 18);
-          ctx.lineTo(x + ux * 38, y + uy * 38);
-          ctx.lineTo(x + ux * 16 - px * 18, y + uy * 16 - py * 18);
+          ctx.moveTo(x + ux * 16 + px * 20, y + uy * 16 + py * 20);
+          ctx.lineTo(x + ux * 40, y + uy * 40);
+          ctx.lineTo(x + ux * 16 - px * 20, y + uy * 16 - py * 20);
           // Trailing chevron
-          ctx.moveTo(x - ux * 4 + px * 14, y - uy * 4 + py * 14);
+          ctx.moveTo(x - ux * 4 + px * 15, y - uy * 4 + py * 15);
           ctx.lineTo(x + ux * 14, y + uy * 14);
-          ctx.lineTo(x - ux * 4 - px * 14, y - uy * 4 - py * 14);
+          ctx.lineTo(x - ux * 4 - px * 15, y - uy * 4 - py * 15);
           ctx.stroke();
         }
+        // Clear top-of-lane badge showing which gravity law governs each side.
+        const gRatio = (magnitude / 980).toFixed(1) + 'G';
+        const badgeText = field.tag === 'CHAOS' ? (field.gy < 0 ? 'FLIP! ' + gRatio : 'CHAOS ' + gRatio) : field.tag;
+        const by = a.topY + 128;
+        ctx.font = '800 28px Inter, Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const bw = ctx.measureText ? Math.min(280, ctx.measureText(badgeText).width + 32) : 168;
+        ctx.fillStyle = tok && !tok.isDark ? 'rgba(255,255,255,0.90)' : 'rgba(10,16,27,0.86)';
+        drawRoundedRect(ctx, field.x - bw / 2, by - 22, bw, 44, 10);
+        ctx.fill();
+        ctx.strokeStyle = hexToRgba(accent, 0.78);
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.fillStyle = tok && !tok.isDark ? '#0f172a' : '#f1f5f9';
+        ctx.fillText(badgeText, field.x, by + 1, bw - 16);
       }
       ctx.restore();
     }
