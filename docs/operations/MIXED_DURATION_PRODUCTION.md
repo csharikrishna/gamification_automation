@@ -52,12 +52,13 @@ The generic mixer adds linked stereo pre-master headroom for immersive tracks. T
 
 ### Mastering and the true-peak guard
 
-`core/audio/immersive-master.js` has two masters and one guard. Every immersive encode goes through `encodeMastered()`: the per-round renders, the multi-round concat and the voice mix.
+`core/audio/immersive-master.js` has two masters and one guard. Every rendered encode goes through `encodeMastered()`: immersive round renders, the multi-round concat, the voice mix, and the classic-style renders (`batch:marble-lab`'s per-mode styles and the Multiplying Ball Race worker).
 
 | Master | Used for | Chain |
 |---|---|---|
-| `linear` | Marble Lab | one measured gain to -14 LUFS, then a limiter at 192 kHz (ceiling 0.71) |
-| `levelled` | the generic games | bus compressor, dynamic loudnorm (-14 LUFS), limiter at 48 kHz (ceiling 0.54), unchanged from before |
+| `linear` | Marble Lab with immersive music (the mixed batch) | one measured gain to -14 LUFS, then a limiter at 192 kHz (ceiling 0.71) |
+| `levelled` | the generic games with immersive music | bus compressor, dynamic loudnorm (-14 LUFS), limiter at 48 kHz (ceiling 0.54), unchanged from before |
+| classic chains | `batch:marble-lab`'s per-mode styles, the worker | unchanged, defined in `render-marble-lab.js` and `render-manager.js`; only the guard is new |
 
 - **Why Marble Lab changed.** Its mixes are dense, and the levelling chain flattened the score. On a Giant vs Swarm round the pre-master mix has a +3 LU build and a +5.5 LU finish over the gameplay; after levelling they were +1.4 and +2.3, and on a factory run +0.4 and +0.8. The linear master keeps them (+3.2 and +5.7 on the same round).
 - **Why the generic games did not.** Their mixes are sparse. With one gain, Suika's gameplay came out about 8 LU quieter than with levelling, so they keep the levelling chain. Their only audible change is the score's drop, which moved 0.12s earlier.
@@ -82,7 +83,7 @@ Run npm run test:mixed-batch (plans for 60/90 slots, deterministic per-game dura
 
 ### Musical shape: count-in, build and win stinger
 The immersive score (`core/audio/immersive-score.js`, arrangement `immersive_v3`) follows the round's shape on the video clock and adds no simulation events:
-- **Count-in and drop:** a quiet, accelerating snare roll leads to a drop at `min(0.33s, 10% of the finish time)`, with a crash, a sub kick and a tonic stab. 0.33s is where the opening intro cue (`PremiumAudio.whooshHit`, fired at t=0) lands its hit, so both share one downbeat. In `immersive_v2` the drop came 0.12s after that hit and added nothing measurable in the 200 ms after it (0.0 dB on a Giant vs Swarm round); now it adds 1.7 dB there. The hit itself is still mostly the intro cue.
+- **Count-in and drop:** a quiet, accelerating snare roll leads to a drop at `min(0.33s, 10% of the finish time)`, with a crash, a sub kick and a tonic stab. 0.33s is where the opening intro cue (`PremiumAudio.whooshHit`, fired at t=0) lands its hit, so both share one downbeat. Measured on a Giant vs Swarm round, before mastering, music on vs off: in the first 100 ms of the downbeat the music's lift went from +0.8 dB (`immersive_v2`, drop 0.12s after the hit) to -0.2 dB, and from 0.1 to 0.3s after it, from 0.0 to +1.7 dB. So the score's own drop is still minor; the hit is mostly the intro cue. The stronger opening comes from the linear master: in 50 ms steps the rise into the hit went from about -15 to -9 dB to about -19 to -5 dB.
 - **Build:** over the last `min(1.6s, 15%)` before the real finish, a tightening roll and a rising sweep, then a 0.11s silence just before the finish hit.
 - **Win stinger:** a fast five-note C-major arpeggio from C6, plus a crash.
   - It is pitched to `PremiumAudio.finishHit`, whose swell is C-G-C-E-G, and sits above that swell so it is not masked.

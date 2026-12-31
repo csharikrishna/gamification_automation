@@ -85,3 +85,11 @@ test('the validator says whether the true peak was too high or not measured',asy
   execFileSync('ffmpeg',['-nostdin','-v','error','-y','-f','lavfi','-i','testsrc2=size=320x240:rate=30','-t','1','-c:v','libx264','-preset','ultrafast','-pix_fmt','yuv420p',quiet]);
   await assert.rejects(MediaValidator.validateVideoFile(quiet,{requireTruePeak:true}),/true peak could not be measured/);
 });
+
+test('a classic master defined by its owner goes through the same guard',t=>{
+  const dir=temp(t),wav=shapedMix(dir),out=path.join(dir,'classic.m4a');
+  const classic={name:'classic_test',limit:.7,chain:limit=>'loudnorm=I=-14:TP=-2:LRA=11,aresample=192000,alimiter=limit='+limit+':attack=5:release=50:level=false,aresample=48000'};
+  const r=M.encodeMastered({style:classic,input:null,output:out,encode:encodeTo(wav,out)});
+  assert.equal(r.style,'classic_test');assert.equal(r.inputLufs,null);assert(r.truePeakDbtp<=M.CEILING_DBTP);
+  assert.throws(()=>M.encodeMastered({style:{name:'broken'},input:null,output:out,encode:()=>{}}),/Unknown immersive master style broken/);
+});

@@ -53,14 +53,14 @@ quality). Updated in every PR that changes an item.
 
 | # | Item | Status | Where |
 |---|---|---|---|
-| 19 | Giant vs Swarm audio peak failure | Done: reproduced on old `main` (+0.9 dBTP, from AAC overshoot); the same mix now measures -2.2 dBTP, and every immersive encode is re-measured and corrected above -1.5 dBTP | [MIXED_DURATION_PRODUCTION.md](MIXED_DURATION_PRODUCTION.md#mastering-and-the-true-peak-guard) |
-| 20 | Music build and Giant vs Swarm opening drop | Done by measurement: Marble Lab's master keeps the score's build and finish (+3.2 / +5.7 LU instead of +1.4 / +2.3), and the drop lands on the intro hit. Not listened to yet (item 23) | [MIXED_DURATION_PRODUCTION.md](MIXED_DURATION_PRODUCTION.md#musical-shape-count-in-build-and-win-stinger) |
+| 19 | Giant vs Swarm audio peak failure | Done: reproduced on old `main` (+0.9 dBTP, from AAC overshoot); the same mix now measures -2.2 dBTP, and every rendered encode (immersive and classic) is re-measured and corrected above -1.5 dBTP | [MIXED_DURATION_PRODUCTION.md](MIXED_DURATION_PRODUCTION.md#mastering-and-the-true-peak-guard) |
+| 20 | Music build and Giant vs Swarm opening drop | Done by measurement: the build is fixed (Marble Lab's immersive master keeps it: +3.2 / +5.7 LU build / finish instead of +1.4 / +2.3), and the opening hit is stronger through the master. The score's own drop is still a minor part of that hit. Not listened to yet (item 23) | [MIXED_DURATION_PRODUCTION.md](MIXED_DURATION_PRODUCTION.md#musical-shape-count-in-build-and-win-stinger) |
 | 21 | "Ready… GO" pause | Decided: no hold, to keep action in the first 3 seconds | [MIXED_DURATION_PRODUCTION.md](MIXED_DURATION_PRODUCTION.md#opening-and-narration-decisions) |
 | 22 | Narration decision | Decided: off by default; `--voice piper` turns it on where a local Piper model is installed | [MIXED_DURATION_PRODUCTION.md](MIXED_DURATION_PRODUCTION.md#opening-and-narration-decisions) |
 | 23 | Human audio review before release | Done in the register and the YouTube publisher; listening itself is a person's job | [VIDEO_IDENTITY.md](VIDEO_IDENTITY.md#human-audio-review) |
 
 ## Needs a person or an outside system
 
-- Listening to the audio of each video (item 23). No video has been listened to yet. The new Marble Lab master and drop (items 19 and 20) change how every Marble Lab video sounds, so they need a listen first.
+- Listening to the audio of each video (item 23). No video has been listened to yet. The new master and drop (items 19 and 20) change how Marble Lab videos with immersive music (the mixed batch) sound, so they need a listen first.
 - Deleting `H:\hyg-val.txt` (item 2).
 - Omnipost credentials (`OMNIPOST_API_URL`, `OMNIPOST_API_KEY`, `OMNIPOST_WORKSPACE_ID`) for a live send (item 10). The Omnipost connection in Claude also needs authorizing (`/mcp`) before its tools can be checked against the live API.
