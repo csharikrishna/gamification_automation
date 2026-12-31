@@ -1,0 +1,48 @@
+{
+  "id": "race_4v20_x2_vs_add12",
+  "gameType": "multi_race",
+  "title": "4 BALLS VS 20 — ×2 VS +12",
+  "subtitle": "MULTIPLY (×2) VS ADD (+12) · RACE TO THE FINISH",
+  "durationSeconds": 20,
+  "fps": 60,
+  "maxSimulatedBalls": 200,
+  "resolution": { "width": 1080, "height": 1920 },
+  "lanes": {
+    "left": {
+      "name": "MULTIPLY",
+      "ruleLabel": "×2 MULTIPLY",
+      "subtitle": "starts with 4 balls",
+      "color": "#cb72ff",
+      "glowColor": "rgba(203,114,255,0.40)",
+      "accentColor": "#f59aff",
+      "startBalls": 4,
+      "hpTiers": [18, 36, 70, 126, 190, 145],
+      "stages": [
+        { "type": "multiply", "value": 2, "label": "×2" },
+        { "type": "multiply", "value": 2, "label": "×2" },
+        { "type": "multiply", "value": 2, "label": "×2" },
+        { "type": "multiply", "value": 2, "label": "×2" },
+        { "type": "multiply", "value": 2, "label": "×2" },
+        { "type": "multiply", "value": 2, "label": "×2" }
+      ]
+    },
+    "right": {
+      "name": "ADD",
+      "ruleLabel": "+12 ADD",
+      "subtitle": "starts with 20 balls",
+      "color": "#79ef43",
+      "glowColor": "rgba(121,239,67,0.40)",
+      "accentColor": "#b2ff8a",
+      "startBalls": 20,
+      "hpTiers": [48, 108, 195, 310, 440, 400],
+      "stages": [
+        { "type": "add", "value": 12, "label": "+12" },
+        { "type": "add", "value": 12, "label": "+12" },
+        { "type": "add", "value": 14, "label": "+14" },
+        { "type": "add", "value": 16, "label": "+16" },
+        { "type": "add", "value": 18, "label": "+18" },
+        { "type": "add", "value": 20, "label": "+20" }
+      ]
+    }
+  }
+}

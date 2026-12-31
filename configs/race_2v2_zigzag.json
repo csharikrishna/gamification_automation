@@ -1,0 +1,48 @@
+{
+  "id": "race_2v2_zigzag",
+  "gameType": "multi_race",
+  "title": "×3 FIRST VS ×2 FIRST",
+  "subtitle": "ALTERNATING MULTIPLIERS · 2 VS 2",
+  "durationSeconds": 20,
+  "fps": 60,
+  "maxSimulatedBalls": 200,
+  "resolution": { "width": 1080, "height": 1920 },
+  "lanes": {
+    "left": {
+      "name": "ZIG ×3 FIRST",
+      "ruleLabel": "×3 / ×2",
+      "subtitle": "starts with 2 balls",
+      "color": "#cb72ff",
+      "glowColor": "rgba(203,114,255,0.40)",
+      "accentColor": "#f59aff",
+      "startBalls": 2,
+      "hpTiers": [12, 30, 60, 150, 210, 180],
+      "stages": [
+        { "type": "multiply", "value": 3, "label": "×3" },
+        { "type": "multiply", "value": 2, "label": "×2" },
+        { "type": "multiply", "value": 3, "label": "×3" },
+        { "type": "multiply", "value": 2, "label": "×2" },
+        { "type": "multiply", "value": 3, "label": "×3" },
+        { "type": "multiply", "value": 2, "label": "×2" }
+      ]
+    },
+    "right": {
+      "name": "ZAG ×2 FIRST",
+      "ruleLabel": "×2 / ×3",
+      "subtitle": "starts with 2 balls",
+      "color": "#79ef43",
+      "glowColor": "rgba(121,239,67,0.40)",
+      "accentColor": "#b2ff8a",
+      "startBalls": 2,
+      "hpTiers": [10, 22, 60, 115, 210, 175],
+      "stages": [
+        { "type": "multiply", "value": 2, "label": "×2" },
+        { "type": "multiply", "value": 3, "label": "×3" },
+        { "type": "multiply", "value": 2, "label": "×2" },
+        { "type": "multiply", "value": 3, "label": "×3" },
+        { "type": "multiply", "value": 2, "label": "×2" },
+        { "type": "multiply", "value": 3, "label": "×3" }
+      ]
+    }
+  }
+}
