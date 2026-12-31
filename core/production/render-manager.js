@@ -416,7 +416,12 @@ async function renderVideo(options = {}) {
 
       // Games declare their mix in the manifest: audio: 'premium' → modelled impacts, music bed, room
       let audioKind = 'classic';
-      try { const m = require('../engine/registry').GameRegistry.get(config.gameType); if (m && m.audio === 'premium') audioKind = 'premium'; } catch (e) {}
+      try {
+        const m = require('../engine/registry').GameRegistry.get(config.gameType);
+        if (m && m.audio === 'premium') audioKind = 'premium';
+      } catch (err) {
+        console.warn(`[RenderManager] Audio profile lookup failed for "${config.gameType}": ${err.message}`);
+      }
 
       const audioOptions={...(config.audio && typeof config.audio==='object'?config.audio:{})};
       if(options.musicStyle){

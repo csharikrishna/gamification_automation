@@ -245,7 +245,9 @@ class VideoVault {
           fs.writeFileSync(this.indexPath, backupRaw, 'utf8');
           console.warn(`[VideoVault] Quarantined corrupted index to "${quarantinePath}". Restored catalog from backup.`);
           return backupParsed;
-        } catch (bErr) {}
+        } catch (bErr) {
+          console.warn(`[VideoVault] Backup index recovery failed for "${this.backupPath}": ${bErr.message}`);
+        }
       }
 
       throw new Error(
@@ -422,7 +424,11 @@ class VideoVault {
       index.lastUpdated = new Date().toISOString();
 
       this._writeAtomic(this.indexPath, index);
-      try { fs.copyFileSync(this.indexPath, this.backupPath); } catch (e) {}
+      try {
+        fs.copyFileSync(this.indexPath, this.backupPath);
+      } catch (copyErr) {
+        console.warn(`[VideoVault] Failed to update backup index "${this.backupPath}": ${copyErr.message}`);
+      }
       return record;
     } finally {
       this._releaseLock();
