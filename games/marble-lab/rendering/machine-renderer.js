@@ -225,8 +225,11 @@
       ctx.fillStyle = lightTheme ? '#42566b' : '#233348'; ctx.fill();
       ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.stroke();
     }
-    ctx.fillStyle = lightTheme ? '#172d42' : '#e9f3ff';
-    ctx.font = '900 27px Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    ctx.fillStyle = lightTheme ? '#172d42' : '#f1f5f9';
+    ctx.strokeStyle = lightTheme ? 'rgba(255,255,255,0.88)' : 'rgba(10,16,27,0.92)';
+    ctx.lineWidth = 7;
+    ctx.lineJoin = 'round';
+    ctx.font = '900 38px Arial, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
     let label = gate.kind === 'speed' ? 'TURBO' : 'CLONE';
     if (active && gate.machine.lastAction === 'clone' && Number.isFinite(gate.machine.amount)) label = '+' + gate.machine.amount;
     if (active && gate.machine.lastAction === 'boost') label = 'BOOST';
@@ -246,8 +249,12 @@
       }
       ctx.stroke();ctx.restore();
       ctx.save();ctx.translate(gate.x,gate.y-12-2*energy);ctx.scale(scale,scale);
-      ctx.fillText(label,0,0,Math.max(1,gate.width-24)/scale);ctx.restore();
-    }else ctx.fillText(label,gate.x,gate.y-12,gate.width-24);
+      if (typeof ctx.strokeText === 'function') ctx.strokeText(label,0,0,Math.max(1,gate.width-16)/scale);
+      ctx.fillText(label,0,0,Math.max(1,gate.width-16)/scale);ctx.restore();
+    }else{
+      if (typeof ctx.strokeText === 'function') ctx.strokeText(label,gate.x,gate.y-12,gate.width-16);
+      ctx.fillText(label,gate.x,gate.y-12,gate.width-16);
+    }
     ctx.restore();
     return true;
   }

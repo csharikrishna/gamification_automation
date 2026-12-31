@@ -760,7 +760,8 @@
     _spawnBallFromTeam(team, x, y, radius, speedScale = 1.0) {
       if (!team) return null;
       // Enforce controlled entity caps across all scoring versions
-      const perTeamCap = Math.max(team.initialCount, Math.min(80, Math.floor(this.maxEntities / Math.max(1, this.teams.length))));
+      const courseCap = (this.arena?.course?.id === 'factory_run' && team.id === 'left') ? 48 : 80;
+      const perTeamCap = Math.max(team.initialCount, Math.min(courseCap, Math.floor(this.maxEntities / Math.max(1, this.teams.length))));
       if (team.activeCount >= perTeamCap) return null;
       if (this.pool.active.length >= this.maxEntities) return null;
 

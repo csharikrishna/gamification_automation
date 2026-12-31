@@ -103,7 +103,7 @@
     gravity_vs_chaos: { QUICK: [1, 0.0987], STANDARD: [1, 0.1084], EXTENDED: [1, 0.1143] },
     multiplication_vs_speed: { QUICK: [1, 0.2642], STANDARD: [0, 16.5175], EXTENDED: [0, 20.3368] },
     comeback_machine: { QUICK: [1, 0.3017], STANDARD: [0, 13.8406], EXTENDED: [0, 18.1579] },
-    factory_run: { QUICK: [1, 0.1265], STANDARD: [0, 7.1206], EXTENDED: [0, 9.6309] }
+    factory_run: { QUICK: [1, 0.1265], STANDARD: [0, 5.63], EXTENDED: [0, 7.60] }
   });
   // Readable finish lines: 7, 35, 190, 700 rather than 7.3, 36, 194, 727.
   function readableTarget(value) {
@@ -223,6 +223,13 @@
         // Larger actual collision radii for the tiny swarm; retain the
         // population disadvantage and avoid a purely cosmetic radius change.
         if (modeId === 'giant_vs_swarm') right.radius = Math.max(9, right.radius);
+        // Factory Run: improve ball readability on phone screens and give the
+        // cloning team a slight head start so QUICK matches contest the lead.
+        if (experience === 'factory_run') {
+          left.initialCount = Math.min(8, left.initialCount + 4);
+          left.radius = Math.max(16, left.radius);
+          right.radius = Math.max(12, right.radius);
+        }
       }
       const baseMinCount = Math.min(left.initialCount, right.initialCount);
       const finishTarget = arenaRevision === 4 && modeSpec.winCondition === 'first_to_finish'
