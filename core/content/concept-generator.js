@@ -102,7 +102,7 @@
     giant_vs_swarm: { QUICK: [1, 0.5328] },
     gravity_vs_chaos: { QUICK: [1, 0.0987], STANDARD: [1, 0.1084], EXTENDED: [1, 0.1143] },
     multiplication_vs_speed: { QUICK: [1, 0.2642], STANDARD: [0, 16.5175], EXTENDED: [0, 20.3368] },
-    comeback_machine: { QUICK: [1, 0.3017], STANDARD: [0, 13.8406], EXTENDED: [0, 18.1579] },
+    comeback_machine: { QUICK: [1, 0.3017], STANDARD: [0, 11.14], EXTENDED: [0, 14.60] },
     factory_run: { QUICK: [1, 0.1265], STANDARD: [0, 7.1206], EXTENDED: [0, 9.6309] }
   });
   // Readable finish lines: 7, 35, 190, 700 rather than 7.3, 36, 194, 727.
