@@ -280,10 +280,13 @@
             this.chaosGravityY = -this.chaosGravityY;
             this.chaosGravityX = this.rng.range(-260, 260);
           } else {
-            const angle = this.rng.range(-1.1, 1.1);
-            this.chaosGravityX = DetMath.sin(angle) * this.baseGravity * 0.9;
-            const flipChance = this.arenaRevision === 4 ? 0.18 : 0.25;
-            this.chaosGravityY = DetMath.cos(angle) * this.baseGravity * (this.rng.random() < flipChance ? -0.65 : 1.0);
+            const v4Chaos = this.arenaRevision === 4 && this.mode === 'gravity_vs_chaos';
+            const angle = this.rng.range(v4Chaos ? -0.8 : -1.1, v4Chaos ? 0.8 : 1.1);
+            const gScale = v4Chaos ? 1.35 : 1.0;
+            this.chaosGravityX = DetMath.sin(angle) * this.baseGravity * 0.9 * gScale;
+            const flipChance = v4Chaos ? 0.06 : (this.arenaRevision === 4 ? 0.18 : 0.25);
+            const flipFactor = v4Chaos ? -0.55 : -0.65;
+            this.chaosGravityY = DetMath.cos(angle) * this.baseGravity * gScale * (this.rng.random() < flipChance ? flipFactor : 1.0);
           }
           this.emitEvent('gravity_shift', {
             teamId: this.teams[1] ? this.teams[1].id : null,
