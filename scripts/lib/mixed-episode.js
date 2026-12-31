@@ -180,7 +180,11 @@ async function assemble(dir,rounds,frames,game=null){
     const list=path.join(dir,'concat.txt');
     fs.writeFileSync(list,rounds.map(r=>"file '"+path.relative(dir,r.video).replaceAll('\\','/')+"'\nduration "+(r.frames/FPS).toFixed(9)).join('\n')+'\n');
     const input=['-f','concat','-safe','1','-i',list],master=require('../../core/audio/immersive-master');
-    master.encodeMastered({style:master.styleFor(game),input,output,encode:af=>execFileSync('ffmpeg',['-nostdin','-v','error','-y',...input,'-map','0:v:0','-map','0:a:0',
+    // Each round is already mastered individually to -14 LUFS; re-running
+    // dynamic loudnorm here double-compresses and causes AAC 160k true-peak
+    // overshoot on dense mixes (e.g. Mob Multiplier Rush). Use the linear
+    // gain + 192 kHz oversampled limiter for the final boundary re-encode.
+    master.encodeMastered({style:'linear',input,output,encode:af=>execFileSync('ffmpeg',['-nostdin','-v','error','-y',...input,'-map','0:v:0','-map','0:a:0',
       '-c:v','copy','-af',af+',apad,atrim=duration='+(frames/FPS).toFixed(6),'-c:a','aac','-b:a','160k','-ar','48000','-movflags','+faststart',output],{timeout:300000,maxBuffer:8*1024*1024})});
   }
   const validation=await MediaValidator.validateVideoFile(output,mediaSpec(frames,false));assertMedia(validation,frames);
