@@ -1,0 +1,40 @@
+{
+  "scenarioVersion": "2.0.0",
+  "id": "mob_rush_vs_gauntlet",
+  "gameType": "mob_multiplier_rush",
+  "mode": "vs_race",
+  "theme": "dark_arcade",
+  "durationSeconds": 13.0,
+  "fps": 60,
+  "seed": 31,
+  "title": "×4 early or ×4 late?",
+  "gameSpecific": {
+    "mode": "vs_race",
+    "leftStart": 5,
+    "rightStart": 5,
+    "dropTime": 1.0,
+    "gates": {
+      "left": [
+        { "op": "×", "val": 4, "width": 0.58 },
+        { "op": "×", "val": 3, "width": 0.57 },
+        { "op": "×", "val": 3, "width": 0.57 },
+        { "op": "×", "val": 2, "width": 0.61 },
+        { "op": "×", "val": 2, "width": 0.61 },
+        { "op": "×", "val": 2, "width": 0.61 }
+      ],
+      "right": [
+        { "op": "×", "val": 2, "width": 0.6 },
+        { "op": "×", "val": 2, "width": 0.6 },
+        { "op": "×", "val": 2, "width": 0.59 },
+        { "op": "×", "val": 3, "width": 0.55 },
+        { "op": "×", "val": 3, "width": 0.55 },
+        { "op": "×", "val": 4, "width": 0.53 }
+      ]
+    }
+  },
+  "metadata": {
+    "youtubeTitle": "Multiply early or multiply late? 5 vs 5 #shorts",
+    "description": "Same 5 starting balls, mirrored multiplier order: ×4 first vs ×4 last. #physics #satisfying #shorts",
+    "tags": ["physics simulation", "satisfying", "marble race", "exponential", "shorts"]
+  }
+}

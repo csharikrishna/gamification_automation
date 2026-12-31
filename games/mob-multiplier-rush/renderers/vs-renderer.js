@@ -176,13 +176,27 @@
       if (w.side === 'draw') text = `Dead heat at ${w.leftFinal.toLocaleString()}`;
       else if (w.side === 'left') text = `${left.start === 1 ? '1 ball' : left.start.toLocaleString() + ' balls'} wins by ${w.margin.toLocaleString()}`;
       else text = `${right.start.toLocaleString()} balls win by ${w.margin.toLocaleString()}`;
+      const accent = w.side === 'left' ? p.left : (w.side === 'right' ? p.right : p.text);
+      const cy = 390; // Empty hopper zone: clear of gates, ball piles and bottom Shorts UI
+      const maxTextW = 860;
+      ctx.save();
       ctx.globalAlpha = t;
-      ctx.fillStyle = w.side === 'left' ? p.left : (w.side === 'right' ? p.right : p.text);
-      ctx.font = `800 44px ${FONT}`;
+      ctx.font = `800 58px ${FONT}`;
+      const measured = ctx.measureText ? ctx.measureText(text).width : text.length * 30;
+      const pillW = Math.min(940, Math.max(460, Math.min(measured, maxTextW) + 84));
+      const pillH = 98;
+      ctx.fillStyle = p.bg === '#0d0f14' ? 'rgba(13,15,20,0.94)' : 'rgba(255,255,255,0.95)';
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(540 - pillW / 2, cy - pillH / 2, pillW, pillH, 20);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = accent;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(text, 540, 1860);
-      ctx.globalAlpha = 1;
+      ctx.fillText(text, 540, cy + 2, maxTextW);
+      ctx.restore();
     }
   };
 });
